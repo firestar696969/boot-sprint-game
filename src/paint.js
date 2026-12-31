@@ -31,13 +31,16 @@ ${NAMES.slice(1).map((n, k) => `  if ( uPattern == ${k + 1} ) return ${PATTERNS[
   return 0.0;
 }
 `;
+// How much deeper colours are painted than they are named, so they stay rich in bright sun. White stays white.
+const DEPTH = "1.5";
+export const deepen = c => c.setRGB(c.r ** DEPTH, c.g ** DEPTH, c.b ** DEPTH);
 // Teach a car's paint to show patterns. Returns what setPattern() below needs.
 export function patterned(material) {
   const own = { uPattern: { value: 0 }, uSecond: { value: new THREE.Color(0xffffff) } }, before = material.onBeforeCompile;
   material.onBeforeCompile = shader => {
     before(shader); Object.assign(shader.uniforms, own);
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBody;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBody = position;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\n" + HEAD).replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, uSecond, clamp( patterned( vBody ), 0.0, 1.0 ) );");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\n" + HEAD).replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, uSecond, clamp( patterned( vBody ), 0.0, 1.0 ) );\ndiffuseColor.rgb = pow( diffuseColor.rgb, vec3( " + DEPTH + " ) );");
   };
   return own;
 }

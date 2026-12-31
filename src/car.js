@@ -5,11 +5,12 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { softDot } from "./util.js";
-import { patterned, setPattern, shareAt } from "./paint.js";
+import { patterned, setPattern, shareAt, deepen } from "./paint.js";
 
 // Paint, glass and chrome never go far above white, so the glow effect only picks up lights and
-// the sun. Without this a shiny car in sunshine glows all over.
-const noGlow = shader => { shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight = min( outgoingLight, vec3( 1.5 ) );\n#include <opaque_fragment>"); };
+// the sun. Without this a shiny car in sunshine glows all over. Red, green and blue are turned down
+// together: limiting each one by itself made red paint pink and blue paint pale in the sun.
+const noGlow = shader => { shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", "float most = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) );\nif ( most > .5 ) outgoingLight *= ( .5 + .62 * ( 1. - exp( ( .5 - most ) / .62 ) ) ) / most;\n#include <opaque_fragment>"); };
 const shiny = opts => Object.assign(new THREE.MeshPhysicalMaterial(opts), { onBeforeCompile: noGlow });
 // Lights brighter than white, so the glow effect picks them up.
 const light = (color, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
@@ -308,7 +309,7 @@ function buildShapes(kind) {
 }
 
 const flameMat = (color, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-const outerFire = flameMat(0xff7a1e, 1.8), innerFire = flameMat(0x3fb4ff, 2.6);
+const outerFire = flameMat(0xff6a14, 1.15), innerFire = flameMat(0x2f9cff, 1.25);     // brighter than this and their glow bleaches the car
 const glowTail = new THREE.SpriteMaterial({ map: softDot(), color: 0xff2a1e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
 
 // Give one car its own wheel colour. Chrome is what every car starts with.
@@ -327,7 +328,7 @@ function farCopy(shapes, style, paint, art) {
   const part = (geo, colour, x = 0, y = 0, z = 0, size = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, colors = new Float32Array(n * 3); c.set(colour);
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
-    if (colour === paint) for (let i = 0, at = g.attributes.position; i < n; i++) mixed.copy(c).lerp(second, shareAt(art, at.getX(i), at.getY(i), at.getZ(i))).toArray(colors, i * 3);
+    if (colour === paint) for (let i = 0, at = g.attributes.position; i < n; i++) deepen(mixed.copy(c).lerp(second, shareAt(art, at.getX(i), at.getY(i), at.getZ(i)))).toArray(colors, i * 3);
     g.deleteAttribute("uv"); g.scale(size, size, size); g.translate(x, y, z); g.setAttribute("color", new THREE.BufferAttribute(colors, 3)); list.push(g);
   };
   for (const [key, geo] of Object.entries(shapes.body)) if (colours[key] !== undefined) part(geo, colours[key], 0, style.lift, 0);

@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Richer car colours
+
+- Car paint keeps its colour in bright sun. Red used to look pink and blue looked pale.
+- Nitro flames no longer bleach the back of the car.
+- A new picture for shared links, and new pictures in the guide.
+
 ## 2026-12-31: Things to smash in the open maps
 
 - Giant bowling pins, walls of crates, stacks of barrels and lines of cones stand near the roads in both open maps, 18 groups in each. The little map shows them as white squares.
