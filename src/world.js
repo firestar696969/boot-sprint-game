@@ -9,6 +9,7 @@ import { clearTrack, makeSky, solid, steel, grain } from "./track.js";
 import { shape, cube, glowing, BIOMES, PLANTS, LANDMARKS } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot } from "./util.js";
 import { makeEvents } from "./events.js";
+import { makeTraffic } from "./traffic.js";
 
 const EDGE = 520;            // you can drive this far from the middle
 const RING = 300;            // how far out the ring road runs
@@ -81,7 +82,8 @@ function rampHeight(ramps, x, z) {
 
 // Build an open map. The result has the same parts as a race track, plus its own rules.
 // onAir(name) is called when the car enters a region where something else floats in the air.
-export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
+// rivals = the three rival drivers, who cruise about here (traffic.js).
+export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = []) {
   clearTrack(scene, old);
   const map = MAPS[id] || MAPS.roam, NAMES = map.names, RAMPS = rampSpots(map), save = map.save;
   const road = (x, z) => nearRoad(map.rings, x, z), heightAt = (x, z) => rampHeight(RAMPS, x, z);
@@ -266,6 +268,8 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
   };
   const events = makeEvents(world, { ...EVENTS[MAPS[id] ? id : "roam"], id: MAPS[id] ? id : "roam", ring: RING, half: HALF, spokes: SPOKES, free, pave: strip, steel, save, random: rng(hash(map.seed + " events")), traps, ramp: RAMPS[0], driftMedals: [120, 260, 400], jumpMedals: [35, 50, 65] });
 
+  const traffic = makeTraffic(world, { rings: map.rings, ring: RING, spokes: SPOKES, random: rng(hash(map.seed + " traffic")) }, rivals);
+
   // One stand-in road sample. main.js reads it where a race track would have its road.
   const sample = { pos: new THREE.Vector3(), t: new THREE.Vector3(0, 0, 1), r: new THREE.Vector3(1, 0, 0), y: 0, lift: 0, bank: 0, curve: 0, patch: false };
   const biome = { ...sunset }, fog = new THREE.Color();
@@ -276,7 +280,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
     id: MAPS[id] ? id : "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
     biome, biomeName: NAMES[0], placeAt: p => NAMES[regionOf(p.x, p.z)], world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
     heightAt,
-    events, count: () => `${found.size}/${wheels.length} wheels, ${events.won()}/${events.events.length} events`,
+    events, traffic, count: () => `${found.size}/${wheels.length} wheels, ${events.won()}/${events.events.length} events`,
     // What main.js reads: the map's size, its features and the functions below.
     // What the tyres are on: sets the grip and dust for this spot.
     surface(P) {
@@ -291,12 +295,12 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
     near(x, z) {
       const list = [], gx = Math.floor(x / 20), gz = Math.floor(z / 20);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = solids.get(`${gx + i},${gz + j}`); if (c) list.push(...c); }
-      return list;
+      list.push(...traffic.solids(x, z)); return list;
     },
     nearestRoad: (x, z) => road(x, z),
     // Gold wheels, speed traps and jumps. Returns a message to show, or nothing.
     update(P, dt) {
-      let news = events.update(P, dt);
+      let news = events.update(P, dt, traffic.busy); const other = traffic.update(P, dt, !events.line); news = news || other;
       for (const p of wheels) if (!found.has(p.n) && Math.hypot(p.x - P.x, p.z - P.z) < 3.2 && Math.abs(P.y + 1 - p.y) < 3) {
         found.add(p.n); store.set("wheels" + save, [...found]); p.group.visible = false;
         news = { text: found.size === wheels.length ? "ALL GOLD WHEELS FOUND!" : `GOLD WHEEL  ${found.size}/${wheels.length}`, secs: 2, tone: 880 };
@@ -320,9 +324,11 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
       return news;
     },
     // Call after jumping the car somewhere else, so nothing counts as crossed or flown.
-    moved() { was = null; jump = null; events.stop(); },
+    moved() { was = null; jump = null; events.stop(); traffic.stop(); },
     // Each frame: spin the wheels, skip far scenery and tint the haze to match the region.
-    frame(P, dt) {
+    // friends = are there friends in the room, few = fewer cars (Low graphics), honk = play a horn.
+    frame(P, dt, friends, few, honk) {
+      traffic.frame(P, dt, () => !friends && !(events.target), few, honk);
       spin += dt; const air = BIOMES[NAMES[regionOf(P.x, P.z)]].air; if (air !== floating) { floating = air; onAir(air); }
       for (const p of wheels) p.spinner.rotation.y = spin * 2 + p.n;
       for (const c of chunks.values()) c.visible = Math.hypot(c.userData.x - P.x, c.userData.z - P.z) < 430;

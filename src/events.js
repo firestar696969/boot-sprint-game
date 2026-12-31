@@ -118,7 +118,9 @@ export function makeEvents(world, map) {
     won: () => events.filter(e => medalFor(e, bests[e.id])).length,
     // A speed trap was crossed or a jump landed (world.js measures those). best = it beat the old record.
     record(id, v) { const e = events.find(q => q.id === id), n = finish(e, v); return n; },
-    update(P, dt) {
+    // busy = something else is going on (a duel), so nothing new starts.
+    update(P, dt, busy) {
+      if (busy) return null;
       // Time trials. Driving onto a pad starts one (again).
       const on = events.find(e => e.kind === "trial" && Math.hypot(P.x - e.px, P.z - e.pz) < 4.2) || null, fresh = on && on !== wasOn; wasOn = on;
       if (fresh) { trial = on; next = 0; clock = 0; zone = null; showGates(); return { text: on.name.toUpperCase(), more: "Drive through the gates", secs: 1.6, tone: 880 }; }

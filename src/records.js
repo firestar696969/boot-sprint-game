@@ -35,6 +35,7 @@ const POOL = [
   ["roamKm", n => `Drive ${n} km in free roam`, [3, 5, 8]], ["slings", n => `Slingshot out of ${n} slipstream${s(n)}`, [1, 2, 3]],
   ["starts", n => `Get ${n} perfect start${s(n)}`, [1, 2, 3]],
   ["events", n => `Win ${n} medal${s(n)} in free roam events`, [1, 2]],
+  ["duels", n => `Win ${n} duel${s(n)} in free roam`, [1, 2]],
   ...Object.entries(BIOMES).map(([place, b]) => ["in-" + place, n => `Finish ${n} race${s(n)} in ${b.label}`, [1, 2]])
 ];
 // The same three for everyone on the same day: the daily track, and two picked from the list.
@@ -66,7 +67,8 @@ const BADGES = [
   ["🥉", "Medal Wall", `Win a medal on all ${TOUR.length} tracks`, () => versions(""), TOUR.length], ["🥇", "Golden", `Win gold on all ${TOUR.length} tracks`, () => versions("", 3), TOUR.length],
   ["⛈️", "Storm Chaser", "Win medals on 7 storm tracks", () => versions("s$"), 7], ["🪞", "Other Way Round", "Win medals on 7 mirrored tracks", () => versions("m"), 7],
   ["🏆", "Cup Holder", "Win a cup", cupsWon, 1], ["👑", "Clean Sweep", `Win all ${CUPS.length} cups`, cupsWon, CUPS.length],
-  ["🛞", "Explorer", "Find all 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win a medal in all 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30]
+  ["🛞", "Explorer", "Find all 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win a medal in all 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30],
+  ["🤝", "Duellist", "Win 10 duels in the open maps", () => total("duels"), 10]
 ];
 export const badges = () => BADGES.map(([icon, name, how, have, n]) => ({ icon, name, how, n, have: Math.min(n, have()), won: have() >= n }));
 // Badges won since the last time this was asked.

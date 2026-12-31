@@ -14,6 +14,7 @@
  *   records.js  daily goals, badges and everything that is counted
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
+ *   traffic.js  other cars in the open maps, and duels with the rivals
  *   effects.js  smoke, dust, flames, tyre marks, speed lines
  *   graphics.js Low/Medium/High settings, shadows, glow, reflections
  *   minimap.js  the little map in the corner
@@ -176,10 +177,10 @@ const rearWheels = [-1.05, 1.05];   // how far each rear wheel sits to the side 
 // Build a track (a date, a practice code or "roam") unless it is the one already loaded.
 function load(id) {
   if (track?.id === id) return;
-  track = id.startsWith("roam") ? buildWorld(scene, track, id, name => fx.air(name)) : buildTrack(scene, id, track);
+  track = id.startsWith("roam") ? buildWorld(scene, track, id, name => fx.air(name), rivals) : buildTrack(scene, id, track);
   fx.air({ rain: "rain", snow: "snowstorm", sand: "sandstorm", ash: "ashfall", meteors: "meteors" }[track.biome.storm] || track.biome.air);
   if (!track.roam) planRivals(rivals, track);
-  for (const r of rivals) r.car.visible = !track.roam && !room;
+  for (const r of rivals) { r.car.visible = !track.roam && !room; r.car.scale.setScalar(1); }
   document.body.classList.toggle("roam", !!track.roam);
   map.load(track);
   // Each place has its own evening light.
@@ -234,8 +235,7 @@ function start(id) {
   podium.hide(); inviteGhost(); cutFilm(); raceNo++;
   best = track.roam ? null : store.get(bestKey(id)); run = { boosts: 0, crashes: 0 }; $("#split").textContent = ""; rec = []; tape = []; hits = []; splits = []; clock = 0; count = track.roam ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
   place(track.roam ? 0 : track.start - 3); fx.clear(); if (!track.roam) driveRivals(rivals, track, 0); resetHazards(); confetti = 0;
-  for (const r of rivals) r.car.visible = !track.roam && !room;
-  for (const r of rivals) r.ahead = false;
+  for (const r of rivals) { if (!track.roam) r.car.visible = !room; r.ahead = false; }
   state = "race"; show(null);
   $("#where").textContent = track.roam ? "" : (cup ? `Race ${cup.race + 1} of ${CUPS[cup.k].tracks.length}: ` : "") + track.name + extrasOf(track);
   if (track.roam) { track.moved(); say("Find the gold wheels", 2.2); } else say("3", 1);
@@ -255,7 +255,7 @@ function respawn() {
   P.nitro = nitro; beep(220); say(track.roam ? "Back on the road" : "Back to checkpoint");
 }
 // Every boost, however it was earned, gets the whoosh and a punch of extra view width.
-const boost = (secs, text) => { P.boost = Math.max(P.boost, secs); P.punch = 1; if (text) say(text, .9); if (COUNTS[text]) add(COUNTS[text]); whoosh(); };
+const boost = (secs, text = "") => { P.boost = Math.max(P.boost, secs); P.punch = 1; if (text) say(text, .9); if (COUNTS[text]) add(COUNTS[text]); whoosh(); };
 // The boosts that are counted for the goals and the record book, by the words they show.
 const COUNTS = { "NEAR MISS": "near", "SLINGSHOT": "slings", "NITRO": "nitro", "PERFECT START": "starts", "BOOST": "boosts", "SUPER BOOST": "boosts", "MEGA BOOST": "boosts" };
 // Nitro on demand (Shift, the Nitro button, or a controller's shoulder buttons).
@@ -339,16 +339,22 @@ function roamStep(dt, gas) {
   };
   for (const s of track.near(P.x, P.z)) {
     const dx = P.x - s.x, dz = P.z - s.z, d = Math.hypot(dx, dz), room = s.r + 1.1;
-    if (d < room && d > .01 && P.y < 2.5) glance(dx / d, dz / d, room - d);
+    if (d < room && d > .01 && P.y < 2.5) {
+      // Another car is moving too, so what counts is how fast you meet it.
+      const vx = s.car ? Math.sin(s.car.h) * s.car.v : 0, vz = s.car ? Math.cos(s.car.h) * s.car.v : 0;
+      P.vx -= vx; P.vz -= vz; glance(dx / d, dz / d, room - d); P.vx += vx; P.vz += vz;
+      if (s.car) track.traffic.bump(s.car, dx / d, dz / d);
+    }
   }
   const far = Math.hypot(P.x, P.z);
   if (far > track.edge) glance(-P.x / far, -P.z / far, far - track.edge);
   fall(dt, track.heightAt(P.x, P.z), Math.atan2(P.vx, P.vz));
   suspend(dt);
   const news = track.update(P, dt);
-  if (news) {                                              // an event, a gold wheel, a speed trap or a jump
+  if (news?.near) boost(.45, "NEAR MISS");
+  else if (news) {                                         // an event, a gold wheel, a speed trap or a jump
     if (news.text) say(news.text, news.secs); if (news.more) toast(news.more); beep(news.tone, .2);
-    if (news.medal) add("events");
+    if (news.medal) add("events"); if (news.won) { add("duels"); confetti = 1.2; boost(1.2); [784, 988, 1175].forEach((n, i) => setTimeout(() => beep(n, .18), 120 + i * 110)); }
     if (news.fresh) { if (news.medal === 3) confetti = 1.2; [784, 988, 1175].forEach((n, i) => setTimeout(() => beep(n, .18), 120 + i * 110)); }
   }
   P.wrong = 0;
@@ -781,7 +787,7 @@ function drawFriends(dt, now) {
   // The ghost from a friend's link gets one as well.
   const theirs = guest?.car.visible ? [{ id: "ghost", name: "Their ghost", colour: RIBBON[guest.colour], x: guest.car.position.x, y: guest.car.position.y, z: guest.car.position.z, h: guest.car.rotation.y }] : [];
   // The next gate of a time trial in an open map.
-  const aim = track.roam && state === "race" && track.events.target, gate = aim ? [{ id: "gate", name: aim.name, colour: "#35d6ff", x: aim.x, y: 6, z: aim.z, h: 0 }] : [];
+  const aim = track.roam && state === "race" && (track.events.target || track.traffic.target), gate = aim ? [{ id: "gate", name: aim.name, colour: "#35d6ff", x: aim.x, y: 6, z: aim.z, h: 0 }] : [];
   marks.update(show && (!film || film === "photo") ? friendsHere().map(f => { const c = friendCars.get(f.id); return { id: f.id, name: `${f.paint} ${f.car}`, colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }).concat(theirs, gate) : [], P, dt);
   for (const [key, c] of friendCars) { c.visible = here.has(key) && state !== "menu"; if (room && !room.peers.has(key) || !room) { scene.remove(c); friendCars.delete(key); } }
 }
@@ -871,7 +877,7 @@ function steep(x, z, sin, cos) {
 }
 // Rivals' smoke in fast bends, and flames when one is working hard to catch you.
 function rivalEffects(dt, live) {
-  for (const r of rivalsNow()) {
+  if (!track.roam) for (const r of rivalsNow()) {
     const near = Math.abs(r.i - P.i) < 70, u = r.car.userData, hot = near && r.chasing && live && state === "race";
     for (const f of u.flames) { f.visible = hot; if (hot) f.scale.set(.85 + Math.random() * .3, .85 + Math.random() * .3, calm ? .8 : .6 + Math.random() * .5); }
     if (!live || !near || r.air || Math.abs(r.slip) < .12 || r.v < 20 || !gfx.settings.particles) continue;
@@ -1007,7 +1013,7 @@ function draw(dt, now) {
 
   drawFriends(dt, performance.now());
   track.sky.position.set(camera.position.x, 0, camera.position.z);
-  if (track.roam) track.frame(P, state === "paused" ? 0 : dt);
+  if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); });
   // Only draw nearby scenery, and keep the sun (and its shadows) over the car.
   // Scenery far behind, or lost in the haze ahead, is not drawn.
   for (const s of track.slices) s.visible = s.userData.z - P.z > -350 && s.userData.z - P.z < 750;
@@ -1016,7 +1022,7 @@ function draw(dt, now) {
   // Numbers on screen.
   // Time, speed, gear, place and the progress bar.
   $("#time").textContent = fmt(clock);
-  const line = track.roam ? track.events.line : ""; if ($("#event").textContent !== line) $("#event").textContent = line;
+  const line = track.roam ? track.events.line || track.traffic.line : ""; if ($("#event").textContent !== line) $("#event").textContent = line;
   if (splitT > 0 && (splitT -= dt) <= 0) $("#split").textContent = "";
   // The start lights: one more comes on each second, and all turn green at GO. The frame lights
   // up for the moment when pressing the gas gives a flying start.
@@ -1046,7 +1052,7 @@ function draw(dt, now) {
     if (bend) beep(bend > 0 ? 700 : 760, .07, .045);
   }
   if (state === "race") coach.update({ counting: count > 0, bend, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
-  map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], paint: parseInt(RIBBON[f.paint].slice(1), 16) })) : track.roam ? [] : rivals, PAINTS[paint]);
+  map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], paint: parseInt(RIBBON[f.paint].slice(1), 16) })) : track.roam ? track.traffic.dots : rivals, PAINTS[paint]);
   // How loud the tyres squeal: more the further sideways the car is.
   const slide = P.drifting && !P.air ? clamp(.35 + Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz))) * 1.2, 0, 1) : 0;
   engineSound(heard, speed, slide, boosting, state === "race" && P.scrape > 0);
@@ -1057,11 +1063,12 @@ function draw(dt, now) {
 let farWas = 0;
 function hearOthers(on, dt, sin, cos) {
   let far = 99, who = null;
-  for (const c of track.roam && !room ? [] : room ? friendCars.values() : rivals.map(r => r.car)) if (c.visible) { const d = c.position.distanceTo(car.position); if (d < far) { far = d; who = c; } }
+  const others = room ? [...friendCars.values()].filter(c => c.visible).map(c => ({ x: c.position.x, z: c.position.z, v: Math.hypot(P.vx, P.vz) })) : track.roam ? track.traffic.heard : rivals.filter(r => r.car.visible);
+  for (const c of others) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < far) { far = d; who = c; } }
   if (!who || !on) { otherEngine(false); farWas = 0; return; }
-  const dx = who.position.x - P.x, dz = who.position.z - P.z, rival = rivals.find(r => r.car === who);
+  const dx = who.x - P.x, dz = who.z - P.z;
   // Their left or right as you see it from behind your car (your right is towards -cos, +sin).
-  otherEngine(true, far, (dz * sin - dx * cos) / Math.max(4, far), rival ? rival.v : Math.hypot(P.vx, P.vz), farWas && dt > 0 && Math.abs(farWas - far) < 6 ? (farWas - far) / dt : 0);
+  otherEngine(true, far, (dz * sin - dx * cos) / Math.max(4, far), who.v || 0, farWas && dt > 0 && Math.abs(farWas - far) < 6 ? (farWas - far) / dt : 0);
   farWas = far;
 }
 // How exciting the music should be: calm in menus, building up through a race, and loudest on

@@ -14,6 +14,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js`, `rivals.js` | Road and scenery, the cars, the computer drivers |
 | `src/places.js` | The nine places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
+| `src/traffic.js` | Other cars in the open maps, and duels with the rivals you meet there |
 | `src/events.js` | Events in the open maps: time trials, drift zones, speed traps, jumps |
 | `src/records.js` | Daily goals, stars, badges and everything that is counted |
 | `src/keys.js`, `src/save.js` | Which key does what, and moving saved progress to another device |

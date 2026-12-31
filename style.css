@@ -385,7 +385,7 @@ body.auto #touch [data-k=brake] { justify-self:end; }
 .news li { margin:0 0 6px; padding:7px 10px; background:rgba(255,210,31,.16); font-weight:700; font-size:14px; }
 .swatch.rim { border-width:7px; border-color:#15181f; outline:2px solid #59637a; }
 .swatch.rim[aria-pressed="true"] { outline-color:var(--hot); box-shadow:none; border-color:#15181f; }
-#toast { position:absolute; top:112px; left:50%; transform:translateX(-50%); padding:8px 16px; background:rgba(11,14,22,.86); border-left:4px solid var(--hot); color:#fff; font-weight:700; font-size:14px; width:max-content; max-width:88%; }
+#toast { position:absolute; top:calc(22% + 64px); left:50%; transform:translateX(-50%); padding:8px 16px; background:rgba(11,14,22,.86); border-left:4px solid var(--hot); color:#fff; font-weight:700; font-size:14px; width:max-content; max-width:88%; }
 #toast:empty { display:none; }
 @media (max-width:480px) { #toast { top:238px; font-size:13px; } }
 @media (max-width:480px) { #results .stay button { padding:11px 9px; font-size:13px; } }

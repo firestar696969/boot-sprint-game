@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Traffic and duels
+
+- The open maps have other cars on the roads. They keep to their lane, brake for you, honk if you park in front of them, and squeezing past one at speed is a near miss.
+- The three rivals cruise about too. Stay close behind one and they race you through four golden rings. They are shown on the little map.
+- Traffic makes way during time trials, and stays at home while friends are playing. One more badge, for ten duels won.
+- Small messages no longer cover the big ones.
+
 ## 2026-12-31: The Moon and the jungle
 
 - Two new places. Moon Base has low gravity, so jumps are long and slow, with a planet in a black sky, crystals and craters. Jungle Ruins has tall trees, mud, streams and stepped temples.
