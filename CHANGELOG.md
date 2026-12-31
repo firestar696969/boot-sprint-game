@@ -2,10 +2,16 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Events in the open maps
+
+- Ten events in each open map: three time trials through glowing gates, three drift zones, three speed traps and the longest jump. Each has bronze, silver and gold targets.
+- "Events" on the pause screen lists them with your best results, and takes you to the start of any of them.
+- The little map shows time trial starts, drift zones and the next gate. One more badge, for a medal in all 20.
+
 ## 2026-12-31: Goals and records
 
 - Three small goals every day, the same for everyone. Each one earns a star, and stars unlock eight wheel colours in the garage. Nothing is lost by missing a day.
-- A record book: totals, 20 badges, and your best run on every track, to race or to watch as a replay.
+- A record book: totals, badges, and your best run on every track, to race or to watch as a replay.
 - Everything is counted in your own browser and sent nowhere. Ghosts of old daily tracks are cleared after two weeks so the saved data stays small.
 
 ## 2026-12-31: Replays and photos

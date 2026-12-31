@@ -14,6 +14,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js`, `rivals.js` | Road and scenery, the cars, the computer drivers |
 | `src/places.js` | The seven places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
+| `src/events.js` | Events in the open maps: time trials, drift zones, speed traps, jumps |
 | `src/records.js` | Daily goals, stars, badges and everything that is counted |
 | `src/replay.js`, `photo.js` | Replays with their cameras, and saving a photo |
 | `src/cups.js`, `podium.js` | Cups: races in a row for points, and the podium at the end |

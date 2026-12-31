@@ -237,12 +237,16 @@ function start(id) {
   if (track.roam) { track.moved(); say("Find the gold wheels", 2.2); } else say("3", 1);
   beep(440);
 }
+// Free roam: put the car at a spot on the map, standing still.
+function putAt(x, z, h) {
+  const { nitro } = P; place(0); Object.assign(P, { x, z, h, nitro });
+  camYaw = h; camPos.set(x - Math.sin(h) * 9, 4.2, z - Math.cos(h) * 9); track.moved(); fx.clear();
+}
 // Put the car back after a crash or a wrong turn (the R key). Your nitro is kept.
 function respawn() {
   const { nitro, x, z } = P;
   if (track.roam) {                                        // back to the closest road
-    const q = track.nearestRoad(x, z); place(0); Object.assign(P, { x: q.x, z: q.z, h: q.h });
-    camYaw = q.h; camPos.set(q.x - Math.sin(q.h) * 9, 4.2, q.z - Math.cos(q.h) * 9); track.moved();
+    const q = track.nearestRoad(x, z); putAt(q.x, q.z, q.h);
   } else place(lastCp);
   P.nitro = nitro; beep(220); say(track.roam ? "Back on the road" : "Back to checkpoint");
 }
@@ -338,7 +342,11 @@ function roamStep(dt, gas) {
   fall(dt, track.heightAt(P.x, P.z), Math.atan2(P.vx, P.vz));
   suspend(dt);
   const news = track.update(P, dt);
-  if (news) { say(news.text, news.secs); beep(news.tone, .2); }
+  if (news) {                                              // an event, a gold wheel, a speed trap or a jump
+    if (news.text) say(news.text, news.secs); if (news.more) toast(news.more); beep(news.tone, .2);
+    if (news.medal) add("events");
+    if (news.fresh) { if (news.medal === 3) confetti = 1.2; [784, 988, 1175].forEach((n, i) => setTimeout(() => beep(n, .18), 120 + i * 110)); }
+  }
   P.wrong = 0;
 }
 
@@ -636,11 +644,11 @@ function tally(dt) {
   add("km", km); add("secs", dt); if (track.roam) add("roamKm", km); most("top", speed * 3.6);
   if (P.drifting && !P.air) { slide += dt; add("drift", dt); most("longDrift", slide); } else if (!P.drifting) slide = 0;
   if (P.air) { aired += dt; if (aired > .25) add("air", dt); most("longAir", aired); } else aired = 0;
-  if ((checkIn -= dt) < 0) { checkIn = 1; for (const g of newlyDone()) toast(`⭐ Goal done: ${g.text}`); }
+  if ((checkIn -= dt) < 0) { checkIn = 1; for (const g of newlyDone()) toast(`⭐ Goal done: ${g.text}`, true); }
 }
 // A small message near the top of the screen, for good news that should not cover the road.
 let toastT = 0;
-const toast = text => { $("#toast").textContent = text; toastT = 4; beep(1040, .18, .05); };
+const toast = (text, ding = false) => { $("#toast").textContent = text; toastT = 4; if (ding) beep(1040, .18, .05); };
 // After a race: goals and badges that were just finished, on the results screen.
 function reward() {
   const news = [...newlyDone().map(g => `⭐ Goal done: ${g.text}`), ...newBadges().map(b => `${b.icon} New badge: ${b.name}`)];
@@ -768,7 +776,9 @@ function drawFriends(dt, now) {
   const show = state === "race" || state === "paused" || state === "done";
   // The ghost from a friend's link gets one as well.
   const theirs = guest?.car.visible ? [{ id: "ghost", name: "Their ghost", colour: RIBBON[guest.colour], x: guest.car.position.x, y: guest.car.position.y, z: guest.car.position.z, h: guest.car.rotation.y }] : [];
-  marks.update(show && (!film || film === "photo") ? friendsHere().map(f => { const c = friendCars.get(f.id); return { id: f.id, name: `${f.paint} ${f.car}`, colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }).concat(theirs) : [], P, dt);
+  // The next gate of a time trial in an open map.
+  const aim = track.roam && state === "race" && track.events.target, gate = aim ? [{ id: "gate", name: aim.name, colour: "#35d6ff", x: aim.x, y: 6, z: aim.z, h: 0 }] : [];
+  marks.update(show && (!film || film === "photo") ? friendsHere().map(f => { const c = friendCars.get(f.id); return { id: f.id, name: `${f.paint} ${f.car}`, colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }).concat(theirs, gate) : [], P, dt);
   for (const [key, c] of friendCars) { c.visible = here.has(key) && state !== "menu"; if (room && !room.peers.has(key) || !room) { scene.remove(c); friendCars.delete(key); } }
 }
 // The list of who is in the room, and their times on the results screen.
@@ -967,6 +977,7 @@ function draw(dt, now) {
   // Numbers on screen.
   // Time, speed, gear, place and the progress bar.
   $("#time").textContent = fmt(clock);
+  const line = track.roam ? track.events.line : ""; if ($("#event").textContent !== line) $("#event").textContent = line;
   if (splitT > 0 && (splitT -= dt) <= 0) $("#split").textContent = "";
   // The start lights: one more comes on each second, and all turn green at GO. The frame lights
   // up for the moment when pressing the gas gives a flying start.
@@ -1242,6 +1253,17 @@ async function send(btn, text) {
 }
 // The replay and photo buttons.
 $("#watch").onclick = () => { reel.paused = false; openFilm("watch"); };
+// The list of events in this open map. "Go" puts you a short drive away from the start of one.
+$("#events").onclick = () => { showEvents(); show("eventList"); };
+$("#eventsBack").onclick = () => show("pause");
+function showEvents() {
+  $("#eventRows").replaceChildren(...track.events.table().map(e => {
+    const li = document.createElement("li"), text = document.createElement("span"), best = document.createElement("b"), small = document.createElement("small"), go = document.createElement("button");
+    text.textContent = `${e.icon} ${e.name}`; small.textContent = `${e.word}. ${e.want}`; text.append(small); best.textContent = e.best ? `${["", "🥉", "🥈", "🥇"][e.medal]} ${e.best}` : "";
+    go.textContent = "Go"; go.ariaLabel = `Go to ${e.name}`; go.onclick = () => { putAt(e.x, e.z, e.h); resume(); say(e.name, 1.6); };
+    li.append(text, best, go); return li;
+  }));
+}
 $("#photo").onclick = () => { reel.shot = "Free"; reel.free.yaw = P.h + 2.6; openFilm("photo"); };
 $("#filmBack").onclick = closeFilm;
 $("#filmPlay").onclick = () => { reel.paused = !reel.paused; filmLabels(); };

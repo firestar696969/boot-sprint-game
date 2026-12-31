@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { clearTrack, makeSky, solid, steel, grain } from "./track.js";
 import { shape, cube, glowing, BIOMES, PLANTS, LANDMARKS } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot } from "./util.js";
+import { makeEvents } from "./events.js";
 
 const EDGE = 520;            // you can drive this far from the middle
 const RING = 300;            // how far out the ring road runs
@@ -24,6 +25,28 @@ const MAPS = {
     lake: { region: 0, turn: -.45, far: 215, r: 55, place: "coast", word: "wet", grip: 2.6, color: 0x35b8d8 }, sea: BIOMES.coast.sea.color }
 };
 const GOLD = 0xffc21f;
+// The events in each map (the rules are in events.js). trials = the routes: from is where the start
+// pad goes, route the gates, medals the bronze, silver and gold times. zones = drift zones on a ring
+// road, as [start angle, end angle].
+const THIRD = Math.PI * 2 / 3;
+const EVENTS = {
+  roam: {
+    trials: ({ arc, spoke, wild, ring, S, TURN }) => [
+      { name: "Ring Lap", from: arc(ring, S[0], S[0] + .08, 1)[0], route: arc(ring, S[0] + .1, S[0] + TURN, 15), medals: [56, 45, 39] },
+      { name: "There and Back", from: spoke(1, 50, 52, 1)[0], route: [...spoke(1, 60, ring - 20, 4), ...arc(ring, S[1] + .1, S[2] - .1, 5), ...spoke(2, ring - 20, 20, 4)], medals: [37, 30, 26] },
+      { name: "Cross Country", from: arc(200, S[1] - .55, S[1] - .5, 1)[0], open: true, route: wild(S[1] - .5, 200, 9), medals: [41, 33, 28] }
+    ],
+    zones: [0, 1, 2].map(k => [k * THIRD + .38, k * THIRD + .92]), zoneNames: ["Pinewood Slide", "Dune Slide", "Frozen Slide"], trapNames: ["Woods Trap", "Desert Trap", "Snow Trap"]
+  },
+  "roam-isles": {
+    trials: ({ arc, spoke, wild, ring, S, TURN }) => [
+      { name: "Island Lap", from: arc(ring, S[1], S[1] + .08, 1)[0], route: arc(ring, S[1] + .1, S[1] + TURN, 15), medals: [56, 45, 39] },
+      { name: "Inner Loop", from: spoke(0, 40, 42, 1)[0], route: [...spoke(0, 50, 120, 2), ...arc(140, S[0] + .15, S[0] + TURN - .1, 9), ...spoke(0, 155, ring - 10, 3)], medals: [47, 38, 33] },
+      { name: "Volcano Scramble", from: arc(215, S[2] - .95, S[2] - .9, 1)[0], open: true, route: wild(S[2] - .9, 215, 9), medals: [47, 38, 33] }
+    ],
+    zones: [0, 1, 2].map(k => [k * THIRD + .38, k * THIRD + .92]), zoneNames: ["Beach Slide", "Petal Slide", "Ember Slide"], trapNames: ["Palm Trap", "Blossom Trap", "Ember Trap"]
+  }
+};
 
 // Which region a spot is in (0, 1 or 2), from its direction as seen from the middle.
 const angleOf = (x, z) => (Math.atan2(x, z) + Math.PI * 2) % (Math.PI * 2);
@@ -235,6 +258,14 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
   });
   wheelGeo.dispose();
 
+  // The events. They are placed last, on ground that is already clear, so the map itself never changes.
+  const free = (x, z, room) => {
+    if (Math.hypot(x, z) > EDGE - 12 || nearRamp(x, z)) return false;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if ((solids.get(cell(x + i * 20, z + j * 20, 20)) || []).some(q => Math.hypot(q.x - x, q.z - z) < q.r + room)) return false;
+    return true;
+  };
+  const events = makeEvents(world, { ...EVENTS[MAPS[id] ? id : "roam"], id: MAPS[id] ? id : "roam", ring: RING, half: HALF, spokes: SPOKES, free, pave: strip, steel, save, random: rng(hash(map.seed + " events")), traps, ramp: RAMPS[0], driftMedals: [120, 260, 400], jumpMedals: [35, 50, 65] });
+
   // One stand-in road sample. main.js reads it where a race track would have its road.
   const sample = { pos: new THREE.Vector3(), t: new THREE.Vector3(0, 0, 1), r: new THREE.Vector3(1, 0, 0), y: 0, lift: 0, bank: 0, curve: 0, patch: false };
   const biome = { ...sunset }, fog = new THREE.Color();
@@ -245,7 +276,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
     id: MAPS[id] ? id : "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
     biome, biomeName: NAMES[0], placeAt: p => NAMES[regionOf(p.x, p.z)], world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
     heightAt,
-    count: () => `${found.size}/${wheels.length} wheels`,
+    events, count: () => `${found.size}/${wheels.length} wheels, ${events.won()}/${events.events.length} events`,
     // What main.js reads: the map's size, its features and the functions below.
     // What the tyres are on: sets the grip and dust for this spot.
     surface(P) {
@@ -265,7 +296,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
     nearestRoad: (x, z) => road(x, z),
     // Gold wheels, speed traps and jumps. Returns a message to show, or nothing.
     update(P, dt) {
-      let news = null;
+      let news = events.update(P, dt);
       for (const p of wheels) if (!found.has(p.n) && Math.hypot(p.x - P.x, p.z - P.z) < 3.2 && Math.abs(P.y + 1 - p.y) < 3) {
         found.add(p.n); store.set("wheels" + save, [...found]); p.group.visible = false;
         news = { text: found.size === wheels.length ? "ALL GOLD WHEELS FOUND!" : `GOLD WHEEL  ${found.size}/${wheels.length}`, secs: 2, tone: 880 };
@@ -275,7 +306,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
         const along = P.x * Math.sin(t.a) + P.z * Math.cos(t.a), across = Math.abs(P.x * Math.cos(t.a) - P.z * Math.sin(t.a));
         if (was && across < HALF + 1 && (was[t.k] - t.far) * (along - t.far) < 0 && speed > 40) {
           const best = store.get("trap" + save + t.k) || 0; if (speed > best) store.set("trap" + save + t.k, speed);
-          news = { text: `SPEED TRAP ${speed} km/h` + (speed > best ? "  NEW BEST" : `  best ${best}`), secs: 1.8, tone: 700 };
+          news = events.record("trap" + t.k, speed);
         }
       }
       was = traps.map(t => P.x * Math.sin(t.a) + P.z * Math.cos(t.a));
@@ -283,13 +314,13 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
       if (jump && P.air) jump.t += dt;
       if (jump && !P.air) {
         const far = Math.round(Math.hypot(P.x - jump.x, P.z - jump.z));
-        if (jump.t > .45 && far >= 5) { const best = store.get("jump" + save) || 0; if (far > best) store.set("jump" + save, far); news = { text: `JUMP ${far} m` + (far > best ? "  NEW BEST" : `  best ${best}`), secs: 1.6, tone: 620 }; }
+        if (jump.t > .45 && far >= 5) { const best = store.get("jump" + save) || 0; if (far > best) store.set("jump" + save, far); news = events.record("jump", far); }
         jump = null;
       }
       return news;
     },
     // Call after jumping the car somewhere else, so nothing counts as crossed or flown.
-    moved() { was = null; jump = null; },
+    moved() { was = null; jump = null; events.stop(); },
     // Each frame: spin the wheels, skip far scenery and tint the haze to match the region.
     frame(P, dt) {
       spin += dt; const air = BIOMES[NAMES[regionOf(P.x, P.z)]].air; if (air !== floating) { floating = air; onAir(air); }

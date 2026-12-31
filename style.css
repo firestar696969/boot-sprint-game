@@ -389,3 +389,10 @@ body.auto #touch [data-k=brake] { justify-self:end; }
 #toast:empty { display:none; }
 @media (max-width:480px) { #toast { top:238px; font-size:13px; } }
 @media (max-width:480px) { #results .stay button { padding:11px 9px; font-size:13px; } }
+
+/* ---------- events in the open maps ---------- */
+#event { position:absolute; top:12px; left:50%; transform:translateX(-50%); padding:8px 16px; background:rgba(11,14,22,.82); border-bottom:3px solid #35d6ff; color:#fff; font-weight:800; font-size:15px; font-variant-numeric:tabular-nums; white-space:pre; }
+#event:empty { display:none; }
+body:not(.roam) #events { display:none; }
+.runs small { display:block; color:var(--soft); }
+@media (max-width:480px) { #event { top:216px; font-size:13px; padding:6px 10px; } body.roam #toast { top:256px; } }
