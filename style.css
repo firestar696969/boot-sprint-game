@@ -210,7 +210,7 @@ body:not(.touch) #tip { bottom:14px; }
 #touch button.ready { border-color:#35d6ff; background:rgba(12,92,120,.85); box-shadow:0 0 18px #35d6ff; }
 #tip.go { color:#ffd1e8; }
 #tip.go::before { border-left-color:#ff5fa2; box-shadow:0 0 18px #ff5fa2; }
-input.vol { width:150px; accent-color:var(--hot); }
+input.vol, input.music { width:150px; accent-color:var(--hot); }
 
 /* Free roam has no clock or progress bar. */
 body.roam #clockChip, body.roam #bar { display:none; }

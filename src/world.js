@@ -243,7 +243,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
 
   return {
     id: MAPS[id] ? id : "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
-    biome, biomeName: NAMES[0], world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
+    biome, biomeName: NAMES[0], placeAt: p => NAMES[regionOf(p.x, p.z)], world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
     heightAt,
     count: () => `${found.size}/${wheels.length} wheels`,
     // What main.js reads: the map's size, its features and the functions below.

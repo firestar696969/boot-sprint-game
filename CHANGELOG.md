@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Music
+
+- Music, played live by the game's own code: no recordings and no borrowed tunes. Every place has its own speed and key, every track its own melody, and more instruments join in as the race heats up.
+- A Music slider in Settings and on the pause screen, next to Volume. Slide it to nothing to switch it off.
+
 ## 2026-12-31: Race my ghost
 
 - "Send my ghost" on the results screen copies a link with your whole run inside it. Whoever opens it races your car, in its colour, with a tag showing how far away it is. Nothing is uploaded: the run is in the link itself.

@@ -14,6 +14,7 @@
  *   graphics.js Low/Medium/High settings, shadows, glow, reflections
  *   minimap.js  the little map in the corner
  *   audio.js    engine and sound effects
+ *   music.js    the music, played live by code
  *   coach.js    tips for new players
  *   progress.js daily streak, times per stretch, "race my time" links, the result to share
  *   marks.js    distance tags and colour ribbons for friends
@@ -44,6 +45,7 @@ import { makePodium } from "./podium.js";
 import { makeEffects } from "./effects.js";
 import { makeMap } from "./minimap.js";
 import { audioInit, beep, whoosh, engineSound, sound, setSound } from "./audio.js";
+import { music, setMusic, playMusic, makeBand } from "./music.js";
 import { makeCoach } from "./coach.js";
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
 import { makePad } from "./pad.js";
@@ -903,6 +905,16 @@ function draw(dt, now) {
   // How loud the tyres squeal: more the further sideways the car is.
   const slide = P.drifting && !P.air ? clamp(.35 + Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz))) * 1.2, 0, 1) : 0;
   engineSound(state === "race", speed, slide, boosting, P.scrape > 0);
+  score();
+}
+// How exciting the music should be: calm in menus, building up through a race, and loudest on
+// nitro, in a long drift and on the way to the finish.
+let heat = 0;
+function score() {
+  const far = track.roam ? .3 : clamp((P.i - track.start) / (track.finish - track.start), 0, 1);
+  const want = state === "podium" ? .9 : state === "paused" ? heat : state !== "race" ? 0 : count > 0 ? .2 : P.boost > 0 || P.charge > 1 ? 1 : far > .8 ? .9 : .4 + far * .4;
+  heat += (want - heat) * (want > heat ? .05 : .01);
+  playMusic(track.roam ? track.placeAt(P) : track.biomeName, track.id, heat, state === "paused");
 }
 
 /* ---------- menus and buttons ---------- */
@@ -1102,6 +1114,7 @@ for (const v of sliders) {
   v.oninput = () => { setSound({ volume: v.value / 100 }); for (const o of sliders) o.value = v.value; };
   v.onchange = () => beep(660, .12);
 }
+for (const v of document.querySelectorAll("input.music")) { v.value = Math.round(music.volume * 100); v.oninput = () => { setMusic(v.value / 100); for (const o of document.querySelectorAll("input.music")) o.value = v.value; }; }
 // Browsers block sound until the player does something, so switch it on at the first press.
 for (const type of ["pointerdown", "keydown", "touchend"]) addEventListener(type, audioInit, { capture: true });
 $("#auto").checked = auto; $("#steerHelp").checked = help; $("#brakeDrift").checked = brakeDrift;
@@ -1254,7 +1267,7 @@ function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
   padOn = pollPad(); keepSmooth(dt); countFrames(now);
   while (acc >= TICK) { if (state === "race") tick(); acc -= TICK; }
-  if (state !== "paused") drawSmooth(dt, now); else engineSound(false, 0);
+  if (state !== "paused") drawSmooth(dt, now); else { engineSound(false, 0); score(); }
   if (msgT > 0 && (msgT -= dt) <= 0) $("#msg").textContent = "";
   gfx.render();
   requestAnimationFrame(frame);
@@ -1266,4 +1279,4 @@ if (invited) { $("#mpCode").value = invited; show("mp"); roomScreen(CONFIG.multi
 requestAnimationFrame(frame);
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = { keys, step, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, get cup() { return cup; }, get late() { return late; }, camera, renderer };
+if (location.hash === "#test") window.__bs = { keys, step, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, get late() { return late; }, camera, renderer };

@@ -3,6 +3,7 @@
 //   screech  narrow bands of noise while the tyres slide
 //   scrape   hissy noise while rubbing along a guardrail
 //   whoosh   a rising rush of noise when a boost starts
+// The music has its own file, music.js.
 // Browsers only allow sound after a press or tap, so main.js calls audioInit() on the first one.
 import { revs } from "./tach.js";
 import { store, clamp } from "./util.js";
@@ -48,10 +49,13 @@ export function audioInit() {
   windFilter = node("bandpass", { frequency: 500, Q: .7 }); windGain = node("gain", { gain: 0 }); loop().connect(windFilter).connect(windGain).connect(master);
 }
 
+// What the music (music.js) needs to play through the same volume and mute button.
+export const soundOut = () => ({ ac, master, noise, silent: sound.muted || !sound.volume });
+
 // A short tone for countdowns, call-outs, pickups and bumps.
 export function beep(f, d = .15, v = .08) {
   if (!ac || sound.muted) return;
-  const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f;
+  const o = ac.createOscillator(), g = node("gain", { gain: 0 }); o.frequency.value = f;     // 0, so it cannot click as it starts
   g.gain.setValueAtTime(v, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
   o.connect(g).connect(master); o.start(); o.stop(ac.currentTime + d);
 }
@@ -59,7 +63,7 @@ export function beep(f, d = .15, v = .08) {
 // The rush when nitro or a boost kicks in: noise swept upwards, fading out.
 export function whoosh() {
   if (!ac || sound.muted) return;
-  const t = ac.currentTime, s = ac.createBufferSource(), f = node("bandpass", { Q: 1.3 }), g = ac.createGain();
+  const t = ac.currentTime, s = ac.createBufferSource(), f = node("bandpass", { Q: 1.3 }), g = node("gain", { gain: 0 });
   s.buffer = noise;
   f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(3200, t + .45);
   g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.3, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + .9);
