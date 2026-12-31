@@ -31,14 +31,15 @@ export function sectors(splits, time, best) {
 }
 
 // A link like  ...#race=2026-12-30,52.31  means "race this track, the time to beat is 52.31".
+// It can end in a ghost too: a digit for the car, one for its colour, then the run (ghostlink.js).
 // Only those exact shapes are accepted; anything else in the address is ignored.
 export function readChallenge(hash) {
-  const m = new RegExp(`^#race=(${RACE_ID}),(\\d{1,3}\\.\\d{2})$`).exec(hash);
-  return m && Number(m[2]) > 5 ? { id: m[1], time: Number(m[2]) } : null;
+  const m = new RegExp(`^#race=(${RACE_ID}),(\\d{1,3}\\.\\d{2})(?:,(\\d)(\\d)([\\w-]{40,1200}))?$`).exec(hash);
+  return m && Number(m[2]) > 5 ? { id: m[1], time: Number(m[2]), ghost: m[5] ? { car: +m[3], paint: +m[4], run: m[5] } : null } : null;
 }
-export function challengeLink(id, time) {
+export function challengeLink(id, time, ghost = "") {
   if (!location.protocol.startsWith("http")) return "";
-  return `${location.origin}${location.pathname}#race=${id},${time.toFixed(2)}`;
+  return `${location.origin}${location.pathname}#race=${id},${time.toFixed(2)}${ghost && "," + ghost}`;
 }
 
 // How each stretch of your run went, as the best medal pace it matched: "Gold", "Silver",

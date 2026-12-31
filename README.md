@@ -21,6 +21,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/coach.js`, `progress.js`, `pad.js` | Tips for new players, streaks, challenge links and the result to share, game controllers |
 | `src/net.js`, `codes.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`), room codes |
 | `src/marks.js` | The distance tags and colour ribbons that show where friends are |
+| `src/ghostlink.js` | Squeezes a run into a link, so a friend can race your ghost |
 | `src/world.js` | Free roam: two open maps, gold wheels to find, ramps and speed traps |
 | `game.js`, `friends.js` | Built from `src/`. Do not edit them by hand. `friends.js` is only downloaded when someone joins a room |
 
@@ -47,6 +48,8 @@ Players pick Low, Medium or High and can switch shadows, glow, camera shake and 
 ## Sharing a result
 
 "Share result" copies a few lines of text: one medal emoji for each part of the race, the drift boosts and crashes, and a link ending in `#race=<track>,<seconds>`. Whoever opens the link races the same track with that time to beat. It says nothing about the bends, so it spoils nothing, and it holds no personal details.
+
+"Send my ghost" copies a longer link with the driving line, the car and its colour added on the end. Links number the cars and colours by their place in `CARS` and `PAINTS`, so add new ones at the end of those lists.
 
 ## Licences
 

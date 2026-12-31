@@ -17,6 +17,7 @@
  *   coach.js    tips for new players
  *   progress.js daily streak, times per stretch, "race my time" links, the result to share
  *   marks.js    distance tags and colour ribbons for friends
+ *   ghostlink.js a run squeezed into a link, so friends can race your ghost
  *   codes.js    room codes and track ids
  *   net.js      private rooms for friends (built into its own file, friends.js)
  *   pad.js      game controllers
@@ -34,6 +35,7 @@ import { makeTach } from "./tach.js";
 import { buildWorld } from "./world.js";
 import { newCode, readCode, MAX_PLAYERS } from "./codes.js";
 import { makeMarks } from "./marks.js";
+import { packGhost, unpackGhost } from "./ghostlink.js";
 import { makeCar } from "./car.js";
 import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName } from "./garage.js";
 import { makeRivals, planRivals, driveRivals } from "./rivals.js";
@@ -201,12 +203,21 @@ function place(i) {
 // The cup being raced, or null (the rules are in cups.js).
 let cup = null;
 const podium = makePodium(scene);
+// The ghost that came with a friend's link: their car, or null. Links number the cars and colours by
+// their place in CARS and PAINTS, so new ones must be added at the end of those lists.
+let guest = null;
+function inviteGhost() {
+  const g = challenge?.id === track.id ? challenge.ghost : null, kind = Object.keys(CARS)[g?.car], colour = Object.keys(PAINTS)[g?.paint];
+  if (guest) { scene.remove(guest.car); guest = null; }
+  const path = kind && colour && unpackGhost(g.run, challenge.time, track); if (!path) return;
+  guest = { path, colour, car: makeCar(PAINTS[colour], true, kind) }; scene.add(guest.car);
+}
 // Begin a race: load the track, reset everything and count down from 3.
 function start(id) {
   audioInit(); load(id);
   if (cup && id !== cupTrack(cup)) cup = null;           // anything else leaves the cup (it is saved)
   for (const r of rivals) r.form = cup ? formOf(cup, r) : 1;
-  podium.hide();
+  podium.hide(); inviteGhost();
   best = track.roam ? null : store.get(bestKey(id)); run = { boosts: 0, crashes: 0 }; $("#split").textContent = ""; rec = []; splits = []; clock = 0; count = track.roam ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
   place(track.roam ? 0 : track.start - 3); fx.clear(); if (!track.roam) driveRivals(rivals, track, 0); resetHazards(); confetti = 0;
   for (const r of rivals) r.car.visible = !track.roam && !room;
@@ -552,7 +563,7 @@ function step(dt) {
 }
 
 // Show the result and save it if it is your best.
-let lastShare = "";
+let lastShare = "", ghostLink = "";
 // The race is over: work out place and medal, save the run and fill in the results screen.
 function finish() {
   state = "done";
@@ -593,6 +604,9 @@ function finish() {
   $("#resChallenge").textContent = theirs === null ? "" : theirs < 0 ? `You beat their time by ${(-theirs).toFixed(2)} s. Send it back!` : `${theirs.toFixed(2)} s behind the time you were sent`;
   const link = challengeLink(track.id, clock);
   lastShare = shareCard({ game: CONFIG.gameName, id: track.id, name: track.name, emoji: BIOMES[track.biomeName].emoji, time: clock, medal, place: ordinal(pl), pace, ...run, days, link });
+  const digit = (list, name) => Object.keys(list).indexOf(name);
+  ghostLink = track.id && challengeLink(track.id, clock, `${digit(CARS, model)}${digit(PAINTS, paint)}${packGhost(rec, clock, track)}`);
+  $("#shareGhost").textContent = "Send my ghost"; $("#shareGhost").hidden = !ghostLink;
   $("#share").textContent = "Share result"; if (room) room.done(track.id, +clock.toFixed(2));
   friendTimes(); show("results"); [523, 659, 784].forEach((n, i) => setTimeout(() => beep(n, .2), i * 130));
 }
@@ -665,7 +679,9 @@ function drawFriends(dt, now) {
   }
   // Tags and ribbons over the cars that are here.
   const show = state === "race" || state === "paused" || state === "done";
-  marks.update(show ? friendsHere().map(f => { const c = friendCars.get(f.id); return { id: f.id, name: `${f.paint} ${f.car}`, colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }) : [], P, dt);
+  // The ghost from a friend's link gets one as well.
+  const theirs = guest?.car.visible ? [{ id: "ghost", name: "Their ghost", colour: RIBBON[guest.colour], x: guest.car.position.x, y: guest.car.position.y, z: guest.car.position.z, h: guest.car.rotation.y }] : [];
+  marks.update(show ? friendsHere().map(f => { const c = friendCars.get(f.id); return { id: f.id, name: `${f.paint} ${f.car}`, colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }).concat(theirs) : [], P, dt);
   for (const [key, c] of friendCars) { c.visible = here.has(key) && state !== "menu"; if (room && !room.peers.has(key) || !room) { scene.remove(c); friendCars.delete(key); } }
 }
 // The list of who is in the room, and their times on the results screen.
@@ -723,6 +739,14 @@ async function enterRoom(code) {
 function leaveRoom() { asked++; const old = room; room = null; old?.leave(); roomScreen(""); }
 
 /* ---------- drawing each frame ---------- */
+// Put a ghost car where its run was at this moment, blended smoothly between the saved points.
+function haunt(c, path) {
+  const at = Math.max(0, clock - late) * 20, k = Math.floor(at), a = path?.[k], b = path?.[k + 1], f = at - k;
+  c.visible = (state === "race" || state === "paused") && count <= 0 && !!b;
+  if (!c.visible) return;
+  c.position.set(lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f));
+  c.rotation.y = a[3] + turnTo(a[3], b[3]) * f;
+}
 // Move everything on screen to match the physics. dt = seconds since the last picture.
 function draw(dt, now) {
   const speed = Math.hypot(P.vx, P.vz), boosting = P.boost > 0 && state === "race";
@@ -780,14 +804,8 @@ function draw(dt, now) {
   }
   fx.update(dt); fx.drift(dt, camera.position, particles && !calm);
 
-  // The ghost: your best run on this track, blended smoothly between the saved points.
-  const at = Math.max(0, clock - late) * 20, k = Math.floor(at), a = best?.path?.[k], b = best?.path?.[k + 1];
-  ghost.visible = state === "race" && count <= 0 && !!b;
-  if (ghost.visible) {
-    const f = at - k;
-    ghost.position.set(lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f));
-    ghost.rotation.y = a[3] + turnTo(a[3], b[3]) * f;
-  }
+  // Ghosts: your best run on this track, and a friend's if you came from their link.
+  haunt(ghost, best?.path); if (guest) haunt(guest.car, guest.path);
 
   // Chase camera: swings round bends a moment after the car does (a spring), widens its view
   // with speed, and shakes on hits.
@@ -909,7 +927,7 @@ function titleLines() {
   const days = streak();
   $("#streakLine").textContent = days > 1 ? `${days} days in a row on the daily track` : "";
   $("#challenge").hidden = !theirs;
-  if (theirs) $("#challenge").textContent = `You've been challenged: beat ${fmt(challenge.time)} on this track.`;
+  if (theirs) $("#challenge").textContent = `You've been challenged: beat ${fmt(challenge.time)} on this track.${challenge.ghost ? " Their ghost will race you." : ""}`;
   $("#daily").textContent = theirs ? "Race the challenge" : "Race today's track";
   $("#toToday").hidden = !theirs || track.id === today();
 }
@@ -1065,13 +1083,14 @@ const goOn = () => !cup ? start(track.id) : cupOver(cup) ? toPodium() : start(cu
 $("#again").onclick = goOn;
 $("#restart").onclick = () => start(track.id);
 $("#resume").onclick = resume;
-$("#share").onclick = async e => {
-  const btn = e.currentTarget;
+async function send(btn, text) {
   // Phones have their own share menu; elsewhere the text is copied.
-  if (touch && navigator.share) { try { await navigator.share({ text: lastShare }); } catch { /* closed without sharing */ } return; }
-  try { await navigator.clipboard.writeText(lastShare); btn.textContent = "Copied"; }
-  catch { $("#resNote").textContent = lastShare; }
-};
+  if (touch && navigator.share) { try { await navigator.share({ text }); } catch { /* closed without sharing */ } return; }
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+  catch { $("#resNote").textContent = text; }
+}
+$("#share").onclick = e => send(e.currentTarget, lastShare);
+$("#shareGhost").onclick = e => send(e.currentTarget, ghostLink);
 // Any button with data-go opens that screen.
 document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => b.dataset.go === "title" ? goMenu() : show(b.dataset.go));
 // Sound: the mute button, the volume sliders and the auto-accelerate choice are all remembered.
@@ -1247,4 +1266,4 @@ if (invited) { $("#mpCode").value = invited; show("mp"); roomScreen(CONFIG.multi
 requestAnimationFrame(frame);
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = { keys, step, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get cup() { return cup; }, get late() { return late; }, camera, renderer };
+if (location.hash === "#test") window.__bs = { keys, step, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, get cup() { return cup; }, get late() { return late; }, camera, renderer };

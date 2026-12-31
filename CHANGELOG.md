@@ -2,6 +2,10 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Race my ghost
+
+- "Send my ghost" on the results screen copies a link with your whole run inside it. Whoever opens it races your car, in its colour, with a tag showing how far away it is. Nothing is uploaded: the run is in the link itself.
+
 ## 2026-12-31: Steering matters
 
 - Leaning on a guardrail now slows you down the longer you do it. Holding the gas without ever steering used to win a bronze medal; now it comes last. A quick brush still costs very little.
