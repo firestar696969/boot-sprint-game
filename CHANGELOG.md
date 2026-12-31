@@ -2,6 +2,18 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Better rooms for friends
+
+- Five ready-made messages, such as "Good race!", in the room and after a race. Only the number of the message is sent, so nobody can type anything to anyone.
+- The room counts wins, "Race again" restarts for everyone, and someone who comes in late can join the others where they are.
+- You are told when a friend joins or leaves. If a connection drops the game keeps trying, says so, and puts everyone back together. Before, a player whose device had slept for ten seconds could stay invisible to the rest.
+
+## 2026-12-31: Rivals that race
+
+- The three rivals drift through fast bends with smoke, brake with their lights on, lean, jump off ramps properly, steer round barriers and give you room when you are side by side. Flames mean one is working hard to catch you. Their times, and so all medals, are the same as before.
+- You can hear the closest car, on the side it is on, and its note drops as it goes past.
+- Every car now tips up and down with hills and ramps.
+
 ## 2026-12-31: Your keys, offline play, moving your progress
 
 - Every key can be changed in Settings, and all the on-screen hints use the keys you picked. Names are right on keyboards that are not laid out like an American one.

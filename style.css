@@ -400,3 +400,6 @@ body:not(.roam) #events { display:none; }
 /* ---------- changing keys and saved progress ---------- */
 .stack { display:block; margin-top:14px; font-weight:600; font-size:14px; }
 .stack textarea { display:block; width:100%; margin-top:6px; padding:8px 10px; font:12px/1.4 ui-monospace, Consolas, monospace; color:#fff; background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:3px; resize:vertical; }
+/* The ready-made messages for friends. */
+.lines button { font-size:13px; padding:7px 10px; }
+.lines[hidden], .row:has(> [hidden]:only-child) { display:none; }

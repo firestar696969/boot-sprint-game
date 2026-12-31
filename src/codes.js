@@ -6,6 +6,10 @@ export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(
 // Accepts a code typed by hand, or a whole invite link.
 export const readCode = text => /^(?:.*#room=)?([A-HJ-NP-Z2-9]{6})$/i.exec(String(text).trim())?.[1].toUpperCase() || null;
 
+// The ready-made messages friends can send each other. Only the number of the line is sent, so nobody
+// can type anything to anyone. Add new ones at the end.
+export const LINES = ["👋 Hello!", "👍 Good race!", "🔥 Nice drift!", "🔁 Again?", "😅 Oops!"];
+
 // The only shapes a race track's id can have: a date, a permanent track (with m for mirrored and
 // s for a storm) or a practice code.
 export const RACE_ID = "\\d{4}-\\d{2}-\\d{2}|tour-(?:[1-9]|1\\d)m?s?|practice-[a-z0-9]{1,8}";

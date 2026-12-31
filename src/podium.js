@@ -16,6 +16,8 @@ export function makePodium(scene) {
     });
     scene.add(group);
   }
+  // Parked: wheels straight, body level, brake lights and flames off.
+  const rest = u => { u.body.rotation.set(0, 0, 0); u.halo.visible = false; u.brake.emissiveIntensity = 2; for (const f of u.flames) f.visible = false; for (const w of u.wheels) w.hub.rotation.y = 0; };
   return {
     // order = first to last, each { me: true } for the player or { car } for a rival.
     // Returns where the player's car belongs.
@@ -27,7 +29,7 @@ export function makePodium(scene) {
       let mine = null;
       order.forEach(({ me, car }, i) => {
         const { x, h: high, z = 0 } = BLOCKS[i], p = new THREE.Vector3(x, high + .02, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), h).add(group.position);
-        if (me) mine = { x: p.x, y: p.y, z: p.z, h }; else { car.position.copy(p); car.rotation.set(0, h, 0); car.visible = true; }
+        if (me) mine = { x: p.x, y: p.y, z: p.z, h }; else { car.position.copy(p); car.rotation.set(0, h, 0); car.visible = true; rest(car.userData); }
       });
       return mine;
     },

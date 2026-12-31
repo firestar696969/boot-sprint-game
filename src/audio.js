@@ -2,13 +2,14 @@
 //   engine   two buzzing tones whose pitch follows the revs and gear on the dial
 //   screech  narrow bands of noise while the tyres slide
 //   scrape   hissy noise while rubbing along a guardrail
+//   other    the engine of the closest other car, on the side it is on
 //   whoosh   a rising rush of noise when a boost starts
 // The music has its own file, music.js.
 // Browsers only allow sound after a press or tap, so main.js calls audioInit() on the first one.
 import { revs } from "./tach.js";
 import { store, clamp } from "./util.js";
 
-let ac, master, noise, engine, engine2, tone, engineGain, screech1, screech2, screechGain, scrapeGain, windGain, windFilter, stormGain, stormFilter;
+let ac, master, noise, engine, engine2, tone, engineGain, screech1, screech2, screechGain, scrapeGain, windGain, windFilter, stormGain, stormFilter, other, otherGain, otherSide;
 // Mute and volume are remembered in this browser.
 export const sound = { muted: !!store.get("muted"), volume: clamp(store.get("volume") ?? .7, 0, 1) };
 export function setSound(changes) {
@@ -38,6 +39,10 @@ export function audioInit() {
   tone.connect(engineGain).connect(master);
   engine = ac.createOscillator(); engine.type = "sawtooth"; engine.connect(tone); engine.start();
   engine2 = ac.createOscillator(); engine2.type = "square"; const soft = node("gain", { gain: .35 }); engine2.connect(soft).connect(tone); engine2.start();
+
+  // The closest other car: one rougher tone that can sit to the left or right.
+  other = ac.createOscillator(); other.type = "sawtooth"; otherGain = node("gain", { gain: 0 }); otherSide = ac.createStereoPanner?.();
+  other.connect(node("lowpass", { frequency: 900 })).connect(otherGain); (otherSide ? otherGain.connect(otherSide) : otherGain).connect(master); other.start();
 
   // A second of random noise, used for screeching, scraping and wind.
   noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
@@ -71,6 +76,15 @@ export function whoosh() {
   s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + .95);
 }
 
+// The closest other car. far = metres away, side = -1 (left) to 1 (right), closing = how fast it is
+// coming nearer, which raises the note, and lowers it again once it has gone past.
+export function otherEngine(on, far = 99, side = 0, speed = 0, closing = 0) {
+  if (!ac) return;
+  const t = ac.currentTime, { gear, rpm } = revs(speed * 3.6);
+  other.frequency.setTargetAtTime((50 + rpm * 128 + gear * 6) * clamp(1 + closing / 160, .75, 1.3), t, .05);
+  otherGain.gain.setTargetAtTime(on ? .085 * clamp(1 - far / 38, 0, 1) ** 2 : 0, t, .06); otherSide?.pan.setTargetAtTime(clamp(side, -1, 1) * .8, t, .06);
+}
+
 // The weather: a hiss for rain, a low rush for wind. indoors = in a tunnel, where it is muffled.
 export function stormSound(kind, indoors) {
   if (!ac) return;
@@ -81,6 +95,7 @@ export function stormSound(kind, indoors) {
 // Called every frame. speed is in metres per second; slide is how sideways the tyres are (0 to 1).
 export function engineSound(on, speed = 0, slide = 0, boosting = false, scraping = false) {
   if (!ac) return;
+  if (!on) otherEngine(false);
   const t = ac.currentTime, set = (param, v, ease = .04) => param.setTargetAtTime(v, t, ease);
   const { gear, rpm } = revs(speed * 3.6);
   const f = 42 + rpm * 118 + gear * 6 + (boosting ? 22 : 0);

@@ -8,7 +8,7 @@
 // This file and Supabase's code are built into friends.js, which the game only fetches when
 // someone opens "Play with friends". Players who race alone never download it.
 import { RealtimeClient } from "@supabase/realtime-js";
-import { MAX_PLAYERS, LETTERS, TRACK } from "./codes.js";
+import { MAX_PLAYERS, LETTERS, TRACK, LINES } from "./codes.js";
 
 // The relay's free plan allows 100 messages a second, so bigger rooms send a bit less often.
 // (milliseconds between messages, by how many friends are in the room)
@@ -19,7 +19,8 @@ const num = v => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e
 
 // settings = { url, key }. me() returns { k: track id or "", p: [x, y, z, h, vx, vz, i] }.
 // on.players() is called when someone comes or goes, on.go(track) when a friend starts a
-// race, on.done(player) when one finishes and on.status(word) with "in", "full" or "error".
+// race, on.done(player) when one finishes, on.news(player, word) with "in", "out" or a line number, and
+// on.status(word) with "in", "full" or "error".
 // mine = { paint, car }, and allowed lists the colours and cars that exist.
 export function joinRoom(settings, code, mine, allowed, me, on) {
   const look = { ...mine };
@@ -28,7 +29,7 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
   const since = Date.now(), peers = new Map();
   const client = new RealtimeClient(settings.url.replace(/^http/, "ws").replace(/\/+$/, "") + "/realtime/v1", { params: { apikey: settings.key }, vsn: "1.0.0" });
   const channel = client.channel("boot-" + code, { config: { broadcast: { self: false } } });
-  let joined = false, last = 0, timer = 0, gone = false;
+  let joined = false, last = 0, timer = 0, gone = false, asked = 0;
   const send = data => { if (joined) channel.send({ type: "broadcast", event: "m", payload: { ...data, id } }); };
   const hello = reply => send({ t: "hi", ...look, since, reply });
 
@@ -43,8 +44,8 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
   // A message arrived. Ignore anything badly formed.
   channel.on("broadcast", { event: "m" }, ({ payload: m }) => {
     if (gone || !m || typeof m.id !== "string" || !/^[A-Z2-9]{8}$/.test(m.id)) return;
-    let p = peers.get(m.id);
-    if (m.t === "bye") { if (peers.delete(m.id)) on.players(); return; }
+    let p = peers.get(m.id), fresh = false;
+    if (m.t === "bye") { if (peers.delete(m.id)) { on.players(); on.news(p, "out"); } return; }
     if (m.t === "hi" && allowed.paint.includes(m.paint) && allowed.car.includes(m.car) && Number.isFinite(m.since)) {   // since = a time stamp
       if (!p) {
         if (peers.size >= MAX_PLAYERS - 1) {
@@ -53,31 +54,35 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
           else if (!m.reply) hello(true);                  // say hello anyway, so they see it is full
           return;
         }
-        p = { id: m.id, k: "", p: null, time: null }; peers.set(m.id, p);
+        p = { id: m.id, k: "", p: null, time: null }; peers.set(m.id, p); fresh = true;
       }
-      Object.assign(p, { paint: m.paint, car: m.car, since: m.since, at: performance.now() }); on.players();
+      Object.assign(p, { paint: m.paint, car: m.car, since: m.since, at: performance.now() }); on.players(); if (fresh) on.news(p, "in");
       if (!m.reply) hello(true);
       return;
     }
-    if (!p) return;                                        // unknown sender: wait for their hello
+    if (!p) {                                              // unknown sender, such as someone whose connection dropped: ask who they are
+      if (performance.now() - asked > 3000) { asked = performance.now(); hello(false); }
+      return;
+    }
     p.at = performance.now();
     // "s" = where their car is, "go" = they started a race, "done" = they finished.
-    if (m.t === "s" && (m.k === "" || TRACK.test(m.k)) && Array.isArray(m.p) && m.p.length === 7 && m.p.every(num)) { p.k = m.k; p.p = m.p; p.seen = p.at; }
+    if (m.t === "s" && (m.k === "" || TRACK.test(m.k)) && Array.isArray(m.p) && m.p.length === 7 && m.p.every(num)) { const moved = p.k !== m.k; p.k = m.k; p.p = m.p; p.seen = p.at; if (moved) on.players(); }
     else if (m.t === "go" && typeof m.k === "string" && TRACK.test(m.k)) { for (const q of peers.values()) if (q.k !== m.k) q.time = null; p.time = null; on.go(m.k); }
-    else if (m.t === "done" && typeof m.k === "string" && TRACK.test(m.k) && num(m.time) && m.time > 5) { p.time = m.time; p.timeOn = m.k; on.done(p); }
+    else if (m.t === "done" && typeof m.k === "string" && TRACK.test(m.k) && num(m.time) && m.time > 5) { p.time = m.time; p.timeOn = m.k; p.counted = false; on.done(p); }
+    else if (m.t === "say" && Number.isInteger(m.n) && LINES[m.n] && p.at - (p.said || -9e9) > 1000) { p.said = p.at; on.news(p, m.n); }
   });
 
   // Join the room and say hello.
   channel.subscribe(status => {
     if (gone) return;
     if (status === "SUBSCRIBED") { joined = true; hello(false); on.status("in"); }
-    else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") on.status("error");
+    else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { joined = false; on.status("error"); }     // it keeps trying by itself
   });
 
   // Every 40 ms: drop players who have gone quiet, and send your position when it is due.
   timer = setInterval(() => {
     const now = performance.now();
-    for (const [key, p] of peers) if (now - p.at > 9000) { peers.delete(key); on.players(); }
+    for (const [key, p] of peers) if (now - p.at > 9000) { peers.delete(key); on.players(); on.news(p, "out"); }
     if (!peers.size) return;                               // alone: send nothing
     const state = me();
     if (now - last < (state.k ? GAPS[peers.size] : 1000) - 10) return;
@@ -87,6 +92,7 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
   return {
     code, peers, leave,
     go(k) { for (const p of peers.values()) p.time = null; send({ t: "go", k }); },
+    say(n) { send({ t: "say", n }); },
     done(k, time) { send({ t: "done", k, time }); },
     change(part) { Object.assign(look, part); hello(true); }
   };

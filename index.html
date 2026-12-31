@@ -153,7 +153,7 @@
   <h2>Play with friends</h2>
   <p id="mpNote" role="status"></p>
   <!-- Said before anyone can join: who handles the messages. -->
-  <p class="fine" id="mpWho">Playing together uses <strong>Supabase</strong>, another company, to pass messages between players. It receives your <strong>internet (IP) address</strong>, basic details about your browser, a random number for this visit, your car and its colour, and where your car is. Other players see only your car. There is no chat and no names. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p>
+  <p class="fine" id="mpWho">Playing together uses <strong>Supabase</strong>, another company, to pass messages between players. It receives your <strong>internet (IP) address</strong>, basic details about your browser, a random number for this visit, your car and its colour, and where your car is. Other players see only your car. There are no names and no typed chat, only ready-made messages. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p>
   <!-- A plain age question, asked once. Only a yes or no is kept, on this device. -->
   <div id="mpAge" hidden>
     <p id="ageAsk">Before playing together: when were you born?</p>
@@ -169,6 +169,9 @@
     <label class="check">Track <select id="mpTrack"></select></label>
     <div class="row"><label class="check"><input type="checkbox" id="mpMirror"> Mirrored</label><label class="check"><input type="checkbox" id="mpStorm"> Storm</label></div>
     <div class="row"><button class="primary" id="mpRace">Race together</button><button id="mpRoam">Roam Three Lands</button><button id="mpIsles">Roam Ember Isles</button></div>
+    <div class="row"><button id="mpFollow" hidden>Join your friends</button></div>
+    <div class="row lines" role="group" aria-label="Send a message"></div>
+    <p class="fine" id="mpWins"></p>
     <div class="row"><button id="mpCopy">Copy invite link</button><button id="mpLeave">Leave room</button></div>
     <p class="fine">Up to 4 players. Cars pass through each other. A tag and a coloured ribbon show where each friend is.</p>
   </div>
@@ -260,6 +263,8 @@
   <ul id="resNews" class="news" aria-label="Goals and badges" hidden></ul>
   <p id="resStreak"></p>
   <ul id="resFriends" class="splits" aria-label="Friends' times" hidden></ul>
+  <p class="fine" id="resWins"></p>
+  <div class="row lines" role="group" aria-label="Send a message to your friends" hidden></div>
   <!-- Points so far, when racing a cup. -->
   <div id="resCup" hidden><h3 id="resCupName"></h3><ol id="resCupList" class="table"></ol></div>
   <ul id="resMedals" class="medals" aria-label="Medal times"></ul>
