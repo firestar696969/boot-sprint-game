@@ -16,11 +16,11 @@ const slack = stage => 1.62 * .885 ** (stage - 1);
 export function newMarathon() { const m = { stage: 0, left: START, metres: 0, out: 0, id: "", bag: [] }; nextStage(m); return m; }
 
 // Pick the next track: every permanent track once, in any order, before one comes back. From stage 4
-// some are mirrored, and from stage 6 some are in a storm.
+// some are mirrored, and from stage 3 some are at night and from stage 6 some in a storm.
 export function nextStage(m) {
   if (!m.bag.length) m.bag = TOUR.map((_, i) => i + 1).sort(() => Math.random() - .5);
   m.stage++; const n = m.bag.pop();
-  m.id = `tour-${n}${m.stage > 3 && Math.random() < .5 ? "m" : ""}${m.stage > 5 && Math.random() < .5 ? "s" : ""}`;
+  m.id = `tour-${n}${m.stage > 3 && Math.random() < .5 ? "m" : ""}${m.stage > 5 && Math.random() < .5 ? "s" : m.stage > 2 && Math.random() < .4 ? "n" : ""}`;
 }
 // Seconds for the stretch that ends at checkpoint k (0 is the first; one past the last is the finish).
 // gold = the driver whose planned times the clock is worked out from.

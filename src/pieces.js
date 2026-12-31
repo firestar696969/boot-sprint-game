@@ -1,5 +1,5 @@
 // The pieces of a track that a player builds. A built track is nothing more than its id: "made-",
-// the number of the place, an "s" if it is stormy, and one letter for each piece, such as
+// the number of the place, an "s" if it is stormy or a "z" if it is night, and one letter for each piece, such as
 // "made-3sbcmfgn". So a link holds the whole track, and nothing has to be kept anywhere.
 //
 // Each piece is three steps of road. turn = how much the road bends at each step (left is more than
@@ -41,11 +41,11 @@ export function whyNot(list, c) {
 
 // Take an id apart, or return null when it is not a proper built track.
 export function readMade(id) {
-  const m = /^made-([0-8])(s?)([b-df-hj-np]{6,20})$/.exec(id); if (!m) return null;
+  const m = /^made-([0-8])([sz]?)([b-df-hj-np]{6,20})$/.exec(id); if (!m) return null;
   const list = []; for (const c of m[3]) { if (whyNot(list, c)) return null; list.push(c); }
-  return { place: +m[1], storm: !!m[2], pieces: m[3] };
+  return { place: +m[1], sky: m[2], pieces: m[3] };
 }
-export const madeId = (place, storm, list) => `made-${place}${storm ? "s" : ""}${list.join("")}`;
+export const madeId = (place, sky, list) => `made-${place}${sky}${list.join("")}`;                 // sky: "s" for a storm, "z" for night
 
 // The points of the road, on from (0, 0, 70) where every track begins. Each is { x, y, z }.
 export function pointsOf(pieces) {

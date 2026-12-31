@@ -124,9 +124,18 @@ export function stormy(place) {
     light: s.light, dim: s.dim * (b.dim || 1), slick: s.slick, dust: s.dust, storm: kind, emoji: s.emoji, weather: s.label, stars: kind === "meteors", starsWere: b.stars };
 }
 
-// Everything about a track that follows from its id: { name, place, layout, mirror, storm }.
-// A permanent track can be driven mirrored ("tour-3m"), in a storm ("tour-3s") or both ("tour-3ms").
-// base is the id without those letters: it decides the road, so all four share the same bends.
+/* ---------- night ---------- */
+// A place as it looks at night. Only the colours change.
+const dim = c => new THREE.Color(c).lerp(new THREE.Color(0x0c1534), .78).getHex();
+export const nightOf = b => ({ ...b, hills: b.hills.map(dim), peak: b.peak && { ...b.peak, color: dim(b.peak.color), top: b.peak.glow ? b.peak.top : dim(b.peak.top) },
+  sky: [0x050a1e, 0x122047, 0x33477c], sun: 0xe8eeff, light: 0xafc2ff, fill: [0x4a5c9c, 0x1f2640], fog: 0x172142, dim: .3, cloud: 0x26315a, stars: true, night: true });
+// The place as it looks today: d has { place, storm, night }.
+export const lookOf = d => d.storm ? stormy(d.place) : d.night ? nightOf(BIOMES[d.place]) : BIOMES[d.place];
+
+// Everything about a track that follows from its id: { name, place, layout, mirror, storm, night }.
+// A permanent track can be driven mirrored ("tour-3m"), in a storm ("tour-3s"), at night ("tour-3n")
+// or mirrored as well ("tour-3ms", "tour-3mn").
+// base is the id without those letters: it decides the road, so all of them share the same bends.
 // Two more places joined in January 2027: daily tracks before the 8th, and practice codes of up to five
 // letters, still choose from the first seven, so the road behind an old link never changes.
 // Daily tracks up to the end of 2026 keep the three places and the road shape they were raced on.
@@ -140,13 +149,13 @@ function placeOfDay(day) {
   return now[days % ROUND];
 }
 export function describe(id) {
-  const parts = /^tour-(\d{1,2})(m?)(s?)$/.exec(id), tour = TOUR[+parts?.[1] - 1];
-  if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false, mirror: !!parts[2], storm: !!parts[3], base: `tour-${parts[1]}` };
+  const parts = /^tour-(\d{1,2})(m?)([sn]?)$/.exec(id), tour = TOUR[+parts?.[1] - 1];
+  if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false, mirror: !!parts[2], storm: parts[3] === "s", night: parts[3] === "n", base: `tour-${parts[1]}` };
   if (id === "lesson") return { name: "Driving lesson", place: "coast", layout: "lesson", old: false, mirror: false, storm: false, base: id };
   const made = readMade(id);
   if (made) {
     const N = rng(hash(id + "name")), place = Object.keys(BIOMES)[made.place], [a, b] = BIOMES[place].names, pick = list => list[Math.floor(N() * list.length)];
-    return { name: `${pick(a)} ${pick(b)}`, place, layout: "made", old: false, mirror: false, storm: made.storm, base: id, pieces: made.pieces };
+    return { name: `${pick(a)} ${pick(b)}`, place, layout: "made", old: false, mirror: false, storm: made.sky === "s", night: made.sky === "z", base: id, pieces: made.pieces };
   }
   const old = /^\d{4}-/.test(id) && id < "2027-01-01";
   const dated = /^\d{4}-\d\d-\d\d$/.test(id) && id >= TURNS_FROM && !isNaN(Date.parse(id)), wide = dated || /^practice-.{6}/.test(id);
@@ -154,7 +163,8 @@ export function describe(id) {
   const N = rng(hash(id + "name")), [a, b] = BIOMES[place].names, pick = list => list[Math.floor(N() * list.length)];
   const name = `${pick(a)} ${pick(b)}`, shapes = Object.keys(LAYOUTS);
   const layout = old ? "classic" : shapes[Math.floor(N() * shapes.length)];
-  return { name, place, layout, old, mirror: false, storm: !old && N() < .2, base: id };       // one day in five is stormy
+  const storm = !old && N() < .2, night = dated && !storm && rng(hash(id + "night"))() < .25;     // one day in five is stormy, and later one in five is at night
+  return { name, place, layout, old, mirror: false, storm, night, base: id };
 }
 
 /* ---------- building blocks for plants and landmarks ---------- */

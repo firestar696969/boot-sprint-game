@@ -14,7 +14,7 @@
  *   records.js  daily goals, badges and everything that is counted
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
- *   night.js    night in the open maps: street lamps and headlights
+ *   night.js    headlights, and the street lamps of the open maps
  *   builder.js  the screen for building a track, and pieces.js: the pieces and their rules
  *   smash.js    pins, crates, barrels and cones to knock over in the open maps
  *   traffic.js  other cars in the open maps, and duels with the rivals
@@ -47,7 +47,8 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { $, clamp, lerp, turnTo, store } from "./util.js";
 import { buildTrack, routeOf, grain, steel, tilt, ROAD, STEP } from "./track.js";
-import { BIOMES, TOUR, describe, stormy } from "./places.js";
+import { BIOMES, TOUR, describe, lookOf } from "./places.js";
+import { carLights } from "./night.js";
 import { makeTach } from "./tach.js";
 import { buildWorld } from "./world.js";
 import { newCode, readCode, MAX_PLAYERS, LINES } from "./codes.js";
@@ -135,7 +136,7 @@ let model = CARS[store.get("car")] && unlocked(store.get("car")) ? store.get("ca
 let car = makeCar(0xffffff, false, model); car.rotation.order = "YXZ"; const ghost = makeCar(0xffffff, true); scene.add(car, ghost);
 const rivals = makeRivals(scene), fx = makeEffects(scene, camera);
 // The colour of your car. Picked on the title screen and remembered on this device.
-const PAINTS = { White: 0xeef1f5, Blue: 0x2f7cf6, Red: 0xe5453b, Green: 0x2fbf71, Black: 0x2a2f38, Orange: 0xff8a1f, Purple: 0x8a4bff, Teal: 0x17c3b2, Gold: 0xe0a92e, Silver: 0x9aa7b8, Pink: 0xff5fa8, Lime: 0xa4de2b };
+const PAINTS = { White: 0xeef1f5, Blue: 0x2f7cf6, Red: 0xe5453b, Green: 0x2fbf71, Black: 0x2a2f38, Orange: 0xff8a1f, Purple: 0x8a4bff, Teal: 0x17c3b2, Gold: 0xe0a92e, Silver: 0x9aa7b8, Pink: 0xff5fa8, Lime: 0xa4de2b, Navy: 0x23357f };
 // The same colours for a friend's tag and ribbon, brightened so they show against the road.
 const RIBBON = { White: "#f4f7ff", Blue: "#4d9bff", Red: "#ff5f57", Green: "#3fe08a", Black: "#a9b2c8", Orange: "#ff9f45", Purple: "#b088ff", Teal: "#3fe5d4", Gold: "#ffd45e", Silver: "#cfd9e8", Pink: "#ff8cc4", Lime: "#c2f04e" };
 // Four of the colours are prizes for winning a cup. null means there is nothing to win.
@@ -200,6 +201,8 @@ const bestKey = id => "best4." + id;
 store.drop(k => /^best[23]?\./.test(k));
 const rearWheels = [-1.05, 1.05];   // how far each rear wheel sits to the side of the car
 
+// At night the other cars light the road too. (In the open maps traffic.js does this for the rivals.)
+const lightCars = (on = !!track.night) => { for (const r of rivals) carLights(r.car, on && !track.roam); for (const c of friendCars.values()) carLights(c, on); };
 // Build a track (a date, a practice code or "roam") unless it is the one already loaded.
 function load(id) {
   const dark = id.startsWith("roam") && nightOn; if (track?.id === id && !!track.night === dark) return;
@@ -218,7 +221,7 @@ function load(id) {
   for (const c of [car, ...rivals.map(r => r.car)]) for (const m of c.userData.shiny) { m.envMap = env; m.envMapIntensity = .95; m.needsUpdate = true; }
   steel.envMap = env; steel.needsUpdate = true;
   if (track.wet) { track.wet.envMap = env; track.wet.envMapIntensity = .8; }     // a rainy road mirrors the sky
-  dress(gfx.settings);
+  dress(gfx.settings); lightCars();
 }
 // The extras that follow the graphics setting.
 function dress({ detail }) {
@@ -255,7 +258,7 @@ function inviteGhost() {
 }
 // Begin a race: load the track, reset everything and count down from 3.
 function start(id) {
-  audioInit(); load(id); 
+  audioInit(); load(id); lightCars();
   if (cup && id !== cupTrack(cup)) cup = null;           // anything else leaves the cup (it is saved)
   if (id.startsWith("made-") && !cup) builder.remember(id);
   if (party && id !== trackNow(party)) endParty();
@@ -670,7 +673,7 @@ function step(dt) {
 }
 
 // What makes this version of the track special, for after its name: ", mirrored, rain" or nothing.
-const extrasOf = t => (t.mirror ? ", mirrored" : "") + (t.biome.storm ? `, ${t.biome.weather} ${t.biome.emoji}` : "");
+const extrasOf = t => (t.mirror ? ", mirrored" : "") + (t.biome.storm ? `, ${t.biome.weather} ${t.biome.emoji}` : t.biome.night ? ", night 🌙" : "");
 // Show the result and save it if it is your best.
 let lastShare = "", ghostLink = "";
 // The race is over: work out place and medal, save the run and fill in the results screen.
@@ -820,7 +823,7 @@ function startCup(k) {
 function toPodium() {
   const table = standings(cup), place = 1 + table.findIndex(s => s.name === YOU), { name, prize } = cupInfo(cup), had = trophies()[name] === 1, week = cup.k === WEEK;
   cutFilm(); const first = saveTrophy(cup, place); if (first) add("stars", WEEK_STARS); store.set("cupLevel", cup.level);
-  state = "podium"; const spot = podium.show(track, table.map(s => s.name === YOU ? { me: true } : { car: rivals.find(r => r.name === s.name).car }));
+  lightCars(false); state = "podium"; const spot = podium.show(track, table.map(s => s.name === YOU ? { me: true } : { car: rivals.find(r => r.name === s.name).car }));
   Object.assign(P, { x: spot.x, y: spot.y, z: spot.z, h: spot.h, i: track.start, vx: 0, vz: 0, steer: 0, boost: 0, drifting: false, air: false }); roll = 0;
   for (const s in sus) sus[s] = 0;
   fx.clear(); confetti = place < 4 ? 6 : 0;
@@ -937,7 +940,7 @@ function drawFriends(dt, now) {
     let c = friendCars.get(f.id);
     const look = f.paint + f.pattern + f.second + f.rims;
     if (c && c.userData.kind !== f.car) { scene.remove(c); c = null; }   // they swapped cars
-    if (!c) { c = makeCar(PAINTS[f.paint], false, f.car); c.userData.kind = f.car; scene.add(c); friendCars.set(f.id, c); if (shownEnv) shine(c, shownEnv); c.position.set(f.p[0], f.p[1], f.p[2]); }
+    if (!c) { c = makeCar(PAINTS[f.paint], false, f.car); c.userData.kind = f.car; scene.add(c); friendCars.set(f.id, c); carLights(c, !!track.night); if (shownEnv) shine(c, shownEnv); c.position.set(f.p[0], f.p[1], f.p[2]); }
     if (c.userData.look !== look) { c.userData.look = look; repaint(c, PAINTS[f.paint], f.pattern, PAINTS[f.second]); if (f.rims !== "Chrome" || c.userData.rimSkin) paintRims(c, RIMS[f.rims][0]); }
     const [x, y, z, h, vx, vz] = f.p, age = Math.min(.4, (now - f.seen) / 1000), tx = x + vx * age, tz = z + vz * age;
     const k = Math.hypot(tx - c.position.x, tz - c.position.z) > 20 ? 1 : 1 - Math.exp(-12 * dt);
@@ -1187,7 +1190,7 @@ function draw(dt, now) {
 
   drawFriends(dt, performance.now());
   track.sky.position.set(camera.position.x, 0, camera.position.z);
-  if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); });
+  if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); }); else track.lights?.frame(P);
   for (const r of rivals) if (r.car.visible) pickDetail(r.car, camera);
   for (const c of friendCars.values()) if (c.visible) pickDetail(c, camera);
   // Only draw nearby scenery, and keep the sun (and its shadows) over the car.
@@ -1428,7 +1431,7 @@ function showRecords() {
   const order = [...ids.filter(id => id[0] === "t").sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)) || a.length - b.length), ...ids.filter(id => id[0] !== "t").sort().reverse().slice(0, 14)];
   $("#bestNone").hidden = !!order.length;
   $("#bestRuns").replaceChildren(...order.map(id => {
-    const b = store.get(bestKey(id)), d = describe(id), li = el("li", ""), name = `${d.name}${extrasOf({ mirror: d.mirror, biome: d.storm ? stormy(d.place) : {} })}`;
+    const b = store.get(bestKey(id)), d = describe(id), li = el("li", ""), name = `${d.name}${extrasOf({ mirror: d.mirror, biome: lookOf(d) })}`;
     li.append(el("span", `${BIOMES[d.place].emoji} ${name}${id[0] === "t" ? "" : ` (${id})`}`), el("b", `${won[id] ? PACE[medalName(won[id])] + " " : ""}${fmt(b.time)}`));
     const race = el("button", "Race"); race.ariaLabel = `Race ${name}`; race.onclick = () => start(id); li.append(race);
     if (b.path) { const w = el("button", "Watch"); w.ariaLabel = `Watch ${name}`; w.onclick = () => { load(id); place(track.start); openFilm("watch", { path: b.path, time: b.time }); }; li.append(w); }
@@ -1437,19 +1440,19 @@ function showRecords() {
 }
 // The Tracks screen: a card for each permanent track, with its shape, your medal and your time.
 // The two switches at the top change every track to its mirrored or stormy version, each with its own times.
-let mirrored = false, stormOn = false;
-const version = () => (mirrored ? "m" : "") + (stormOn ? "s" : "");
+let mirrored = false, weather = "";                      // weather: "s" for storms, "n" for night
+const version = () => (mirrored ? "m" : "") + weather;
 $("#tourMirror").onclick = () => { mirrored = !mirrored; showTour(); };
-$("#tourStorm").onclick = () => { stormOn = !stormOn; showTour(); };
+for (const [button, s] of [["#tourNight", "n"], ["#tourStorm", "s"]]) $(button).onclick = () => { weather = weather === s ? "" : s; showTour(); };
 function showTour() {
   const all = tourMedals(), won = Object.fromEntries(TOUR.map((_, k) => `tour-${k + 1}${version()}`).filter(id => all[id]).map(id => [id, all[id]]));
-  $("#tourMirror").ariaPressed = String(mirrored); $("#tourStorm").ariaPressed = String(stormOn);
+  $("#tourMirror").ariaPressed = String(mirrored); $("#tourNight").ariaPressed = String(weather === "n"); $("#tourStorm").ariaPressed = String(weather === "s");
   $("#tourCount").textContent = `Medals on ${Object.keys(won).length} of ${TOUR.length} tracks, ${Object.values(won).filter(r => r === 3).length} of them gold.`;
   $("#tourList").replaceChildren(...TOUR.map(([name, place], k) => {
     const id = `tour-${k + 1}${version()}`, b = document.createElement("button"), best = store.get(bestKey(id)), medal = medalName(won[id]);
     const pic = document.createElement("canvas"), text = document.createElement("span"), info = document.createElement("small");
     pic.width = pic.height = 96; pic.ariaHidden = "true"; sketch(pic, id);
-    text.textContent = `${(stormOn ? stormy(place) : BIOMES[place]).emoji} ${name}`; info.textContent = best ? `${medal ? PACE[medal] + " " : ""}${fmt(best.time)}` : "Not raced yet";
+    text.textContent = `${lookOf({ place, storm: weather === "s" }).emoji} ${name}`; info.textContent = best ? `${medal ? PACE[medal] + " " : ""}${fmt(best.time)}` : "Not raced yet";
     b.type = "button"; b.className = "trackpick"; b.append(pic, text, " ", info);
     b.ariaLabel = `${text.textContent} ${info.textContent}, ${BIOMES[place].label}${medal ? `, ${medal.toLowerCase()} medal` : ""}`;   // starts with the words on the button, for voice control
     b.onclick = () => { room?.go(id); start(id); };
@@ -1507,7 +1510,7 @@ $("#mpCopy").onclick = async () => {
 };
 // Which track a room races: today's, or any of the permanent ones.
 $("#mpTrack").append(new Option("Today's track", ""), ...TOUR.map(([name, place], k) => new Option(`${BIOMES[place].emoji} ${name}`, `tour-${k + 1}`)));
-for (const [button, id] of [["#mpRace", () => $("#mpTrack").value.startsWith("made-") ? $("#mpTrack").value : $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + ($("#mpStorm").checked ? "s" : "") : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
+for (const [button, id] of [["#mpRace", () => $("#mpTrack").value.startsWith("made-") ? $("#mpTrack").value : $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + $("#mpSky").value : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
 addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };

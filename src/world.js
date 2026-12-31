@@ -6,12 +6,12 @@
 // Three roads run out from the middle to a ring road; everything off the road is loose ground.
 import * as THREE from "three";
 import { clearTrack, makeSky, solid, steel, grain } from "./track.js";
-import { shape, cube, glowing, BIOMES, PLANTS, LANDMARKS } from "./places.js";
+import { shape, cube, glowing, BIOMES, nightOf, PLANTS, LANDMARKS } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot, bothSides } from "./util.js";
 import { makeEvents } from "./events.js";
 import { makeTraffic } from "./traffic.js";
 import { makeSmash } from "./smash.js";
-import { makeLamps, nightOf, nightHaze } from "./night.js";
+import { makeLamps, nightHaze } from "./night.js";
 
 const EDGE = 520;            // you can drive this far from the middle
 const RING = 300;            // how far out the ring road runs

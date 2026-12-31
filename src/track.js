@@ -13,7 +13,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
 import { clamp, mat, box, signSheet, rng, hash, turnTo, softDot } from "./util.js";
 import { PIECES, pointsOf } from "./pieces.js";
-import { BIOMES, shapeOf, PLANTS, LANDMARKS, describe, stormy, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
+import { pool, makeHeadlights } from "./night.js";
+import { BIOMES, shapeOf, PLANTS, LANDMARKS, describe, lookOf, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
 
 export const ROAD = 8;     // half the road width in metres
 export const STEP = 2;     // metres between samples
@@ -249,7 +250,7 @@ export function buildTrack(scene, id, old) {
     if (!slices.has(key)) { const g = new THREE.Group(); g.userData.z = (Math.floor(z / SLICE) + .5) * SLICE; parent.add(g); slices.set(key, g); }
     return slices.get(key);
   };
-  const { name, place: biomeName, layout, old: classic, mirror, storm, base, pieces } = describe(id), biome = storm ? stormy(biomeName) : BIOMES[biomeName], L = shapeOf(layout);
+  const { name, place: biomeName, layout, old: classic, mirror, base, pieces } = describe(id), biome = lookOf(describe(id)), L = shapeOf(layout);
   const R = rng(hash(base));   // this track's own repeatable random numbers
   const D = rng(hash(base + "scenery"));   // a second set just for looks, so looks never move the road
   const F = rng(hash(base + "features"));  // and a third for tunnels, rivers and landmarks
@@ -484,15 +485,28 @@ export function buildTrack(scene, id, old) {
   // replay cameras keep away from these.
   const beside = [];
   // Street lamps with glowing heads, every 30 metres, alternating sides.
-  const poles = [], heads = [];
+  const poles = [], heads = [], lit = [];
   for (let i = 8; i < n - 4; i += 15) {
     if (inTunnel(i, 2)) continue;
     const s = S[i], side = (i / 15) % 2 < 1 ? 1 : -1, yaw = Math.atan2(s.t.x, s.t.z) + (side > 0 ? 0 : Math.PI);
     const v = s.pos.clone().addScaledVector(s.r, side * (ROAD + 2.1)); v.y = s.y - s.lift + tilt(s, side * (ROAD + 1)) - .1;
-    beside.push([i, side, 3]); poles.push({ v, rot: yaw }); heads.push({ v: v.clone().addScaledVector(s.r, -side * 1.7).add(new V(0, 6.35, 0)), rot: yaw });
+    beside.push([i, side, 3]); lit.push([i, side]); poles.push({ v, rot: yaw }); heads.push({ v: v.clone().addScaledVector(s.r, -side * 1.7).add(new V(0, 6.35, 0)), rot: yaw });
   }
   scatter(shape([[cyl(.1, .16, 6.5, 6), 0x4a505c, 0, 3.25], [cube(1.9, .1, .1), 0x4a505c, -.9, 6.5], [cube(.66, .12, .36), 0x2c3038, -1.7, 6.46]]), solid, poles);
   scatter(cube(.5, .07, .26), lamp, heads);
+  // At night each lamp lights the road below it. The light is a strip that follows the road, so it
+  // lies flat on hills and in banked bends.
+  if (biome.night) {
+    const pos = [], uv = [], edge = ROAD - .6, REACH = 6;                    // REACH = samples to each side of the lamp
+    for (const [i, side] of lit) for (let k = -REACH; k < REACH; k++) {
+      const a = S[i + k], b = S[i + k + 1]; if (!a || !b || a.tunnel || b.tunnel) continue;
+      const at = (s, off, v) => { pos.push(s.pos.x + s.r.x * off, (b.lift < a.lift ? s.pos.y : s.y) + tilt(s, off) + .05, s.pos.z + s.r.z * off); uv.push(.5 + (off - side * 4) / 22, v); };
+      const v0 = .5 + k / (REACH * 2), v1 = .5 + (k + 1) / (REACH * 2);
+      at(a, edge, v0); at(a, -edge, v0); at(b, -edge, v1); at(a, edge, v0); at(b, -edge, v1); at(b, edge, v1);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    const m = new THREE.Mesh(g, pool(0xffc67a, .4)); m.material.side = THREE.DoubleSide; m.frustumCulled = false; m.userData.moving = true; world.add(m);
+  }
   // Guardrail posts.
   const posts = [];
   for (let i = 0; i <= n; i += 2) for (const side of [-1, 1]) { const s = S[i], v = s.pos.clone().addScaledVector(s.r, side * (ROAD + 1.04)); v.y = (i && S[i - 1].lift > s.lift ? s.pos.y : s.y) + tilt(s, side * (ROAD + 1)) + .42; posts.push({ v, rot: Math.atan2(s.t.x, s.t.z) }); }
@@ -613,5 +627,5 @@ export function buildTrack(scene, id, old) {
 
   signs.paint();
   bake(world, slice, [padMat, signs.surface]);
-  return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, mirror, wet, beside, world, sky, extra, slices: [...slices.values()] };
+  return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, mirror, wet, night: !!biome.night, lights: biome.night ? makeHeadlights(world) : null, beside, world, sky, extra, slices: [...slices.values()] };
 }

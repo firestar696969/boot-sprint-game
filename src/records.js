@@ -72,7 +72,7 @@ const BADGES = [
   ["💨", "Overtaker", "Pass 100 rivals", () => total("passed"), 100], ["🚀", "Flat Out", () => `Reach ${speedText(285)}`, () => total("top"), 285, speedText],
   ["🧼", "Clean Sheet", "Finish 10 races without hitting a barrier", () => total("clean"), 10], ["🛣️", "Road Trip", () => `Drive ${goalText(500)}`, () => total("km"), 500, goalOf],
   ["🥉", "Medal Wall", `Win a medal on all ${TOUR.length} tracks`, () => versions(""), TOUR.length], ["🥇", "Golden", `Win gold on all ${TOUR.length} tracks`, () => versions("", 3), TOUR.length],
-  ["⛈️", "Storm Chaser", "Win medals on 7 storm tracks", () => versions("s$"), 7], ["🪞", "Other Way Round", "Win medals on 7 mirrored tracks", () => versions("m"), 7],
+  ["⛈️", "Storm Chaser", "Win medals on 7 storm tracks", () => versions("s$"), 7], ["🦉", "Night Owl", "Win medals on 7 night tracks", () => versions("n$"), 7], ["🪞", "Other Way Round", "Win medals on 7 mirrored tracks", () => versions("m"), 7],
   ["🏆", "Cup Holder", "Win a cup", cupsWon, 1], ["👑", "Clean Sweep", `Win all ${CUPS.length} cups`, cupsWon, CUPS.length],
   ["🛞", "Explorer", "Find all 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win a medal in all 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30],
   ["🤝", "Duellist", "Win 10 duels in the open maps", () => total("duels"), 10],

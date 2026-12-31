@@ -56,7 +56,7 @@ export function paces(splits, time, rivals, marks) {
 export const PACE = { Gold: "🥇", Silver: "🥈", Bronze: "🥉", "": "🐢" };
 const many = (n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("sh") ? "es" : "s"}`;
 export function shareCard({ game, id, name, emoji, time, medal, place, pace, boosts, crashes, days, link }) {
-  const which = /^\d{4}-/.test(id) ? ` ${id}` : id.startsWith("tour-") ? ` track ${parseInt(id.slice(5))}${/m/.test(id) ? ", mirrored" : ""}${/s$/.test(id) ? ", storm" : ""}` : id.startsWith("made-") ? " built track" : " practice";
+  const which = /^\d{4}-/.test(id) ? ` ${id}` : id.startsWith("tour-") ? ` track ${parseInt(id.slice(5))}${/m/.test(id) ? ", mirrored" : ""}${/s$/.test(id) ? ", storm" : /n$/.test(id) ? ", night" : ""}` : id.startsWith("made-") ? " built track" : " practice";
   const extras = [`🔥 ${many(boosts, "drift boost")}`, crashes ? `💥 ${many(crashes, "crash")}` : "✨ no crashes", days > 1 ? `📅 ${days} days in a row` : ""].filter(Boolean);
   return [game + which, `${emoji} ${name}`, `${PACE[medal || ""]} ${fmt(time)}, ${place} place`, pace.map(p => PACE[p]).join(""), extras.join("  "), link && `Beat my time: ${link}`].filter(Boolean).join("\n");
 }

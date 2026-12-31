@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Night racing
+
+- Every permanent track can be raced at night, under street lamps and with headlights on, with its own best times and medals. The road and the medal times are the same as by day.
+- The Moonlight Cup: four night races for Navy paint. A new badge, Night Owl.
+- Built tracks and races in a friends' room can be at night too, marathons get dark from stage 3, and from 8 January some daily tracks are at night.
+
 ## 2026-12-31: Cup of the Week
 
 - Every Monday there is a new cup with three tracks nobody has raced before, the same for everyone. Winning it earns two stars for wheel colours, once a week.

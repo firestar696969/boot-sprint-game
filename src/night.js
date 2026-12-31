@@ -1,4 +1,5 @@
-// Night in the open maps: a darker sky, street lamps that light the road, and the player's headlights.
+// Night: the headlights of the cars, and the street lamps of the open maps. (How a place looks at night
+// is in places.js, and the lamps of the race tracks are in track.js.)
 // The lamp posts are there by day as well. They fall over when you hit them, cost almost no speed,
 // and are standing again when you come back later, so day and night drive exactly the same.
 import * as THREE from "three";
@@ -10,15 +11,34 @@ const GAP = 52, BESIDE = 2.4;                 // metres between lamps, and from 
 const REACH = 1.25, AWAY = 130;               // how close counts as a hit, and how far before a post is put back up
 const own = m => Object.assign(m, { userData: { own: true } });      // thrown away with the map
 
-// A place as it looks at night. Only the colours change.
-const dim = c => new THREE.Color(c).lerp(new THREE.Color(0x0c1534), .78).getHex();
-export const nightOf = b => ({ ...b, hills: b.hills.map(dim), peak: b.peak && { ...b.peak, color: dim(b.peak.color), top: b.peak.glow ? b.peak.top : dim(b.peak.top) },
-  sky: [0x050a1e, 0x122047, 0x33477c], sun: 0xe8eeff, light: 0xafc2ff, fill: [0x4a5c9c, 0x1f2640], fog: 0x172142, dim: .3, cloud: 0x26315a, stars: true, night: true });
 const DEEP = new THREE.Color(0x141d3c);
 export const nightHaze = colour => colour.lerp(DEEP, .86);           // a region's haze, after dark
 
 // Light lying on the ground. It is added to what is below it, so the road still shows through.
 export const pool = (colour, opacity) => own(new THREE.MeshBasicMaterial({ map: softDot(), color: colour, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+
+// The player's headlights: one real beam, and two small glows on the front of the car. The beam starts
+// higher than the lamps do and fades slowly, so it reaches down the road without dazzling on a car close by.
+export function makeHeadlights(world) {
+  const beam = new THREE.SpotLight(0xfff1d6, 62, 130, .52, .8, .6); world.add(beam, beam.target);
+  const glows = [-.62, .62].map(side => { const g = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: 0xfff1d6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))); g.scale.setScalar(.9); g.userData.side = side; g.userData.moving = true; world.add(g); return g; });
+  return {
+    frame(P) {
+      const sin = Math.sin(P.h), cos = Math.cos(P.h);
+      beam.position.set(P.x + sin * 2.4, P.y + 5, P.z + cos * 2.4); beam.target.position.set(P.x + sin * 24, P.y - .5, P.z + cos * 24);
+      for (const g of glows) g.position.set(P.x + sin * 2.12 + cos * g.userData.side, P.y + .62, P.z + cos * 2.12 - sin * g.userData.side);
+    }
+  };
+}
+// Other cars only get a pool of light on the road in front of them. It is made the first time it is needed.
+let ahead = null;
+export function carLights(car, on) {
+  if (on && !car.userData.ahead) {
+    ahead ||= { geo: new THREE.PlaneGeometry(6, 17).rotateX(-Math.PI / 2).translate(0, .1, 10), mat: pool(0xfff0cc, .3) };
+    car.add(car.userData.ahead = new THREE.Mesh(ahead.geo, ahead.mat));
+  }
+  if (car.userData.ahead) car.userData.ahead.visible = on;
+}
 
 // map = { rings, ring, spokes, half: half a road's width, night, clear(x, z): is there room for a post }.
 export function makeLamps(world, map) {
@@ -51,17 +71,10 @@ export function makeLamps(world, map) {
   }
   posts.forEach(pose);
 
-  // The player's headlights: one real beam, and two small glows on the front of the car. The beam starts
-  // higher than the lamps do and fades slowly, so it reaches down the road without dazzling on a car close by.
-  let beam = null, glows = [];
-  if (map.night) {
-    beam = new THREE.SpotLight(0xfff1d6, 62, 130, .52, .8, .6); world.add(beam, beam.target);
-    glows = [-.62, .62].map(side => { const g = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: 0xfff1d6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))); g.scale.setScalar(.9); g.userData.side = side; world.add(g); return g; });
-  }
-
+  const lights = map.night ? makeHeadlights(world) : null;
   let fresh = 0;
   return {
-    posts, beam,
+    posts,
     count() { const n = fresh; fresh = 0; return n; },           // posts knocked over since the last time this was asked
     // Every physics step.
     update(P, dt) {
@@ -82,10 +95,7 @@ export function makeLamps(world, map) {
     // Every picture.
     frame(P) {
       posts.forEach((p, n) => { if (p.moved) { pose(p, n); p.moved = false; } });
-      if (!beam) return;
-      const sin = Math.sin(P.h), cos = Math.cos(P.h);
-      beam.position.set(P.x + sin * 2.4, P.y + 5, P.z + cos * 2.4); beam.target.position.set(P.x + sin * 24, P.y - .5, P.z + cos * 24);
-      for (const g of glows) g.position.set(P.x + sin * 2.12 + cos * g.userData.side, P.y + .62, P.z + cos * 2.12 - sin * g.userData.side);
+      lights?.frame(P);
     }
   };
 }

@@ -7,6 +7,7 @@ import { PIECES, LEAST, MOST, whyNot, readMade, madeId, pointsOf, surprise } fro
 import { farText } from "./units.js";
 
 const KEEP = 8, PLACES = Object.keys(BIOMES).slice(0, 9);
+const SKIES = [["#buildDay", ""], ["#buildNight", "z"], ["#buildStorm", "s"]];          // the three kinds of weather, as pieces.js writes them
 const COLOURS = { ramp: "#ff8a3d", tunnel: "#9fb0d0", patch: "#c08a55" };
 
 // Draw a road seen from above, starting at the bottom. The newest piece is yellow, and ramps, tunnels
@@ -34,9 +35,9 @@ function draw(pic, pieces, { wide = 5, extras = true, room = 16 } = {}) {
 // race(id) starts a race. best(id) gives your best time on a track as text, or "".
 export function makeBuilder({ race, best }) {
   const half = String(store.get("draft") || "").split(".");
-  // A track of fewer than six pieces is not a real id yet, so the draft is kept as "place.storm.pieces".
+  // A track of fewer than six pieces is not a real id yet, so the draft is kept as "place.sky.pieces".
   let list = [...half[2] || ""].filter((c, i, all) => PIECES[c] && !whyNot(all.slice(0, i), c));
-  let place = Math.min(8, Math.max(0, Math.floor(+half[0]) || 0)), storm = half[1] === "s";
+  let place = Math.min(8, Math.max(0, Math.floor(+half[0]) || 0)), sky = ["s", "z"].includes(half[1]) ? half[1] : "";
   const made = () => (store.get("made") || []).filter(id => typeof id === "string" && readMade(id));
 
   // One button for each kind of piece, with a drawing or a small picture of it.
@@ -52,11 +53,11 @@ export function makeBuilder({ race, best }) {
   $("#buildPlace").append(...PLACES.map((p, i) => new Option(`${BIOMES[p].emoji} ${BIOMES[p].label}`, i)));
 
   function refresh() {
-    store.set("draft", `${place}.${storm ? "s" : ""}.${list.join("")}`);
-    $("#buildPlace").value = place; $("#buildStorm").ariaPressed = String(storm);
+    store.set("draft", `${place}.${sky}.${list.join("")}`);
+    $("#buildPlace").value = place; for (const [id, s] of SKIES) $(id).ariaPressed = String(s === sky);
     draw($("#buildMap"), list.join("")); const few = LEAST - list.length, km = (list.length * 186 + 230) / 1000;
     $("#buildMap").ariaLabel = list.length ? `Map of your track: ${list.map(c => PIECES[c].name.toLowerCase()).join(", ")}` : "Map of your track, still empty";
-    $("#buildInfo").textContent = few > 0 ? `${list.length ? "" : "Start with any piece. "}${few} more piece${few === 1 ? "" : "s"} and you can race it.` : `${describe(madeId(place, storm, list)).name}: ${farText(km)}, ${list.length} of ${MOST} pieces.`;
+    $("#buildInfo").textContent = few > 0 ? `${list.length ? "" : "Start with any piece. "}${few} more piece${few === 1 ? "" : "s"} and you can race it.` : `${describe(madeId(place, sky, list)).name}: ${farText(km)}, ${list.length} of ${MOST} pieces.`;
     for (const [c, b] of buttons) b.ariaDisabled = String(!!whyNot(list, c));
     $("#buildGo").disabled = few > 0; $("#buildUndo").disabled = $("#buildClear").disabled = !list.length;
     const ids = made(); $("#madeHead").hidden = $("#madeNote").hidden = !ids.length;
@@ -67,21 +68,21 @@ export function makeBuilder({ race, best }) {
     }));
   }
   // Put a built track on the table, to race it again or change it.
-  function edit(id) { const m = readMade(id); if (!m) return; place = m.place; storm = m.storm; list = [...m.pieces]; refresh(); }
+  function edit(id) { const m = readMade(id); if (!m) return; place = m.place; sky = m.sky; list = [...m.pieces]; refresh(); }
 
   $("#buildPlace").onchange = e => { place = +e.target.value; refresh(); };
-  $("#buildStorm").onclick = () => { storm = !storm; refresh(); };
+  for (const [id, s] of SKIES) $(id).onclick = () => { sky = s; refresh(); };
   $("#buildUndo").onclick = () => { list.pop(); refresh(); if (!list.length) buttons[0][1].focus(); };
   $("#buildClear").onclick = () => { list = []; refresh(); buttons[0][1].focus(); };
   $("#buildLuck").onclick = () => { list = surprise(); place = Math.floor(Math.random() * PLACES.length); refresh(); };
-  $("#buildGo").onclick = () => race(madeId(place, storm, list));
+  $("#buildGo").onclick = () => race(madeId(place, sky, list));
   return {
     refresh, edit,
     // Put the kept tracks at the end of a menu, for racing them with friends.
     offer(menu) {
       menu.querySelector("optgroup")?.remove(); const ids = made(); if (!ids.length) return;
       const group = document.createElement("optgroup"); group.label = "Built tracks"; menu.append(group);
-      group.append(...ids.map(id => { const d = describe(id); return new Option(`${BIOMES[d.place].emoji} ${d.name}${d.storm ? ", storm" : ""}`, id); }));
+      group.append(...ids.map(id => { const d = describe(id); return new Option(`${BIOMES[d.place].emoji} ${d.name}${d.storm ? ", storm" : d.night ? ", night" : ""}`, id); }));
     },
     // A built track is being raced: remember it. The oldest ones make room.
     remember(id) { if (readMade(id)) store.set("made", [id, ...made().filter(x => x !== id)].slice(0, KEEP)); }
