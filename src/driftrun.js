@@ -5,9 +5,9 @@
 // This file holds the rules and the medal scores. main.js does the driving.
 import { clamp, store } from "./util.js";
 
-const LINK = 100;                                          // metres of sliding for each step of the multiplier
+const LINK = 80;                                           // metres of sliding for each step of the multiplier
 const MOST = 5;                                            // the highest multiplier
-export const GAP = 55;                                     // metres you may drive straight before a chain ends
+export const GAP = 60;                                     // metres you may drive straight before a chain ends
 const ENOUGH = 60;                                         // a chain with fewer points than this is not worth a message
 
 // score = points that are safe, chain = points still at risk, metres = slid in this chain, gap = metres since the last slide,
@@ -19,7 +19,7 @@ export const times = run => Math.min(MOST, 1 + Math.floor(run.metres / LINK));
 export function slideOn(run, P, dt) {
   const speed = Math.hypot(P.vx, P.vz), fresh = P.i >= run.far - 2; run.far = Math.max(run.far, P.i);
   if (P.drifting && !P.air) {
-    if (fresh) { run.chain += Math.sin(clamp(Math.abs(P.lead), 0, 1.2)) * speed * dt * 10 * clamp(speed / 50, .4, 1.2); run.metres += speed * dt; }
+    if (fresh) { run.chain += Math.sin(clamp(Math.abs(P.lead), 0, 1.2)) * speed * dt * 14 * clamp(speed / 45, .4, 1.2); run.metres += speed * dt; }
     run.gap = 0;
   } else if (run.chain && !P.air) run.gap += Math.max(5, speed) * dt;   // a jump doesn't break a chain
 }

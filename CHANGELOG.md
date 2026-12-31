@@ -2,6 +2,16 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Heavier driving
+
+- The way the cars drive was rebuilt from the ground up (`src/drive.js`). The front and rear tyres are now worked out apart, weight moves about when you brake, pull away and turn, and a tyre that is asked for too much slides. The engine has real gears that the car shifts through.
+- Braking matters. Cars need about 2.5 seconds to reach 100 km/h (60 mph), and the call before a sharp bend says BRAKE! when you come in too fast.
+- Every car has its own weight, engine, driven wheels, balance and springs. The 760 kg Wisp darts, the 2,600 kg Mammoth takes its time and shrugs off barriers. The garage shows the weight.
+- Drifts start with the handbrake, and the tail can also step out from too much gas. Hard knocks against guardrails cost much more speed.
+- The body leans and dives more, the camera is pulled along, kerbs rattle, tyres smoke when they spin or lock, and the engine sound and the dial follow the real engine.
+- A good lap now takes about 60 to 70 seconds. Medal times, rivals, marathon, knockout, drift points and the open map events were set again to match. Medals, cars, badges and everything you found stay, but best times start fresh, because the old ones can't be compared.
+- The driving lesson has a step for braking, and a road made of long bends.
+
 ## 2026-12-31: Drift runs
 
 - Every track, in every version, can be driven for drift points instead of a time: switch on Drift on the All tracks screen, or pick Drift run under Challenges. You are alone on the road.

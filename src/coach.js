@@ -8,8 +8,8 @@ export function makeCoach(touch) {
   const learned = store.get("learned2") || {};
   // auto = the car accelerates by itself, brakes = the brake key also starts a drift.
   const wording = (byTouch, auto, brakes) => byTouch
-    ? { start: auto ? "Hold Drift just before GO" : "Tap Gas just before GO", drift: "Tap Drift while you steer", release: "Let go to boost", nitro: "Tap Nitro to boost" }
-    : { start: `Press ${keyNames("gas").join(" or ")} just before GO`, drift: `Tap ${keyNames("drift")[0]}${brakes ? ` or ${keyNames("brake").at(-1)}` : ""} while you steer to drift`, release: "Let go to boost", nitro: `Press ${keyNames("nitro")[0]} to use nitro` };
+    ? { start: auto ? "Hold Drift just before GO" : "Tap Gas just before GO", brake: "Hold Brake before a sharp bend", drift: "Tap Drift while you steer", release: "Let go to boost", nitro: "Tap Nitro to boost" }
+    : { start: `Press ${keyNames("gas").join(" or ")} just before GO`, brake: `Hold ${keyNames("brake").join(" or ")} to brake before a sharp bend`, drift: `Tap ${keyNames("drift")[0]}${brakes ? ` or ${keyNames("brake").at(-1)}` : ""} while you steer to drift`, release: "Let go to boost", nitro: `Press ${keyNames("nitro")[0]} to use nitro` };
   let words = wording(touch, touch, true);
   let shown = "";
   // Show one tip, or none.
@@ -20,10 +20,11 @@ export function makeCoach(touch) {
   return {
     // Call every frame with what the car is doing. "Let go to boost" shows every time it
     // applies; the other tips stop once you have done the thing.
-    update({ counting, bend, speed, drifting, ready, nitro }) {
+    update({ counting, bend, fast, speed, drifting, ready, nitro }) {
       show(counting ? (!learned.start && "start") || ""
         : drifting && ready ? "release"
         : !learned.nitro && nitro && !drifting ? "nitro"
+        : !learned.brake && bend && fast ? "brake"
         : !learned.drift && bend && speed > 25 ? "drift" : "");
     },
     // The player switched between touch and keys, or changed a driving setting.

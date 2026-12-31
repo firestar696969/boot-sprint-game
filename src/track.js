@@ -220,7 +220,7 @@ function plot(R, L) {
   const pts = [new V(0, 0, -60), new V(0, 0, 0), new V(0, 0, 70)];
   let h = 0, y = 0; const p = pts[2].clone();
   for (let i = 0; i < L.count; i++) {
-    h = clamp(h + (R() - .5) * L.bend, -L.limit, L.limit);
+    h = L.sweep ? Math.sin(i * L.sweep) * L.limit : clamp(h + (R() - .5) * L.bend, -L.limit, L.limit);
     y = clamp(y + (R() - .5) * L.hill, L.low, L.high);
     p.x += Math.sin(h) * L.gap; p.z += Math.cos(h) * L.gap; p.y = y; pts.push(p.clone());
   }

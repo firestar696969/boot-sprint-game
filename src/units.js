@@ -18,3 +18,5 @@ export const farText = (km, digits = 1) => `${(km * (miles ? KM_TO_MILES : 1)).t
 export const goalText = km => miles ? `${+(km * KM_TO_MILES).toFixed(km < 50 ? 1 : 0)} miles` : `${km} km`;
 // Short distances such as a jump, in metres or feet. "step" rounds a number that changes all the time.
 export const nearText = (metres, step = 1) => `${Math.round(metres * (miles ? M_TO_FEET : 1) / step) * step} ${miles ? "ft" : "m"}`;
+// How heavy a car is, in kilograms or pounds.
+export const weightText = kg => miles ? `${(Math.round(kg * 2.20462 / 10) * 10).toLocaleString("en")} lb` : `${kg.toLocaleString("en")} kg`;

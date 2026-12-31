@@ -5,7 +5,7 @@ import { clamp, turnTo } from "./util.js";
 import { pose } from "./traffic.js";
 
 // How fast each rival drives in metres a second, running away and as "it" (which gets a little extra
-// from tag.js on top). You do about 53.
+// from tag.js on top). You do about 55.
 const PACE = { "Apex Annie": [50, 53.5], "Dusty Miles": [47.5, 52.5], "Backfire Bob": [45, 51.5] };
 const PATIENCE = 13;              // seconds after one car before trying another
 const FEAR = 130;                 // they start to run when "it" is this close, in metres
@@ -57,10 +57,10 @@ export function makeBots(rivals, track) {
     }
     let want = turnTo(c.h, way);
     if (block) want = (block.aside > 0 ? -1 : 1) * Math.max(.35, Math.atan2(block.need - Math.abs(block.aside), block.ahead) * 2.2);
-    // Like your car they turn slower at speed. "It" turns as tightly as you do in a drift.
-    const most = (wish.hunts ? 2.5 : 1.7) * Math.min(1, c.v / 12 + .3) / (1 + Math.max(0, c.v - 24) * .013), rate = clamp(want * 4, -most, most);
+    // Like your car they need more room to turn the faster they go: their tyres hold about as much sideways (m/s2) as yours do.
+    const most = Math.min((wish.hunts ? 2.2 : 1.7) * Math.min(1, c.v / 12 + .3), (wish.hunts ? 29 : 25) / Math.max(5, c.v)), rate = clamp(want * 4, -most, most);
     c.turn += (rate - c.turn) * Math.min(1, dt * 7); if (c.y <= c.ground + .1) c.h += c.turn * dt;
-    const target = pace * (1 - Math.min(.5, Math.max(0, Math.abs(want) - (wish.hunts ? .4 : .6)) * .45)); c.push = clamp((target - c.v) * 3, -24, 20); c.v = Math.max(0, c.v + c.push * dt);
+    const target = pace * (1 - Math.min(.5, Math.max(0, Math.abs(want) - (wish.hunts ? .4 : .6)) * .45)); c.push = clamp((target - c.v) * 3, -22, 15 * Math.max(.15, 1 - (c.v / 62) ** 1.5)); c.v = Math.max(0, c.v + c.push * dt);
     c.x += Math.sin(c.h) * c.v * dt; c.z += Math.cos(c.h) * c.v * dt;
     const far = Math.hypot(c.x, c.z); if (far > track.edge - 1) { c.x *= (track.edge - 1) / far; c.z *= (track.edge - 1) / far; }
     // Up hills and ramps, and through the air after them.

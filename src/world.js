@@ -43,8 +43,8 @@ const EVENTS = {
   roam: {
     trials: ({ arc, spoke, wild, ring, S, TURN }) => [
       { name: "Ring Lap", from: arc(ring, S[0], S[0] + .08, 1)[0], route: arc(ring, S[0] + .1, S[0] + TURN, 15), medals: [56, 45, 39] },
-      { name: "There and Back", from: spoke(1, 50, 52, 1)[0], route: [...spoke(1, 60, ring - 20, 4), ...arc(ring, S[1] + .1, S[2] - .1, 5), ...spoke(2, ring - 20, 20, 4)], medals: [37, 30, 26] },
-      { name: "Cross Country", from: arc(200, S[1] - .55, S[1] - .5, 1)[0], open: true, route: wild(S[1] - .5, 200, 9), medals: [41, 33, 28] }
+      { name: "There and Back", from: spoke(1, 50, 52, 1)[0], route: [...spoke(1, 60, ring - 20, 4), ...arc(ring, S[1] + .1, S[2] - .1, 5), ...spoke(2, ring - 20, 20, 4)], medals: [42, 34, 30] },
+      { name: "Cross Country", from: arc(200, S[1] - .55, S[1] - .5, 1)[0], open: true, route: wild(S[1] - .5, 200, 9), medals: [58, 50, 45] }
     ],
     zones: [0, 1, 2].map(k => [k * THIRD + .38, k * THIRD + .92]), zoneNames: ["Pinewood Slide", "Dune Slide", "Frozen Slide"], trapNames: ["Woods Trap", "Desert Trap", "Snow Trap"]
   },
@@ -52,17 +52,17 @@ const EVENTS = {
     trials: ({ arc, spoke, wild, ring, S, TURN }) => [
       { name: "Island Lap", from: arc(ring, S[1], S[1] + .08, 1)[0], route: arc(ring, S[1] + .1, S[1] + TURN, 15), medals: [56, 45, 39] },
       { name: "Inner Loop", from: spoke(0, 40, 42, 1)[0], route: [...spoke(0, 50, 120, 2), ...arc(140, S[0] + .15, S[0] + TURN - .1, 9), ...spoke(0, 155, ring - 10, 3)], medals: [47, 38, 33] },
-      { name: "Volcano Scramble", from: arc(215, S[2] - .95, S[2] - .9, 1)[0], open: true, route: wild(S[2] - .9, 215, 9), medals: [47, 38, 33] }
+      { name: "Volcano Scramble", from: arc(215, S[2] - .95, S[2] - .9, 1)[0], open: true, route: wild(S[2] - .9, 215, 9), medals: [72, 64, 58] }
     ],
     zones: [0, 1, 2].map(k => [k * THIRD + .38, k * THIRD + .92]), zoneNames: ["Beach Slide", "Petal Slide", "Ember Slide"], trapNames: ["Palm Trap", "Blossom Trap", "Ember Trap"]
   },
   "roam-frontier": {
     trials: ({ arc, spoke, wild, ring, S, TURN }) => [
       { name: "Frontier Lap", from: arc(ring, S[2], S[2] + .08, 1)[0], route: arc(ring, S[2] + .1, S[2] + TURN, 15), medals: [56, 45, 39] },
-      { name: "Spider's Web", from: spoke(1, 40, 42, 1)[0], route: [...spoke(1, 50, 90, 1), ...arc(100, S[1] + .2, S[2] - .15, 3), ...spoke(2, 110, 190, 2), ...arc(200, S[2] + .1, S[0] + TURN - .1, 4), ...spoke(0, 210, ring - 10, 2), ...arc(ring, S[0] + TURN + .08, S[1] + TURN, 4)], medals: [66, 53, 45] },
-      { name: "Moonwalk", from: arc(250, S[0] - .95, S[0] - .9, 1)[0], open: true, route: wild(S[0] - .9, 250, 8), medals: [48, 40, 35] }
+      { name: "Spider's Web", from: spoke(1, 40, 42, 1)[0], route: [...spoke(1, 50, 90, 1), ...arc(100, S[1] + .2, S[2] - .15, 3), ...spoke(2, 110, 190, 2), ...arc(200, S[2] + .1, S[0] + TURN - .1, 4), ...spoke(0, 210, ring - 10, 2), ...arc(ring, S[0] + TURN + .08, S[1] + TURN, 4)], medals: [70, 58, 51] },
+      { name: "Moonwalk", from: arc(250, S[0] - .95, S[0] - .9, 1)[0], open: true, route: wild(S[0] - .9, 250, 8), medals: [50, 43, 39] }
     ],
-    zones: [0, 1, 2].map(k => [k * THIRD + .38, k * THIRD + .92]), zoneNames: ["Stardust Slide", "Neon Slide", "Canopy Slide"], trapNames: ["Orbit Trap", "Downtown Trap", "Ruins Trap"], jumpMedals: [60, 95, 130]
+    zones: [0, 1, 2].map(k => [k * THIRD + .38, k * THIRD + .92]), zoneNames: ["Stardust Slide", "Neon Slide", "Canopy Slide"], trapNames: ["Orbit Trap", "Downtown Trap", "Ruins Trap"], jumpMedals: [50, 80, 105]
   }
 };
 
@@ -307,7 +307,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if ((solids.get(cell(x + i * 20, z + j * 20, 20)) || []).some(q => Math.hypot(q.x - x, q.z - z) < q.r + room)) return false;
     return true;
   };
-  const events = makeEvents(world, { ...EVENTS[MAPS[id] ? id : "roam"], id: MAPS[id] ? id : "roam", ring: RING, half: HALF, spokes: SPOKES, free, pave: strip, steel, save, random: rng(hash(map.seed + " events")), traps, ramp: RAMPS[0], driftMedals: [120, 260, 400], jumpMedals: EVENTS[MAPS[id] ? id : "roam"].jumpMedals || [35, 50, 65] });
+  const events = makeEvents(world, { ...EVENTS[MAPS[id] ? id : "roam"], id: MAPS[id] ? id : "roam", ring: RING, half: HALF, spokes: SPOKES, free, pave: strip, steel, save, random: rng(hash(map.seed + " events")), traps, ramp: RAMPS[0], driftMedals: [120, 260, 400], jumpMedals: EVENTS[MAPS[id] ? id : "roam"].jumpMedals || [25, 40, 55] });
 
   // Things to knock over, off the road and away from the gold wheels, the lake and the start pads.
   const smash = makeSmash(world, { spokes: SPOKES, near: road, free, random: rng(hash(map.seed + " smash")),

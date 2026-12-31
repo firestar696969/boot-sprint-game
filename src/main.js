@@ -10,6 +10,7 @@
  *   podium.js   the podium after a cup
  *   replay.js   replays and their cameras
  *   photo.js    saving a photo of the game
+ *   drive.js    how a car drives: weight, tyres, engine and gears
  *   garage.js   how each car handles and how to unlock it
  *   records.js  daily goals, badges and everything that is counted
  *   tach.js     the speedometer dial
@@ -53,7 +54,7 @@ import { $, clamp, lerp, turnTo, store } from "./util.js";
 import { buildTrack, routeOf, grain, steel, tilt, ROAD, STEP } from "./track.js";
 import { BIOMES, TOUR, describe, lookOf, STORM_AIR } from "./places.js";
 import { carLights } from "./night.js";
-import { makeTach } from "./tach.js";
+import { makeTach, revs } from "./tach.js";
 import { buildWorld } from "./world.js";
 import { newCode, readCode, MAX_PLAYERS, LINES } from "./codes.js";
 import { makeMarks } from "./marks.js";
@@ -62,14 +63,14 @@ import { makeBots } from "./bots.js";
 import { packGhost, unpackGhost } from "./ghostlink.js";
 import { makeCar, paintRims, repaint, pickDetail } from "./car.js";
 import { PATTERNS } from "./paint.js";
-import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName, rankOf, RIMS } from "./garage.js";
+import { CARS, barge, winMedal, unlocked, howToUnlock, tourMedals, medalName, rankOf, RIMS } from "./garage.js";
 import { makeRivals, planRivals, matchPace, driveRivals, seat } from "./rivals.js";
 import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards, cupInfo, WEEK, WEEK_STARS } from "./cups.js";
 import { makePodium } from "./podium.js";
 import { makeReplay, tapeRow, SHOTS } from "./replay.js";
 import { savePhoto } from "./photo.js";
 import { ACTIONS, actionOf, bind, resetKeys, readLayout, keyNames } from "./keys.js";
-import { packSave, loadSave } from "./save.js";
+import { packSave, loadSave, freshTimes } from "./save.js";
 import { add, most, rest, save as saveCounts, drop as dropCounts, total, goals, newlyDone, stars, badges, newBadges, tidy } from "./records.js";
 import { makeEffects } from "./effects.js";
 import { makeMap } from "./minimap.js";
@@ -84,35 +85,27 @@ import { newMarathon, nextStage, stretch, addTime, far as gone, AHEAD, CRUISE, P
 import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTrack, table } from "./turns.js";
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
 import { makePad, moveFocus, rumble } from "./pad.js";
-import { inMiles, useMiles, speedUnit, speedNumber, speedText, farText, nearText } from "./units.js";
+import { inMiles, useMiles, speedUnit, speedNumber, speedText, farText, nearText, weightText } from "./units.js";
 import { makeGraphics, SWITCHES } from "./graphics.js";
+import { drive, newDrive, NITRO_TOP, G } from "./drive.js";
 
 /* ---------- the driving "feel": change these numbers to tune the car ---------- */
+// How the car itself moves is in drive.js, and what each car is made of in garage.js. This is what the game adds on top.
 const TUNE = {
-  top: 53,          // normal top speed (53 m/s is about 190 km/h)
-  accel: 24,        // how quickly it speeds up
-  brake: 44,
-  grip: 7.5,        // sideways grip on asphalt: higher = less sliding (dirt, sand and ice are in track.js)
-  driftGrip: 2.3,
-  turn: 2.0,        // steering speed
-  driftTurn: 2.3,
-  assist: .35,      // how much a drift follows the bend by itself (0 = not at all)
-  driftFrom: 22,    // slowest speed a drift can start at (about 80 km/h)
-  kick: 1.5,        // how sharply the tail steps out as a drift starts
-  slip: .55,        // widest slide angle in radians, so the car can never spin
+  top: 57,          // normal top speed (57 m/s is about 205 km/h)
+  driftFrom: 20,    // slowest speed a drift can start at (about 70 km/h)
   longDrift: 1,     // drift charge (about seconds) needed to earn a boost on letting go
   fill: .3,         // how much of the nitro tank one second of drifting fills
-  boostExtra: 16,   // extra top speed while boosting
-  turnInSlow: 16,   // how quickly the nose answers the steering when slow...
-  turnInFast: 11,      // ...and at top speed, where the car's weight resists a little first
-  railHit: .3,      // most speed a square hit on a guardrail can take (0.3 = 30%)
-  railDrag: 2.2,    // how hard a rail slows you when you lean on it. A quick brush costs little
-  railSpeed: 19,    // riding the rail ends up at about this speed (19 m/s is about 70 km/h)
-  steady: 1.6       // how firmly a big slide is caught by counter-steering
+  railHit: [.7, .07],   // what hitting a guardrail costs: this much for every m/s you hit it with, and for every m/s squared.
+                    // So a brush costs little and a dive into it a lot
+  railMost: .62,    // but never more than this share of your speed (0.62 = 62%)
+  railDrag: 6,      // how hard a rail slows you when you lean on it
+  railSpeed: 17     // riding the rail ends up at about this speed (17 m/s is about 60 km/h)
 };
 
 /* ---------- suspension: the body sits on springs. [stiffness, damping] ---------- */
-const SPRING = { roll: [95, 11], pitch: [120, 13], heave: [190, 13] };
+// A heavy car settles slowly, so these are divided by the car's softness (garage.js).
+const SPRING = { roll: [80, 9], pitch: [92, 9.5], heave: [170, 12] };
 
 /* ---------- 3D setup ---------- */
 let renderer;
@@ -172,7 +165,7 @@ let nightOn = !!store.get("night");                      // night time in the op
 let fickle = store.get("weather") !== false;            // weather that comes and goes there (src/weather.js)
 const stormHere = () => track.roam ? track.weather.kind : track.biome.storm;     // the bad weather around the car, or nothing
 let matched = store.get("matched") ?? true;            // rivals drive at about your own pace
-let help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? true;
+let help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? false;
 let challenge = readChallenge(location.hash);   // a friend's time to beat, if the link had one
 let track = null;
 let state = "menu";          // "menu", "race", "paused" or "done"
@@ -186,10 +179,11 @@ let P, rec, splits, best, clock = 0, count = 0, cpNext = 0, lastCp = 0, msgT = 0
 const camPos = new THREE.Vector3();
 // How the car body and the camera are sitting on their springs right now.
 const sus = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, y: 0, yV: 0 };
-let camH = 0, camHV = 0, camSide = 0, camSideV = 0;
+let camH = 0, camHV = 0, camSide = 0, camSideV = 0, surge = 0;
 // lean = camera tilt, gapWait = timer for the gap text, camYaw/camSpin = which way the camera
-// faces and how fast it is swinging, roll = road banking, called = last bend called out.
-let lean = 0, gapWait = 0, camYaw = 0, camSpin = 0, roll = 0, slope = 0, called = 0, padOn = false, felt = 0;      // felt = the shake a controller already knows about
+// faces and how fast it is swinging, roll = road banking, called = last bend called out,
+// warned = and whether it said to brake.
+let lean = 0, gapWait = 0, camYaw = 0, camSpin = 0, roll = 0, slope = 0, called = 0, warned = false, padOn = false, felt = 0;      // felt = the shake a controller already knows about
 
 /* ---------- friends in a private room (the networking is in net.js) ---------- */
 let room = null, shownEnv = null;
@@ -209,8 +203,8 @@ let splitT = 0;                                          // how long the split t
 const say = (t, s = 1.4) => { $("#msg").textContent = t; msgT = s; };
 // Best times and ghosts are saved under a new name whenever the driving rules change, because
 // times set under the old rules would not be a fair race. The old ones are cleared away.
-const bestKey = id => "best4." + id;
-store.drop(k => /^best[23]?\./.test(k));
+const bestKey = id => "best5." + id;
+freshTimes();
 const rearWheels = [-1.05, 1.05];   // how far each rear wheel sits to the side of the car
 
 // At night the other cars light the road too. (In the open maps traffic.js does this for the rivals.)
@@ -245,15 +239,15 @@ gfx.watch(dress);
 // Put the car on the road at sample i, standing still.
 function place(i) {
   const s = track.S[i];
-  P = { x: s.pos.x, y: s.y, z: s.pos.z, h: Math.atan2(s.t.x, s.t.z), vx: 0, vz: 0, vy: 0, i, air: false, airTime: 0, steer: 0, boost: 0, hurt: 0, wrong: 0, draft: 0,
+  P = { x: s.pos.x, y: s.y, z: s.pos.z, h: Math.atan2(s.t.x, s.t.z), vx: 0, vz: 0, vy: 0, i, air: false, airTime: 0, boost: 0, hurt: 0, wrong: 0, draft: 0,
     // drifting: nitro = the tank (0 to 1), charge = how long this drift has lasted,
     // latch = which way it goes, loose = time since you stopped steering that way
     nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, scrape: 0, punch: 0, rub: 0,
-    // yaw = how fast the nose is turning; latG / longG = the sideways and forward forces felt
-    yaw: 0, latG: 0, longG: 0, lead: 0 };
+    // latG / longG = the sideways and forward forces felt; the rest is explained in drive.js
+    latG: 0, longG: 0, ...newDrive(CARS[model]) };
   for (const k in sus) sus[k] = 0; slope = 0;
   camPos.set(P.x - s.t.x * 9, P.y + 4.2, P.z - s.t.z * 9);
-  camYaw = P.h; camSpin = 0; camH = P.y; camHV = camSide = camSideV = 0;
+  camYaw = P.h; camSpin = 0; camH = P.y; camHV = camSide = camSideV = surge = 0;
 }
 
 // The cup being raced, or null (the rules are in cups.js).
@@ -382,15 +376,22 @@ function fall(dt, ground, aim) {
     sus.yV -= Math.min(3.4, -P.vy * .22); sus.pitchV += Math.min(.7, -P.vy * .05);     // the springs take the landing
     if (Math.abs(turnTo(P.h, aim)) < .25 && P.airTime > .45) boost(.6, "CLEAN LANDING");
   }
-  P.air = false; P.airTime = 0; P.vy = clamp((ground - P.y) / dt, -20, 15); P.y = ground;
+  // Dips press the car onto the road and crests lift it, which gives the tyres more or less to hold on with.
+  const vy = clamp((ground - P.y) / dt, -20, 15); P.load += (clamp(1 + (vy - P.vy) / dt / G * .5, .3, 1.8) - P.load) * Math.min(1, dt * 7);
+  P.air = false; P.airTime = 0; P.vy = vy; P.y = ground;
 }
 
 // Suspension. Each part is a weight on a spring, pushed towards where the forces put it:
 // the body rolls out of a corner, squats when launching and dives under braking.
 function suspend(dt) {
-  settle("roll", "rollV", clamp(P.latG / 42, -1, 1) * .085, SPRING.roll, dt);
-  settle("pitch", "pitchV", -clamp(P.longG / 36, -1, 1) * .065, SPRING.pitch, dt);
-  settle("y", "yV", P.air ? .06 : -Math.min(.05, Math.abs(P.longG) * .0012), SPRING.heave, dt);
+  const { soft } = CARS[model], stiff = ([a, b]) => [a / soft, b / Math.sqrt(soft)];
+  settle("roll", "rollV", clamp(P.latG / G, -1.1, 1.1) * .095 * soft, stiff(SPRING.roll), dt);
+  settle("pitch", "pitchV", -clamp(P.longG / G, -1.1, 1.1) * .07 * soft, stiff(SPRING.pitch), dt);
+  // Over loose ground the wheels keep knocking against the springs.
+  // Kerbs rattle it too.
+  const kerb = P.kerb && !P.air ? Math.sin(clock * 95) * .03 * Math.min(1, Math.hypot(P.vx, P.vz) / 25) : 0;
+  const rough = kerb + (!P.air && track.S[P.i].patch ? Math.min(1, Math.hypot(P.vx, P.vz) / 30) * (Math.random() - .5) * .05 * soft : 0);
+  settle("y", "yV", P.air ? .06 : (1 - P.load) * .09 * soft + rough, stiff(SPRING.heave), dt);
 }
 
 // You touch another car. (nx, nz) points from it to you, deep = how far you overlap, glance = the
@@ -404,19 +405,20 @@ function hitCar(c, nx, nz, deep, glance) {
     const side = vx * nz - vz * nx > 0 ? 1 : -1, ux = vx / pace, uz = vz / pace; sx = uz * side * 2.2; sz = -ux * side * 2.2;
     nx = -ux * .7 + uz * side * .714; nz = -uz * .7 - ux * side * .714;
   }
-  P.vx = vx; P.vz = vz; glance(nx, nz, deep); P.vx += cx; P.vz += cz;
+  P.vx = vx; P.vz = vz; glance(nx, nz, deep, clamp((1250 / CARS[model].mass) ** .8, .5, 1.5)); P.vx += cx;      // a heavy car hardly notices P.vz += cz;
   track.traffic.bump(c, sx, sz);
 }
 
 // Free roam's part of each step: bumping into things, the edge of the map, ramps and finds.
 function roamStep(dt, gas) {
   // Push the car out of something and glance off it. (nx, nz) points away from the thing.
-  const glance = (nx, nz, over) => {
+  // light = how much the bump slows it (1 is normal).
+  const glance = (nx, nz, over, light = 1) => {
     P.x += nx * over; P.z += nz * over;
     const into = P.vx * nx + P.vz * nz; if (into >= 0) return;
     const speed = Math.hypot(P.vx, P.vz);
     P.vx -= nx * into; P.vz -= nz * into;
-    const left = Math.hypot(P.vx, P.vz), keep = speed * (1 - clamp((-into - 4) / 80, 0, .35));
+    const left = Math.hypot(P.vx, P.vz), keep = speed * (1 - clamp((-into - 3) / 50, 0, .55) * light);
     if (left > 1 && left < keep) { P.vx *= keep / left; P.vz *= keep / left; }
     // Swing the nose clear, so the car can never stay pinned.
     if (gas || speed > 8) P.h += Math.sign(turnTo(P.h, Math.atan2(left > 1 ? P.vx : nz, left > 1 ? P.vz : -nx))) * 3 * dt;
@@ -447,6 +449,59 @@ function roamStep(dt, gas) {
 }
 
 /* ---------- physics and race rules (runs 120 times a second) ---------- */
+// The controls, the drift rules and the road under the wheels, handed to drive.js, which moves the car.
+function steerAndPush(dt, gas, fwd) {
+  const { S, biome, roam } = track, s = S[P.i], mine = CARS[model], boosting = P.boost > 0, towed = P.draft > .3;
+  // want = which way the player steers (1 full left, -1 full right), way = just the direction.
+  let want = clamp((keys.left ? 1 : 0) - (keys.right ? 1 : 0) + (keys.axis || 0), -1, 1); const way = Math.abs(want) > .2 ? Math.sign(want) : 0;
+  if (P.air) {                                             // nothing to push against: the car keeps turning a little, and the engine races
+    P.steer += (want - P.steer) * Math.min(1, dt * 6); P.yaw += (P.steer * .6 - P.yaw) * Math.min(1, dt * 5); P.h += P.yaw * dt; P.lead = P.spin = P.wide = 0;
+    P.rpm += ((gas ? 1 : .3) - P.rpm) * Math.min(1, dt * 4); P.load += (.5 - P.load) * Math.min(1, dt * 12); return;
+  }
+  // Drift: tap Space while steering, which pulls the handbrake until the tail is out (.6 s at most). The rear lets go, and it keeps sliding for as long as you
+  // steer into it on the gas. Holding Space pulls it again each time the tail comes back, to swing from side to side.
+  if (!P.drifting && (keys.drift || (keys.brake && brakeDrift) || P.tap > 0) && way && fwd > TUNE.driftFrom) startDrift(way, .6);
+  // The rear can also let go by itself, from too much gas, or from lifting off or braking in a bend.
+  P.sliding = Math.abs(P.lead) > .2 && fwd > TUNE.driftFrom ? (P.sliding || 0) + dt : 0;
+  if (!P.drifting && P.sliding > .12) startDrift(Math.sign(P.lead), 0);
+  let hand = false;
+  if (keys.brake && fwd > 20 && !(brakeDrift && way)) coach.learn("brake");
+  if (P.drifting) {
+    P.kick -= dt; if (P.kick > 0 && (P.lead * P.latch > .2 || !way)) P.kick = 0;
+    if (P.kick > 0) P.yaw += P.latch * 2.4 * dt;             // and a flick to start it, so one tap always works
+    hand = P.kick > 0 || (keys.drift && way !== 0 && P.lead * way < .16);
+    if (keys.drift && way) P.latch = way;
+    // It is over once the car runs straight again. A swing from one side to the other passes through straight, so give that a moment.
+    P.loose = Math.abs(P.lead) < .09 && P.kick < -.1 ? P.loose + dt : 0;
+    if (fwd < 12) endDrift(false); else if (P.loose > (keys.drift ? .5 : .22)) endDrift(true);
+  }
+  if (P.drifting && Math.abs(P.lead) > .1) {                // only real sliding counts
+    const rate = dt * clamp(Math.abs(P.lead) / .26, .5, 1.3), was = P.charge;
+    P.charge += rate; P.nitro = Math.min(1, P.nitro + rate * TUNE.fill * mine.fill);
+    if (was < TUNE.longDrift && P.charge >= TUNE.longDrift) beep(990, .09, .05);   // boost is ready
+  }
+  // Steering help (a setting): stops you turning across the road by accident. The further the nose
+  // already points off the road ahead, the less more steering that way does. It never steers for you.
+  if (!roam) {
+    const ahead = S[Math.min(track.n, P.i + 5 + Math.round(fwd * .06))].t, cross = turnTo(Math.atan2(ahead.x, ahead.z), P.h - (P.drifting ? P.lead : 0));
+    if (help && Math.sign(cross) === way && Math.abs(cross) < 1.5) want *= clamp(1 - (Math.abs(cross) - .26) / .34, 0, 1);
+  }
+  // Loose ground grips less, and drags at the wheels. A storm makes the whole road slippery.
+  const loose = s.patch ? Math.min(1, Math.sqrt(biome.grip / 7.5) * mine.loose) : 1;
+  P.hand = hand;
+  drive(P, mine, {
+    gas, brake: keys.brake, hand, steer: want, nitro: boosting, push: towed ? 5 : 0, help, drift: P.drifting,
+    top: TUNE.top + mine.top + (boosting ? NITRO_TOP : 0) + (towed ? 6 : 0) + hunt
+  }, {
+    grip: loose * (biome.slick || 1), drag: s.patch && biome.patchName !== "ice" && !boosting ? .09 : 0,
+    slope: roam ? 0 : (S[Math.min(track.n, P.i + 2)].pos.y - s.pos.y) / 4 * Math.sign(s.t.x * Math.sin(P.h) + s.t.z * Math.cos(P.h)), bank: roam ? 0 : -(s.bank || 0) * 20
+  }, dt);
+  // Never let a slide swing the nose more than about 60 degrees off the road.
+  const askew = roam ? 0 : turnTo(Math.atan2(s.t.x, s.t.z), P.h);
+  if (help && P.drifting && Math.abs(askew) > 1.05 && Math.sign(P.yaw) === Math.sign(askew)) P.yaw *= 1 - Math.min(1, dt * 14);
+}
+function startDrift(way, pull) { P.drifting = true; P.latch = way; P.kick = pull; P.loose = 0; P.charge = 0; }
+
 // Counting down: nothing moves yet.
 function step(dt) {
   if (count > 0) {
@@ -470,96 +525,9 @@ function step(dt) {
   if (knock?.over && (knock.over -= dt) <= 0) return endKnockout();
   const gas = !(marathon?.left <= 0) && !knock?.over && (keys.gas || (auto && !keys.brake));
   if (track.roam) track.surface(P);
-  const { S, biome, roam } = track, s = S[P.i];
-  const sin = Math.sin(P.h), cos = Math.cos(P.h);
-  // Split the velocity into "forward" and "sideways". Grip removes sideways speed,
-  // so less grip (or the handbrake) means drifting.
-  let fwd = P.vx * sin + P.vz * cos, lat = P.vx * cos - P.vz * sin;
+  const { S, roam } = track, sin = Math.sin(P.h), cos = Math.cos(P.h), fwd = P.vx * sin + P.vz * cos;
   const speedWas = Math.hypot(P.vx, P.vz), courseWas = Math.atan2(P.vx, P.vz);
-  const boosting = P.boost > 0;
-  const drafting = P.draft > .3;
-  const mine = CARS[model], top = TUNE.top + mine.top + (boosting ? TUNE.boostExtra : 0) + (drafting ? 6 : 0) + hunt;
-  // want = how far the wheel is turned (1 full left, -1 full right), way = just the direction.
-  const want = clamp((keys.left ? 1 : 0) - (keys.right ? 1 : 0) + (keys.axis || 0), -1, 1), way = Math.abs(want) > .2 ? Math.sign(want) : 0;
-  P.steer += (want - P.steer) * Math.min(1, dt * 10);
-
-  if (!P.air) {
-    // Snap drift: tap Space or brake while steering and the tail steps out. It then holds
-    // itself for as long as you keep steering that way (or keep Space held).
-    if (!P.drifting && (keys.drift || (keys.brake && brakeDrift) || P.tap > 0) && way !== 0 && fwd > TUNE.driftFrom) {
-      P.drifting = true; P.latch = way; P.kick = .16; P.loose = 0; P.charge = 0;
-    }
-    if (P.drifting) {
-      if (keys.drift && way !== 0) P.latch = way;            // held: swing it from side to side
-      P.loose = way === P.latch || keys.drift ? 0 : P.loose + dt;
-      // A short grace period, so tapping the arrows to adjust your line does not end it.
-      if (fwd < 14) endDrift(false);
-      else if (P.loose > (way === -P.latch ? .12 : .25)) endDrift(true);
-    }
-    if (P.drifting && Math.abs(P.steer) > .3) {             // only real sliding counts
-      const rate = dt * (.6 + .4 * Math.abs(P.steer));
-      const was = P.charge; P.charge += rate; P.nitro = Math.min(1, P.nitro + rate * TUNE.fill * (mine.fill || 1));
-      if (was < TUNE.longDrift && P.charge >= TUNE.longDrift) beep(990, .09, .05);   // boost is ready
-    }
-    const drifting = P.drifting;
-
-    // Speed up, brake, coast and feel the hills.
-    if (gas) {
-      if (fwd < -.5) fwd += TUNE.brake * dt;               // rolling backwards: stop quickly, then go
-      else fwd += (TUNE.accel * mine.accel * (1 - clamp(fwd / top, 0, 1) ** 2.2) + 1) * dt;
-    }
-    if (boosting && fwd < top) fwd = Math.min(top, fwd + 30 * dt);   // a fast push, up to about 250 km/h
-    if (drafting && gas) fwd += 7 * dt;
-    if (keys.brake) fwd -= (fwd > 1 ? (drifting ? 9 : TUNE.brake) : fwd > -12 ? 14 : 0) * dt;
-    if (!gas && !keys.brake) fwd -= fwd * .45 * dt;
-    if (fwd > top) fwd -= (fwd - top) * 1.6 * dt;           // ease back down after a boost
-    if (s.patch && biome.patchName !== "ice" && !boosting) fwd -= fwd * .22 * dt;
-    if (!roam) fwd -= (S[Math.min(track.n, P.i + 2)].pos.y - s.pos.y) * 2.2 * dt * Math.sign(S[P.i].t.x * sin + S[P.i].t.z * cos); // hills
-
-    // Grip: how much of the sideways speed the tyres remove each step. Cars differ here.
-    let grip = s.patch ? biome.grip * mine.loose : TUNE.grip * mine.grip * (biome.slick || 1);
-    if (drifting) grip = Math.min(grip, TUNE.driftGrip);
-    let slid = lat * (1 - Math.exp(-grip * dt));
-    lat -= slid;
-    if (drifting) {
-      const widest = Math.max(0, fwd) * Math.tan(TUNE.slip), over = Math.abs(lat) - widest;
-      if (over > 0) { lat = Math.sign(lat) * widest; slid += Math.sign(slid) * over; }
-      fwd += Math.abs(slid) * .55;                          // a drift keeps most of its speed
-    }
-
-    // Steering. It still works a little at walking pace, so you can always turn out of trouble.
-    let bite = clamp(fwd / 12, -1, 1);
-    if (gas && fwd >= -.5 && bite < .4) bite = .4;
-    // rate = how fast the steering asks the nose to turn (radians a second).
-    let rate = P.steer * (drifting ? TUNE.driftTurn : TUNE.turn) * bite / (1 + Math.max(0, fwd - 24) * .013);
-    P.lead = Math.abs(fwd) > 5 ? -Math.atan2(lat, Math.abs(fwd)) : 0;   // how far the nose leads the movement
-    if (drifting) {
-      // A helping hand: a drift leans towards the curve of the road just ahead,
-      if (!roam) rate += (S[Math.min(track.n, P.i + 6)].curve * Math.max(0, fwd) - rate) * TUNE.assist;
-      // and once the slide gets big, counter-steering holds it there so it cannot spin.
-      rate -= Math.sign(P.lead) * Math.max(0, Math.abs(P.lead) - .3) * TUNE.steady;
-    }
-    // Steering help (a setting): stops you turning across the road by accident. The further the nose
-    // already points off the road ahead, the less more steering that way does. It never steers for you.
-    if (help && !roam && !drifting) {
-      const ahead = S[Math.min(track.n, P.i + 5)].t, cross = turnTo(Math.atan2(ahead.x, ahead.z), P.h);
-      if (Math.sign(cross) === Math.sign(rate) && Math.abs(cross) < 1.5) rate *= clamp(1 - (Math.abs(cross) - .22) / .3, 0, 1);
-    }
-    // The car has weight: the nose takes a moment to answer, longer at speed.
-    const answer = lerp(TUNE.turnInSlow, TUNE.turnInFast, clamp(Math.abs(fwd) / TUNE.top, 0, 1));
-    P.yaw += (rate - P.yaw) * (1 - Math.exp(-answer * dt));
-    let turn = P.yaw;
-    if (drifting && P.kick > 0) { turn += P.latch * TUNE.kick; P.kick -= dt; }
-    // Never let a drift swing the nose more than about 60 degrees off the road.
-    const askew = turnTo(Math.atan2(s.t.x, s.t.z), P.h);
-    if (!roam && drifting && Math.abs(askew) > 1.05 && Math.sign(turn) === Math.sign(askew)) turn = P.yaw = 0;
-    P.h += turn * dt;
-  } else {
-    P.yaw = P.steer * .7; P.lead = 0;
-    P.h += P.yaw * dt;                                     // a little control in the air
-  }
-  // Turn forward and sideways speed back into movement across the map.
-  P.vx = sin * fwd + cos * lat; P.vz = cos * fwd - sin * lat;
+  steerAndPush(dt, gas, fwd);
   P.x += P.vx * dt; P.z += P.vz * dt;
   // The forces the body feels: forward = change in speed, sideways = speed x how fast the
   // direction of travel is turning (so it is only large when the tyres are really gripping).
@@ -585,7 +553,8 @@ function step(dt) {
   // rub = how long you have been leaning on the rail. The longer, the more it holds you back,
   // so a quick brush is cheap but steering is always faster than riding the wall.
   const limit = ROAD - .55;
-  P.rub = Math.max(0, P.rub - dt * .8);
+  P.kerb = !P.air && Math.abs(off) > ROAD - 1;               // two wheels on the red and white kerb
+  P.rub = Math.max(0, P.rub - dt * .6);
   if (Math.abs(off) > limit) {
     const side = Math.sign(off), over = off - side * limit; P.x -= q.r.x * over; P.z -= q.r.z * over;
     const vn = P.vx * q.r.x + P.vz * q.r.z;                 // speed straight into the rail
@@ -593,20 +562,20 @@ function step(dt) {
       const speed = Math.hypot(P.vx, P.vz), hit = Math.abs(vn);
       let vt = P.vx * q.t.x + P.vz * q.t.z;                 // speed along the rail
       const way = Math.sign(vt) || (Math.cos(turnTo(P.h, roadAngle)) < 0 ? -1 : 1);
-      // Turn the speed along the rail, keeping most of it even on a square hit.
-      vt = way * Math.max(Math.abs(vt), speed * (1 - clamp((hit - 4) / 80, 0, TUNE.railHit)));
-      P.rub = Math.min(1, P.rub + dt * 2.6);
+      // The speed along the rail stays, less what the scraping takes. So braking for a bend is always faster than bouncing round it.
+      vt = way * Math.max(Math.abs(vt) - Math.max(0, hit - 1.5) * TUNE.railHit[0] - hit * hit * TUNE.railHit[1], speed * (1 - TUNE.railMost));
+      P.rub = Math.min(1, P.rub + dt * 4 + Math.max(0, hit - 4) * .012);
       vt -= way * Math.max(0, Math.abs(vt) - TUNE.railSpeed) * P.rub ** 1.5 * TUNE.railDrag * dt;
       P.vx = q.t.x * vt; P.vz = q.t.z * vt;
       // Swing the nose along the rail too. A slow car is turned to face the right way, so it
       // can never get stuck crawling against the rail after reversing.
       const aim = roadAngle + (way < 0 && speed > 12 ? Math.PI : 0), diff = turnTo(P.h, aim);
       const noseIn = side * (Math.sin(P.h) * q.r.x + Math.cos(P.h) * q.r.z) > .05;
-      if (hit > 7 && noseIn) P.h += diff * .7;              // a real impact knocks the car straight
+      if (hit > 7 && noseIn) { P.h += diff * .7; P.yaw *= .3; }              // a real impact knocks the car straight
       else if ((noseIn || speed < 8) && (gas || speed > 8)) P.h += Math.sign(diff) * Math.min(Math.abs(diff), 2.8 * dt);
       if (hit > 7 && slides) saveChain();
       if (hit > 9 && P.scrape <= 0) { beep(110, .12); shake = Math.min(.5, hit / 40); }
-      if (hit > 22 && P.drifting) endDrift(false);
+      if (hit > 16 && P.drifting) endDrift(false);
     }
     if (Math.hypot(P.vx, P.vz) > 8) {                       // sparks while scraping
       P.scrape = .12;
@@ -634,7 +603,7 @@ function step(dt) {
     const d = Math.hypot(hz.x - P.x, hz.z - P.z), level = P.y - hz.y < 1.6;
     if (!hz.hit && level && d < 2.3) {                       // a crash costs speed, but not the race
       hz.hit = true; hz.fly = { x: P.vx * .7, y: 9, z: P.vz * .7 }; hits.push({ at: clock, hz, fly: { ...hz.fly } });
-      const keep = CARS[model].tough ? .85 : .55; P.vx *= keep; P.vz *= keep; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); beep(70, .35, .14); buzz(60); loseChain();
+      const keep = barge(CARS[model]); P.vx *= keep; P.vz *= keep; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); beep(70, .35, .14); buzz(60); loseChain();
     } else if (!hz.hit && !hz.passed && P.i > hz.i) {
       hz.passed = true;
       if (level && d < 4.2 && Math.hypot(P.vx, P.vz) > 30) {
@@ -670,7 +639,7 @@ function step(dt) {
   // Checkpoints, with the time difference against your best.
   if (lesson) {
     if (bi >= track.cps[cpNext]) lastCp = track.cps[cpNext++];
-    lesson.update(dt, { speed: Math.hypot(P.vx, P.vz), steer: P.steer, drifting: P.drifting }, P, { touch, auto, pad: padOn });
+    lesson.update(dt, { speed: Math.hypot(P.vx, P.vz), steer: P.steer, drifting: P.drifting, braking: keys.brake && Math.hypot(P.vx, P.vz) > 6 }, P, { touch, auto, pad: padOn });
     if (state !== "race") return;                          // that was the last step
   } else if (cpNext < track.cps.length && bi >= track.cps[cpNext]) {
     if (slides) { lastCp = track.cps[cpNext++]; splits.push(clock); beep(780); return; }
@@ -1216,8 +1185,8 @@ function draw(dt, now) {
   car.position.set(P.x, P.y, P.z); car.rotation.y = heading();
   // The body sits on its springs; the wheels stay on the road.
   const soft = calm ? .5 : 1;
-  ud.body.rotation.z = clamp(sus.roll, -.12, .12) * soft;
-  ud.body.rotation.x = clamp(sus.pitch + (P.air ? -.06 : 0), -.11, .11) * soft;
+  ud.body.rotation.z = clamp(sus.roll, -.15, .15) * soft;
+  ud.body.rotation.x = clamp(sus.pitch + (P.air ? -.06 : 0), -.12, .12) * soft;
   ud.body.position.y = clamp(sus.y, -.22, .1) * soft;
   // Barriers you hit tumble away.
   for (const hz of track.hazards) if (hz.fly && hz.hit && state !== "paused") {
@@ -1238,15 +1207,19 @@ function draw(dt, now) {
   // Effects the player switched on, and the wheels turning and steering.
   const { particles, shake: shakes } = gfx.settings, biomeSpray = !!stormHere();
   const indoors = !track.roam && !!track.S[P.i].tunnel;
-  for (const w of ud.wheels) { w.spin.rotation.x += speed * dt / .52; if (w.front) w.hub.rotation.y = clamp(P.steer * .42 - (P.drifting ? P.lead * .9 : 0), -.5, .5); }
+  // A replay doesn't know the angle of the wheels, so there it is worked out from the steering.
+  if (film && film !== "photo") P.wheel = clamp(P.steer * .15 - (P.drifting ? P.lead * .9 : 0), -.6, .6);
+  // The handbrake locks the rear wheels, and too much gas spins them.
+  for (const w of ud.wheels) { w.spin.rotation.x += speed * dt / .52 * (w.front ? 1 : live && P.hand ? 0 : 1 + (P.spin || 0) * 1.5); if (w.front) w.hub.rotation.y = clamp(P.wheel || 0, -.6, .6); }
 
   // Skid marks, smoke and sparks while drifting (smoke turns blue, then orange, then pink as
   // the boost charges), dust on loose ground and a thin haze from the exhausts.
   if (live && !P.air && count <= 0) {
-    const sharp = !P.drifting && Math.abs(P.steer) > .8 && speed > 32;       // hard cornering
+    const pushing = !P.drifting && P.wide > .4 && speed > 14, lit = !P.drifting && P.spin > .3;      // the front tyres sliding wide, or the driven ones spinning
+    const locked = !P.drifting && keys.brake && speed > 14 && P.longG < -G * .7;                   // hard on the brakes
     rearWheels.forEach((side, wheel) => {
       const wx = P.x - sin * 1.32 + cos * side, wz = P.z - cos * 1.32 - sin * side, wy = P.y + Math.sin(roll) * side;
-      if (P.drifting) fx.mark(wheel, wx, wy, wz);
+      if (P.drifting || lit || locked) fx.mark(wheel, wx, wy, wz);
       if (!particles) return;
       if (P.drifting) {
         if (Math.random() < dt * 40) fx.puff(wx, wy + .35, wz, P.charge > 2.4 ? 0xff7ab4 : P.charge > 1.7 ? 0xffac55 : P.charge >= TUNE.longDrift ? 0x86d8ff : 0xf4f5f8, -P.vx * .1, 1.4, -P.vz * .1, .7, 2.5, .7, .42);
@@ -1255,7 +1228,7 @@ function draw(dt, now) {
         if (Math.random() < dt * speed * .5) fx.puff(wx, wy + .25, wz, track.roam ? track.weather.dust : track.biome.dust, P.vx * .35, 1.6, P.vz * .35, .5, 3, .4, .3);
       } else if (track.S[P.i].patch && speed > 10) {
         if (Math.random() < dt * 25) fx.puff(wx, wy + .3, wz, track.biome.dust, -P.vx * .08, 1, -P.vz * .08);
-      } else if (sharp && Math.random() < dt * 40) fx.puff(wx, wy + .25, wz, 0xdfe3ea, P.vx * .6, .7, P.vz * .6, .35, 2.6, .28, .34);
+      } else if ((pushing || lit || locked) && Math.random() < dt * (lit ? 50 : 26)) fx.puff(wx, wy + .25, wz, 0xdfe3ea, P.vx * (lit ? .2 : .6), .7, P.vz * (lit ? .2 : .6), .4, 2.6, lit ? .4 : .26, .34);
     });
     if (particles && !boosting && (keys.gas || auto) && !keys.brake) for (const side of [-.55, .55]) if (Math.random() < dt * 10)
       fx.puff(P.x - sin * 2.45 + cos * side, P.y + .47, P.z - cos * 2.45 - sin * side, 0xaeb5c0, P.vx * .86, .4, P.vz * .86, .24, 1.2, .2, .3);
@@ -1287,12 +1260,14 @@ function draw(dt, now) {
   const tall = camera.aspect < 1 ? 1.3 : 1, far = view === "Far" ? 1.6 : 1, dist = (8.4 + (boosting && !calm ? 1.2 : 0)) * tall * far;
   // In a drift the camera looks halfway between where the nose and the movement point.
   const look = P.drifting ? P.h + turnTo(P.h, Math.atan2(P.vx, P.vz)) * .5 : P.h;
+  // Your head has weight too: the car runs away from the camera when you floor it, and the camera catches up when you brake.
+  surge = lerp(surge, calm || state !== "race" || P.air ? 0 : clamp(P.longG / G, -1, .8), Math.min(1, dt * 5));
   if (calm || state !== "race") { camYaw = look; camSpin = 0; }
   else for (let left = dt; left > 0; left -= .01) {          // small steps keep the spring steady
     const t = Math.min(.01, left);
     camSpin += (turnTo(camYaw, look) * 200 - camSpin * 24) * t; camYaw += camSpin * t;
   }
-  const target = new THREE.Vector3(P.x - Math.sin(camYaw) * dist, P.y + 3.35 * tall * far, P.z - Math.cos(camYaw) * dist);
+  const target = new THREE.Vector3(P.x - Math.sin(camYaw) * (dist + surge * 1.1), P.y + 3.35 * tall * far, P.z - Math.cos(camYaw) * (dist + surge * 1.1));
   camPos.lerp(target, 1 - Math.exp(-11 * dt)); camera.position.copy(camPos);
   // Weighted camera: on springs, it trails behind a slide and follows bumps and landings late.
   const lat = P.vx * cos - P.vz * sin, moving = !calm && state === "race";
@@ -1363,7 +1338,11 @@ function draw(dt, now) {
   lights.classList.toggle("now", count > 0 && count < .7);
   const kmh = Math.round(speed * 3.6);
   $("#speed").textContent = Math.round(speedNumber(speed * 3.6));
-  $("#gear").textContent = tach.draw(kmh, boosting, dt);
+  // The engine as it is now. A replay only knows the speed, so there it is guessed from that.
+  const motor = film && film !== "photo" ? { ...revs(kmh, CARS[model].gears), pull: .8 } : { gear: P.gear, rpm: P.rpm, pull: P.shift > 0 ? 0 : keys.gas || (auto && !keys.brake) ? 1 : .15 };
+  if (count > 0 && state === "race") motor.rpm = keys.gas || (auto && touch && keys.drift) ? .8 + Math.sin(now * .03) * .06 : .12;      // revving on the start line
+  motor.mass = CARS[model].mass;
+  $("#gear").textContent = tach.draw(kmh, motor, boosting, dt);
   $("#place").textContent = track.roam ? track.count() : slides ? `${slides.score.toLocaleString("en")} points` : marathon ? `Stage ${marathon.stage}` : knock ? `${ordinal(position())} of ${carsLeft(knock)}` : ordinal(position());
   const last = !!knock && state === "race" && count <= 0 && position() === carsLeft(knock); $("#partsChip").classList.toggle("last", last);
   if (knock && state === "race" && !knock.over) { $("#split").textContent = `${gateAhead(track, P.i) < track.finish ? "Cut" : "Finish"} in ${nearText(Math.max(0, gateAhead(track, P.i) - P.i) * STEP, 10)}`; $("#split").className = last ? "loss" : "gain"; }
@@ -1385,15 +1364,24 @@ function draw(dt, now) {
   const reach = clamp(Math.round(speed * 1.8 / STEP), 25, 70);
   for (let i = P.i + 8; i < Math.min(track.n, P.i + reach); i++) if (Math.abs(track.S[i].curve) > .016) { bend = Math.sign(track.S[i].curve); break; }
   if (state !== "race" || count > 0) bend = 0;
-  if (bend !== called) {
-    called = bend; $("#turn").textContent = bend ? (bend > 0 ? "◀ SHARP LEFT" : "SHARP RIGHT ▶") : "";
-    if (bend) beep(bend > 0 ? 700 : 760, .07, .045);
+  // Coming in too fast for it? Then the call also says to brake.
+  let fast = false;
+  if (bend && !track.roam) for (let i = P.i + 3; i < Math.min(track.n - 6, P.i + reach) && !fast; i += 2) {
+    const tight = Math.abs(track.S[i].curve + track.S[i + 2].curve + track.S[i + 4].curve) / 3, safe = Math.sqrt(G * 1.05 * (track.biome.slick || 1) / Math.max(tight, 1e-4));
+    fast = speed > (warned ? .98 : 1.06) * Math.sqrt(safe * safe + 2 * 17 * (i - P.i) * STEP);
   }
-  if (state === "race" && !lesson) coach.update({ counting: count > 0, bend, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
+  if (bend !== called || fast !== warned) {
+    if (bend && bend !== called) beep(bend > 0 ? 700 : 760, .07, .045); else if (fast) beep(520, .12, .06);
+    warned = fast; $("#turn").classList.toggle("brake", fast);
+    called = bend; $("#turn").textContent = bend ? (fast ? "BRAKE! " : "") + (bend > 0 ? "◀ SHARP LEFT" : "SHARP RIGHT ▶") : "";
+  }
+  if (state === "race" && !lesson) coach.update({ counting: count > 0, bend, fast, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
   map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], hot: tag.it === f.id, paint: parseInt(RIBBON[f.paint].slice(1), 16) })) : party ? [...partyCars].filter(([, c]) => c.visible).map(([seat, c]) => ({ x: c.position.x, z: c.position.z, paint: parseInt(RIBBON[seat].slice(1), 16) })) : bots ? bots.all.map(b => ({ x: b.x, z: b.z, paint: b.rival.paint, hot: tag.it === b.id })) : track.roam ? track.traffic.dots : rivals, PAINTS[party ? seatNow(party) || paint : paint]);
   // How loud the tyres squeal: more the further sideways the car is.
-  const slide = P.drifting && !P.air ? clamp(.35 + Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz))) * 1.2, 0, 1) : 0;
-  engineSound(heard, speed, slide, boosting, state === "race" && P.scrape > 0);
+  // Before they let go they already sing a little: when they spin, push wide or brake at their limit.
+  const singing = Math.max(P.spin * .6, speed > 12 ? P.wide * .45 : 0, keys.brake && speed > 10 && P.longG < -G * .7 ? .3 : 0, clamp((Math.abs(P.latG) / G - .82) * 1.6, 0, .28));
+  const slide = P.air || (state !== "race" && !film) ? 0 : P.drifting ? clamp(.35 + Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz))) * 1.2, 0, 1) : film ? 0 : singing * (track.S[P.i].patch ? .3 : 1);
+  engineSound(heard, speed, slide, boosting, state === "race" && P.scrape > 0, motor);
   hearOthers(heard && count <= 0, dt, sin, cos);
   score();
 }
@@ -1517,10 +1505,10 @@ function showCars() {
   }));
   stats(model);
 }
-// What the car on show is like: a line about it, and four bars from 0 to 10.
+// What the car on show is like: a line about it, and bars from 0 to 10.
 function stats(name) {
   const c = CARS[name]; $("#carNote").textContent = c.about;
-  $("#carStats").replaceChildren(...[["Speed", 6 + c.top], ["Launch", 6 + (c.accel - 1) * 16], ["Grip", 6 + (c.grip - 1) * 13], ["Dirt, sand, ice", 6 + (c.loose - 1) * 8]].map(([word, v]) => {
+  $("#carStats").replaceChildren(...[[`Weight: ${weightText(c.mass)}`, c.mass / 270], ["Speed", 6 + c.top], ["Pull", (c.power - 330) / 13], ["Grip", 5 + (c.grip - 1) * 40], ["Quick to turn", 10 - (c.lazy - .75) * 13], ["Dirt, sand, ice", 5 + (c.loose - 1) * 11]].map(([word, v]) => {
     const row = document.createElement("label"), bar = document.createElement("meter");
     bar.min = 0; bar.max = 10; bar.value = v; row.append(word, bar); return row;
   }));
@@ -1594,7 +1582,7 @@ function showRecords() {
   const got = badges(); $("#badgeCount").textContent = `Badges: ${got.filter(b => b.won).length} of ${got.length}`;
   $("#badges").replaceChildren(...got.map(b => { const li = el("li", "", b.won ? "won" : ""); li.append(el("i", b.icon), el("b", b.name), el("small", b.how + (b.won ? "" : b.far)), el("small", b.won ? "Earned" : "Not yet", "sr")); return li; }));
   // Best runs: the permanent tracks in order, then the daily ones, newest first.
-  const ids = store.names().filter(k => /^best4\.(tour-|\d{4}-)/.test(k)).map(k => k.slice(6)), won = tourMedals();
+  const ids = store.names().filter(k => /^best5\.(tour-|\d{4}-)/.test(k)).map(k => k.slice(6)), won = tourMedals();
   const order = [...ids.filter(id => id[0] === "t").sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)) || a.length - b.length), ...ids.filter(id => id[0] !== "t").sort().reverse().slice(0, 14)];
   $("#bestNone").hidden = !!order.length;
   $("#bestRuns").replaceChildren(...order.map(id => {

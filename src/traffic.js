@@ -15,7 +15,7 @@ const SIDE = 3.4;                 // how far from the middle of the road they dr
 const SEE = 26;                   // how far ahead a driver looks, in metres
 const PAINT = [0xe8ebf0, 0x3b6fb6, 0xc9483f, 0x4a5262, 0xe0a63a, 0x5d9c6b, 0x8fb7c9, 0xb7b2a6];
 const DUEL = { near: 15, wait: 1.4, length: 1200, rings: 4, reach: 12, rest: 16 };       // metres to stay within, seconds to do it for, how long the race is, how many rings, how close counts as through one, seconds before the next duel
-const RACE_SPEED = { "Apex Annie": 58, "Dusty Miles": 53.5, "Backfire Bob": 49 };
+const RACE_SPEED = { "Apex Annie": 56, "Dusty Miles": 52, "Backfire Bob": 47.5 };
 
 // Three simple bodies: a hatchback, a van and a pickup. White parts take the colour of the car.
 const wheels = (x, z) => [[x, z], [-x, z], [x, -z], [-x, -z]].map(([a, b]) => { const g = cyl(.42, .42, .34, 10); g.rotateZ(Math.PI / 2); return [g, 0x17191f, a, .42, b]; });
@@ -108,9 +108,9 @@ export function makeTraffic(world, map, rivals) {
   function wish(c, P, speed) {
     const racing = duel?.c === c && duel.count <= 0, sin = Math.sin(c.h), cos = Math.cos(c.h);
     if (racing) {                                         // a duel: flat out, a touch quicker when behind and slower when ahead
-      return Math.min(limit(c, 52), RACE_SPEED[c.rival.name] * (1 - clamp((duel.mine - duel.left) / 1400, -.05, .07)));
+      return Math.min(limit(c, 24), RACE_SPEED[c.rival.name] * (1 - clamp((duel.mine - duel.left) / 1400, -.05, .07)));
     }
-    let v = Math.min(c.top, limit(c, 9)); if (duel?.c === c) return Math.min(limit(c, 30), Math.max(v, Math.min(38, speed)));
+    let v = Math.min(c.top, limit(c, 9)); if (duel?.c === c) return Math.min(limit(c, 18), Math.max(v, Math.min(38, speed)));
     let blocked = false;
     for (const o of [...all, { x: P.x, z: P.z, v: speed, h: P.h, me: true }]) {
       if (o === c || o.size < .5) continue;
@@ -194,7 +194,7 @@ export function makeTraffic(world, map, rivals) {
         // They shrink away for time trials and while friends are here, and come back when you are not looking.
         const wanted = show(c) && !(few && c.slot > 3), away = Math.hypot(c.x - P.x, c.z - P.z); if (wanted && c.size < .05 && away < 60 && dt) { /* wait until you have moved on */ } else c.size = clamp(c.size + (wanted ? 1 : -1) * dt * 3, 0, 1);
         const v = wish(c, P, speed), racing = duel?.c === c && duel.count <= 0; c.calm = Math.max(0, (c.calm || 0) - dt);
-        const target = c.calm && !racing ? Math.min(v, 3) : v; c.push = clamp((target - c.v) * 3, -24, racing ? 19 : 6); c.v = Math.max(0, c.v + c.push * dt);
+        const target = c.calm && !racing ? Math.min(v, 3) : v; c.push = clamp((target - c.v) * 3, -22, racing ? 13 * Math.max(.1, 1 - (c.v / 60) ** 1.5) + 1 : 6); c.v = Math.max(0, c.v + c.push * dt);
         go(c, c.v * dt); if (racing) duel.left -= c.v * dt;
         for (const k of [0, 1]) { c.shove[k] *= Math.exp(-dt * .9); c.knock[k] += (c.shove[k] - c.knock[k]) * Math.min(1, dt * 16); } const h = c.h; sit(c); c.turn = dt ? turnTo(h, c.h) / dt : 0;
         if (c.blocked && away < 14) { c.stuck += dt; if (c.stuck > 1.6) { c.stuck = -5; honk(); } } else if (c.stuck > 0) c.stuck = 0; else c.stuck = Math.min(0, c.stuck + dt);

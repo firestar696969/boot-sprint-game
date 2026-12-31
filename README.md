@@ -27,7 +27,8 @@ It is a static website: any web host can serve this folder as it is.
 | `sw.js`, `manifest.webmanifest`, `icon-*.png` | Playing without a connection, and adding the game to a home screen |
 | `src/replay.js`, `photo.js` | Replays with their cameras, and saving a photo |
 | `src/cups.js`, `podium.js` | Cups: races in a row for points, and the podium at the end |
-| `src/garage.js` | The cars, their handling and how to unlock them |
+| `src/drive.js` | How a car drives: weight, tyres, engine and gears |
+| `src/garage.js` | The cars, what each one is made of and how to unlock them |
 | `src/graphics.js` | The Graphics screen: Low, Medium and High, shadows and glow |
 | `src/tuner.js` | Automatic graphics: finds the best picture a device can draw smoothly |
 | `src/effects.js`, `minimap.js`, `tach.js`, `audio.js` | Smoke, sparks and skid marks, the little map, the speedometer, sound |

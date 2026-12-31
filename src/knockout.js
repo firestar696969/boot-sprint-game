@@ -9,7 +9,7 @@ import { bothSides, label } from "./util.js";
 const GATES = [1, 3];                                      // the checkpoints where a car goes out, counting from 0
 // How long the quickest rival takes, compared with a very strong lap: about bronze pace in round 1, and then
 // 3.5% quicker each round. Somebody who usually needs longer than that gets an easier first round.
-const FIRST = 1.33, EASIEST = 1.65, QUICKER = .965;
+const FIRST = 1.3, EASIEST = 1.65, QUICKER = .965;
 const BEHIND = [1, 1.012, 1.03];                           // the other two follow this close behind, in a new order each round
 
 // round counts from 1, cut = how many have gone out in this round, id = the track, bag = tracks still to come,

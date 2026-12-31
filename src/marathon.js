@@ -5,11 +5,11 @@ import { TOUR } from "./places.js";
 
 const STEP = 2;                                            // metres between two road samples (as in track.js)
 export const PASS = 2;                                     // seconds for passing a car
-const FULL = 32;                                           // the most seconds the clock can hold
-const START = 4;                                           // extra seconds for the standing start
+const FULL = 45;                                           // the most seconds the clock can hold
+const START = 5;                                           // extra seconds for the standing start
 // How generous the clock is: 1 would be just enough for a very strong driver who passes nobody. It keeps
 // shrinking, so every marathon ends some time.
-const slack = stage => 1.62 * .885 ** (stage - 1);
+const slack = stage => 1.54 * .885 ** (stage - 1);
 
 // stage counts from 1, left = seconds on the clock, metres = driven on the tracks that are done,
 // out = for how long the clock has been empty, id = the track being driven, bag = tracks still to come.

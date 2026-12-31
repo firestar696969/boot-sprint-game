@@ -84,9 +84,10 @@ export const LAYOUTS = {
   hilly:   { count: 37, gap: 70, bend: 1.9, limit: 1.2,  hill: 24, low: -14, high: 34, ramps: 6, tunnels: 1 }
 };
 
-// The driving lesson's road: wide bends and nothing in the way. It is kept out of the list above,
+// The driving lesson's road: one long bend after another, to and fro (sweep = how quickly they change over), and nothing in the way.
+// So there is always room to try a drift. It is kept out of the list above,
 // because the daily track picks its shape from that list.
-const LESSON = { count: 34, gap: 84, bend: 1.5, limit: 1.15, hill: 7, low: -6, high: 10, ramps: 0, tunnels: 0, plain: true };
+const LESSON = { count: 38, gap: 74, sweep: .8, limit: 1.25, hill: 7, low: -6, high: 10, ramps: 0, tunnels: 0, plain: true };
 // A track built by a player gets its ramps, tunnels and loose ground from its pieces instead.
 const MADE = { ramps: 0, tunnels: 0 };
 export const shapeOf = layout => layout === "lesson" ? LESSON : layout === "made" ? MADE : LAYOUTS[layout];

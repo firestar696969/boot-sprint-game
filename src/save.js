@@ -32,6 +32,16 @@ for (const end of ENDINGS) {
 for (const k of ["rank", ...ENDINGS.flatMap(end => ["jump" + end, ...[0, 1, 2].map(n => "trap" + end + n)])]) PARTS[k] = (a, b) => !isNum(b) ? a : isNum(a) ? Math.max(a, b) : b;
 const ID = new RegExp(`^(?:${RACE_ID})$`);
 
+// The version of the driving (drive.js). Raise it, and the "best5." in the names of the best times, whenever lap times change.
+const DRIVE = 2;
+const noTrials = events => Object.fromEntries(Object.entries(obj(events)).filter(([k]) => !k.startsWith("trial")));
+// Run once in every browser after such a change: times start fresh, while medals, cars, badges and everything found stay.
+export function freshTimes() {
+  if (store.get("drive") === DRIVE) return;
+  store.set("drive", DRIVE); store.drop(k => k === "pace" || /^best[2-4]?\./.test(k));
+  for (const end of ENDINGS) { const had = store.get("events" + end); if (had) store.set("events" + end, noTrials(had)); }
+}
+
 // Squeeze text and back. Browsers without the tools for it just get longer text.
 async function through(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
 const toText = bytes => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", ""); };
@@ -39,9 +49,9 @@ const toBytes = text => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAl
 
 // Everything you have won, as text.
 export async function packSave() {
-  const data = { best: {} };
+  const data = { drive: DRIVE, best: {} };
   for (const k in PARTS) { const v = store.get(k); if (v !== null) data[k] = v; }
-  for (const k of store.names()) if (k.startsWith("best4.") && !k.includes("practice")) { const b = store.get(k); if (isNum(b?.time)) data.best[k.slice(6)] = [+b.time.toFixed(3), ...(b.splits || []).map(s => +s.toFixed(2))]; }
+  for (const k of store.names()) if (k.startsWith("best5.") && !k.includes("practice")) { const b = store.get(k); if (isNum(b?.time)) data.best[k.slice(6)] = [+b.time.toFixed(3), ...(b.splits || []).map(s => +s.toFixed(2))]; }
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   return MARK + (typeof CompressionStream === "function" ? "z" + toText(await through(bytes, new CompressionStream("deflate-raw"))) : "p" + toText(bytes));
 }
@@ -50,12 +60,14 @@ export async function loadSave(text) {
   const m = new RegExp(`${MARK.replace(".", "\\.")}([zp])([\\w-]{10,200000})`).exec(text.replace(/\s+/g, "")); if (!m) return -1;
   let data;
   try { let bytes = toBytes(m[2]); if (m[1] === "z") bytes = await through(bytes, new DecompressionStream("deflate-raw")); if (bytes.length > 2e6) return -1; data = obj(JSON.parse(new TextDecoder().decode(bytes))); } catch { return -1; }
+  // Times from before the driving changed can't be compared with new ones. The medals they won still count.
+  if (data.drive !== DRIVE) { data.best = {}; for (const end of ENDINGS) data["events" + end] = noTrials(data["events" + end]); }
   for (const k in PARTS) if (data[k] !== undefined && data[k] !== null) { const v = PARTS[k](store.get(k), data[k]); if (v !== null && v !== undefined) store.set(k, v); }
   let better = 0;
   for (const [id, row] of Object.entries(obj(data.best)).slice(0, 1000)) {
     if (!ID.test(id) || !Array.isArray(row) || !row.every(isNum) || row[0] < 12 || row.length > 8) continue;
-    const mine = store.get("best4." + id); if (mine && mine.time <= row[0]) continue;
-    store.set("best4." + id, { time: row[0], splits: row.slice(1) }); better++;
+    const mine = store.get("best5." + id); if (mine && mine.time <= row[0]) continue;
+    store.set("best5." + id, { time: row[0], splits: row.slice(1) }); better++;
   }
   return better;
 }

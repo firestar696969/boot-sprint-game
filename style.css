@@ -140,6 +140,7 @@ body.touch #tip { bottom:172px; }
 .chip::before, #tip::before { content:""; position:absolute; inset:0; z-index:-1; background:var(--panel); transform:skewX(-12deg); border-left:4px solid var(--hot); }
 #tip { background:none; border-radius:0; isolation:isolate; font-style:italic; }
 
+#turn.brake { color:#ff8f7a; }
 #msg, #turn { font-style:italic; font-weight:900; text-transform:uppercase; }
 #meter { border-radius:0; transform:translateX(-50%) skewX(-18deg); background:rgba(11,14,22,.75); }
 #bar { background:rgba(11,14,22,.55); }

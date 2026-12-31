@@ -101,15 +101,15 @@ export function stormSound(kind, indoors) {
   stormGain.gain.setTargetAtTime(!kind ? 0 : (kind === "rain" ? .075 : .12) * (indoors ? .25 : 1), ac.currentTime, .15);
 }
 
-// Called every frame. speed is in metres per second; slide is how sideways the tyres are (0 to 1).
-export function engineSound(on, speed = 0, slide = 0, boosting = false, scraping = false) {
+// Called every frame. speed is in metres per second. slide = how much the tyres squeal (0 to 1), motor = the engine:
+// its gear, rpm (0 to 1), mass (kg: a heavy car sounds deeper) and pull (0 to 1: an engine under load is louder and brighter).
+export function engineSound(on, speed = 0, slide = 0, boosting = false, scraping = false, { gear, rpm, mass = 1250, pull = 1 } = revs(speed * 3.6)) {
   if (!ac) return;
   if (!on) otherEngine(false);
   const t = ac.currentTime, set = (param, v, ease = .04) => param.setTargetAtTime(v, t, ease);
-  const { gear, rpm } = revs(speed * 3.6);
-  const f = 42 + rpm * 118 + gear * 6 + (boosting ? 22 : 0);
-  set(engine.frequency, f); set(engine2.frequency, f * .5); set(tone.frequency, 380 + rpm * 900);
-  set(engineGain.gain, on ? .04 + rpm * .02 : 0);
+  const f = (34 + rpm * 132 + gear * 5 + (boosting ? 16 : 0)) * clamp((1250 / mass) ** .3, .78, 1.22);
+  set(engine.frequency, f, .025); set(engine2.frequency, f * .5, .025); set(tone.frequency, 260 + rpm * (420 + 620 * pull));
+  set(engineGain.gain, on ? .026 + rpm * .012 + pull * .024 : 0);
   // A little wobble stops the squeal sounding like a whistle.
   set(screech1.frequency, 1150 + slide * 250 + Math.random() * 120); set(screech2.frequency, 2000 + Math.random() * 220);
   set(screechGain.gain, on ? slide * .5 : 0, .05);

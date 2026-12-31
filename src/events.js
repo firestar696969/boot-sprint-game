@@ -55,7 +55,7 @@ export function makeEvents(world, map) {
     for (const d of [-half + .5, half - .5]) pave(Array.from({ length: 21 }, (_, i) => polar(from + (to - from) * i / 20, r + d)), .4, .07, PURPLE);
     for (const a of [from, to]) sign("DRIFT ZONE", ...polar(a, r), a + Math.PI / 2, half * 2 + 3, 7.6, "#b56bff", true);
   });
-  map.traps.forEach((t, k) => { const [x, z] = polar(t.a, 40); events.push({ id: `trap${k}`, kind: "trap", name: map.trapNames[k], medals: [190, 225, 245], x, z, h: t.a }); });
+  map.traps.forEach((t, k) => { const [x, z] = polar(t.a, 40); events.push({ id: `trap${k}`, kind: "trap", name: map.trapNames[k], medals: [180, 210, 235], x, z, h: t.a }); });
   { const p = map.ramp; events.push({ id: "jump", kind: "jump", name: "Longest jump", medals: map.jumpMedals, x: p.x - Math.sin(p.dir) * 70, z: p.z - Math.cos(p.dir) * 70, h: p.dir }); }
 
   /* ---------- what they look like ---------- */
@@ -95,9 +95,11 @@ export function makeEvents(world, map) {
     if (Object.keys(now).length) store.set("eventWins", { ...old, ...now });
   }
   bests = Object.fromEntries(events.map(e => [e.id, bestOf(e)])); noteWins();
+  // The medal you have for an event. When the driving changed, old times were cleared but the medals stayed.
+  const medalOf = e => Math.max(medalFor(e, bests[e.id]), store.get("eventWins")?.[map.id + "/" + e.id] || 0);
   // Something was finished: save it if it is a best, and say how it went.
   function finish(e, v) {
-    const was = bests[e.id], kind = KINDS[e.kind], better = !was || (kind.low ? v < was : v > was), medal = medalFor(e, v), had = medalFor(e, was);
+    const was = bests[e.id], kind = KINDS[e.kind], better = !was || (kind.low ? v < was : v > was), medal = medalFor(e, v), had = medalOf(e);
     if (better) { if (e.kind === "trial" || e.kind === "drift") store.set("events" + save, { ...saved(), [e.id]: +v.toFixed(2) }); bests[e.id] = v; noteWins(); }
     const goal = medal < 3 ? `${MEDALS[medal + 1]} is ${kind.show(e.medals[medal])}` : "";
     return { text: `${ICONS[medal]} ${kind.show(v)}${better && was ? "  NEW BEST" : ""}`.trim(), more: `${e.name}. ${medal ? `${MEDALS[medal]} medal. ` : ""}${goal}`, secs: 2.4, tone: medal ? 1040 : 520, medal, fresh: medal > had };
@@ -115,8 +117,8 @@ export function makeEvents(world, map) {
       return "";
     },
     // For the list of events.
-    table: () => events.map(e => { const best = bests[e.id], medal = medalFor(e, best), k = KINDS[e.kind]; return { ...e, icon: k.icon, word: k.word, medal, best: best ? k.show(best) : "", want: medal < 3 ? `${MEDALS[medal + 1]}: ${k.show(e.medals[medal])}` : "Gold won" }; }),
-    won: () => events.filter(e => medalFor(e, bests[e.id])).length,
+    table: () => events.map(e => { const best = bests[e.id], medal = medalOf(e), k = KINDS[e.kind]; return { ...e, icon: k.icon, word: k.word, medal, best: best ? k.show(best) : "", want: medal < 3 ? `${MEDALS[medal + 1]}: ${k.show(e.medals[medal])}` : "Gold won" }; }),
+    won: () => events.filter(medalOf).length,
     // A speed trap was crossed or a jump landed (world.js measures those). best = it beat the old record.
     record(id, v) { const e = events.find(q => q.id === id), n = finish(e, v); return n; },
     // busy = something else is going on (a duel), so nothing new starts.
@@ -138,7 +140,7 @@ export function makeEvents(world, map) {
       const r = Math.hypot(P.x, P.z), a = (Math.atan2(P.x, P.z) + TURN * 2) % TURN;
       const inside = events.find(e => e.kind === "drift" && Math.abs(r - e.r) < half + 6 && ((a - e.from) % TURN + TURN) % TURN < e.to - e.from) || null;
       if (inside && !zone) { zone = inside; score = 0; return { text: "DRIFT ZONE", more: "Swing left and right to stay sideways", secs: 1, tone: 880 }; }
-      if (zone && inside === zone) { if (P.drifting && !P.air) score += Math.abs(Math.sin(clamp(P.lead, -1.2, 1.2))) * Math.hypot(P.vx, P.vz) * dt * 10; }
+      if (zone && inside === zone) { if (P.drifting && !P.air) score += Math.abs(Math.sin(clamp(P.lead, -1.2, 1.2))) * Math.hypot(P.vx, P.vz) * dt * 12; }
       else if (zone) { const e = zone, v = score; zone = null; if (v > 20) return finish(e, v); }
       return null;
     }
