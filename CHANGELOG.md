@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Tag against the rivals
+
+- Tag can be played alone: pick Tag on the Open maps screen, or Play tag on the pause screen there. The three rivals join in, on or off the road. They chase whoever is doing best, swerve when you come close and give up on a car they can't catch.
+- Name tags no longer cover each other or hide behind the speedometer.
+
 ## 2026-12-31: Tag with friends
 
 - A new game for a friends' room: tag, in either open map. One player is "it", with a red tag above their car, and has to touch another car. Whoever was it for the shortest time after two minutes wins.

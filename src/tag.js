@@ -1,4 +1,5 @@
-// Tag, for friends in a private room, in the open maps. One player is "it" and has to touch another
+// Tag, in the open maps: with friends in a private room, or against the three computer drivers
+// (bots.js). One player is "it" and has to touch another
 // car, which is then it. When the two minutes are up, whoever was it for the shortest time wins.
 //
 // There is no referee computer. Whoever is it decides when they have touched someone, and tells the
@@ -30,6 +31,7 @@ export function makeTag(send, news) {
   return {
     // on = a game is running here, map = where. it = who is it.
     get on() { return !!g && !g.over; }, get map() { return g?.k; }, get it() { return g && !g.over ? g.it : null; }, get left() { return g ? Math.max(0, g.left) : 0; },
+    timeOf: id => g?.times[id] || 0,                       // seconds as "it" so far
     get ready() { return !!g && g.rest <= 0; },
     // Start a game for everyone in the room: ids = all the players, me included.
     begin(k, ids) {
@@ -58,29 +60,30 @@ export function makeTag(send, news) {
     heard({ r, secs, late }, from) { if (g?.r === r) { g.times[from] = secs; g.told[from] = true; if (late) g.late[from] = true; } },
 
     // Call every frame. me = this player's id. all = everyone on the map, me included if I am
-    // there, as { id, x, y, z }.
-    step(dt, me, all) {
+    // there, as { id, x, y, z }. solo = the others are computer drivers, so this game decides for them too.
+    step(dt, me, all, solo) {
       if (!g) return;
       if (g.over) {                                        // a moment for the last reports to arrive
         const was = g.over; g.over += dt;
-        if (was < 2.5 && (g.over >= 2.5 || (g.over > 1 && all.every(p => g.told[p.id])))) { g.over = 3; news("end", this.table()); }
+        if (was < 2.5 && (g.over >= 2.5 || (g.over > 1 && (solo || all.every(p => g.told[p.id]))))) { g.over = 3; news("end", this.table()); }
         return;
       }
       g.left -= dt; g.rest -= dt; g.times[g.it] = (g.times[g.it] || 0) + dt;
-      const others = all.filter(p => p.id !== me), self = all.find(p => p.id === me);
+      const doer = solo ? g.it : me, others = all.filter(p => p.id !== doer), self = all.find(p => p.id === doer);
       if ((g.alone = others.length ? 0 : g.alone + dt) > TAG.alone) { g = null; return news("off"); }
       // "It" has left: the first in the list takes over. Everyone has the same list.
       if ((g.lost = all.some(p => p.id === g.it) ? 0 : g.lost + dt) > TAG.gone + (g.n ? 0 : TAG.head) && all.length) {
         hand(all.map(p => p.id).sort()[0], null); if (g.it === me) state(false);
       }
-      if (g.it === me && self) {
+      if (g.it === doer && self) {
         const near = others.map(p => ({ id: p.id, d: Math.hypot(p.x - self.x, p.z - self.z), up: Math.abs(p.y - self.y) })).filter(p => p.up < 2.6).sort((a, b) => a.d - b.d)[0];
-        if (g.rest <= 0 && near?.d < TAG.reach) { hand(near.id, me); state(false); }
+        if (g.rest <= 0 && near?.d < TAG.reach) { hand(near.id, doer); state(false); }
         else if ((g.wait -= dt) <= 0) { g.wait = TAG.tell; state(false); }
       }
       if (g.left <= 0 && g.alone > 3) { g = null; return news("off"); }      // no winning against nobody
       if (g.left <= 0) {
         g.over = .001; g.told[me] = true; const late = g.missed > TAG.round / 3; if (late) g.late[me] = true;
+        if (solo) for (const p of all) { g.told[p.id] = true; g.times[p.id] = tenth(g.times[p.id] || 0); }
         g.times[me] = tenth(g.times[me] || 0); send({ t: "tagged", r: g.r, secs: g.times[me], late }); news("time");
       }
     },

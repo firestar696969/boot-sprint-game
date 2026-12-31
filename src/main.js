@@ -30,7 +30,7 @@
  *   marathon.js track after track against the clock
  *   turns.js    taking turns on one screen: whose go it is and the points
  *   progress.js daily streak, times per stretch, "race my time" links, the result to share
- *   tag.js      the game of tag for friends in the open maps
+ *   tag.js      the rules of tag in the open maps, and bots.js: the computer drivers who play it
  *   marks.js    distance tags and colour ribbons for friends
  *   ghostlink.js a run squeezed into a link, so friends can race your ghost
  *   codes.js    room codes and track ids
@@ -55,6 +55,7 @@ import { buildWorld } from "./world.js";
 import { newCode, readCode, MAX_PLAYERS, LINES } from "./codes.js";
 import { makeMarks } from "./marks.js";
 import { makeTag, TAG } from "./tag.js";
+import { makeBots } from "./bots.js";
 import { packGhost, unpackGhost } from "./ghostlink.js";
 import { makeCar, paintRims, repaint, pickDetail } from "./car.js";
 import { PATTERNS } from "./paint.js";
@@ -265,7 +266,7 @@ function start(id) {
   if (id.startsWith("made-") && !cup) builder.remember(id);
   if (party && id !== trackNow(party)) endParty();
   if (marathon && id !== marathon.id) marathon = null;
-  if (id !== tag.map) tag.stop();                        // drove off somewhere else
+  if (id !== tag.map) stopTag();                        // drove off somewhere else
   for (const r of rivals) r.form = cup ? formOf(cup, r) : 1;
   if (!cup && !marathon && !track.roam && matched) matchPace(rivals, store.get("pace") ?? 1.2, store.get(bestKey(id))?.time);
   podium.hide(); inviteGhost(); cutFilm(); raceNo++; setLesson(id === "lesson");
@@ -957,6 +958,7 @@ function drawFriends(dt, now) {
   // The ghost from a friend's link gets one as well.
   const theirs = guest?.car.visible ? [{ id: "ghost", name: "Their ghost", colour: RIBBON[guest.colour], x: guest.car.position.x, y: guest.car.position.y, z: guest.car.position.z, h: guest.car.rotation.y }] : [];
   // So do the ghosts of the others when taking turns.
+  if (bots) for (const b of bots.all) theirs.push({ id: b.id, hot: tag.it === b.id, name: (tag.it === b.id ? "IT: " : "") + b.name, colour: "#" + b.rival.paint.toString(16).padStart(6, "0"), x: b.x, y: b.y, z: b.z, h: b.h });
   if (party) for (const [seat, c] of partyCars) if (c.visible) theirs.push({ id: seat, name: seat, colour: RIBBON[seat], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y });
   // The next gate of a time trial in an open map.
   const aim = track.roam && state === "race" && (track.events.target || track.traffic.target), gate = aim ? [{ id: "gate", name: aim.name, colour: "#35d6ff", x: aim.x, y: 6, z: aim.z, h: 0 }] : [];
@@ -1038,53 +1040,64 @@ async function enterRoom(code) {
   });
   roomScreen("Joining…");
 }
-function leaveRoom() { tag.stop(); asked++; online = null; wins = {}; scored = 0; const old = room; room = null; old?.leave(); roomScreen(""); }
+function leaveRoom() { stopTag(); asked++; online = null; wins = {}; scored = 0; const old = room; room = null; old?.leave(); roomScreen(""); }
 
-/* ---------- tag with friends, in the open maps (tag.js) ---------- */
-let hunt = 0, beat = 0;                                  // hunt = the extra top speed of whoever is "it", beat = seconds until the next heartbeat
+/* ---------- tag, in the open maps (tag.js), with friends or with the computer drivers (bots.js) ---------- */
+let hunt = 0, beat = 0, bots = null;                     // hunt = the extra top speed of whoever is "it", beat = seconds until the next heartbeat
 const tag = makeTag(m => room?.tell(m), tagNews);
-// Everyone on this map and where they are now, guessing a little ahead to cover the delay. Someone
-// who has not been heard from for two seconds does not count.
-const playersHere = now => [...(track.roam && state !== "menu" ? [{ id: room.id, x: P.x, y: P.y, z: P.z }] : []),
-  ...friendsHere().filter(f => now - f.seen < 2000).map(f => { const age = Math.min(.4, (now - f.seen) / 1000); return { id: f.id, x: f.p[0] + f.p[4] * age, y: f.p[1], z: f.p[2] + f.p[5] * age }; })];
-const callThem = id => id === room.id ? "You" : room.peers.has(id) ? nameOf(room.peers.get(id)) : "Someone who left";
-const tagLine = () => { const s = Math.ceil(tag.left), time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; return tag.it === room.id ? `You're it! Touch another car  ${time}` : `${callThem(tag.it)} is it. Keep away!  ${time}`; };
-// Start a game for the whole room: on the map you are in, or in Three Lands.
-function startTag() {
-  if (!room?.peers.size) return $("#mp").classList.contains("on") ? ($("#mpNote").textContent = "Tag needs at least one friend in the room.") : toast("Tag needs at least one friend in the room");
-  audioInit(); tag.begin(track.roam && state !== "menu" ? track.id : "roam", [room.id, ...room.peers.keys()]);
+const stopTag = () => { tag.stop(); hunt = 0; bots?.stop(); bots = null; };
+// My own id, what a player is called, and everyone who takes part.
+const myId = () => room ? room.id : "me";
+const callThem = id => id === myId() ? "You" : bots ? bots.all.find(b => b.id === id)?.name : room?.peers.has(id) ? nameOf(room.peers.get(id)) : "Someone who left";
+const everyone = () => room ? [room.id, ...room.peers.keys()] : ["me", ...rivals.map((r, k) => "bot" + k)];
+// Everyone on this map and where they are now, guessing a little ahead to cover the delay. Friends
+// who have not been heard from for two seconds do not count.
+const playersHere = now => [...(track.roam && state !== "menu" ? [{ id: myId(), x: P.x, y: P.y, z: P.z, vx: P.vx, vz: P.vz }] : []),
+  ...(bots ? bots.all.map(b => ({ id: b.id, x: b.x, y: b.y, z: b.z, vx: Math.sin(b.h) * b.v, vz: Math.cos(b.h) * b.v })) : []),
+  ...friendsHere().filter(f => now - f.seen < 2000).map(f => { const age = Math.min(.4, (now - f.seen) / 1000); return { id: f.id, x: f.p[0] + f.p[4] * age, y: f.p[1], z: f.p[2] + f.p[5] * age, vx: f.p[4], vz: f.p[5] }; })];
+const tagLine = () => { const s = Math.ceil(tag.left), time = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; return tag.it === myId() ? `You're it! Touch another car  ${time}` : `${callThem(tag.it)} is it. Keep away!  ${time}`; };
+// Start a game for the whole room, or against the computer: on this map, or else on the one you are in.
+function startTag(where) {
+  const alone = "Nobody else is in your room yet. Tag needs at least one friend, or leave the room to play the rivals.";
+  if (room && !room.peers.size) { $("#mpNote").textContent = $("#mapNote").textContent = alone; if (state !== "menu") toast(alone); return; }
+  audioInit(); tag.begin(typeof where === "string" ? where : track.roam && state !== "menu" ? track.id : "roam", everyone());
 }
 // What the game of tag has to say.
 function tagNews(word, data) {
   if (word === "go") {                                     // everyone starts near the middle, facing outwards, and "it" has to count to five
-    start(data.k); const place = [room.id, ...room.peers.keys()].sort().indexOf(room.id) * Math.PI / 2; putAt(Math.sin(place) * 14, Math.cos(place) * 14, place);
-    count = data.it === room.id ? TAG.head : 0; say(count ? "YOU'RE IT!" : "DRIVE AWAY!", 2); toast(count ? "Count to five, then touch another car" : `${callThem(data.it)} is it`); buzz([60, 40, 60]);
+    start(data.k); const spot = id => everyone().sort().indexOf(id) * Math.PI / 2, place = spot(myId());
+    putAt(Math.sin(place) * 14, Math.cos(place) * 14, place);
+    if (!room) { bots = makeBots(rivals, track); for (const b of bots.all) bots.line(b, spot(b.id)); }
+    count = data.it === myId() ? TAG.head : 0; say(count ? "YOU'RE IT!" : "DRIVE AWAY!", 2); toast(count ? "Count to five, then touch another car" : `${callThem(data.it)} is it`); buzz([60, 40, 60]);
   } else if (word === "it") {
-    const me = data.id === room.id;
+    const me = data.id === myId();
     if (data.joined) toast(`A game of tag is on. ${me ? "You are" : `${callThem(data.id)} is`} it`);
-    else if (data.by === room.id) { say("GOT THEM!", 1.4); boost(.8); add("tagged"); [784, 1047].forEach((n, i) => setTimeout(() => beep(n, .15), i * 90)); }
+    else if (data.by === myId()) { say("GOT THEM!", 1.4); boost(.8); add("tagged"); [784, 1047].forEach((n, i) => setTimeout(() => beep(n, .15), i * 90)); }
     else if (me) { say("YOU'RE IT!", 2); shake = Math.max(shake, .35); beep(180, .4, .1); buzz([80, 40, 80]); }
     else { toast(`${callThem(data.id)} is it now`); beep(520, .1, .05); }
   } else if (word === "time") { say("TIME'S UP", 2); beep(196, .5, .1); }
   else if (word === "off") toast("Nobody else is here, so the game of tag is over");
   else if (word === "end") {
-    for (const r of data) if (r.won) wins[r.id === room.id ? "me" : r.id] = (wins[r.id === room.id ? "me" : r.id] || 0) + 1;
-    const mine = data.find(r => r.id === room.id)?.won, first = data.filter(r => r.won).map(r => callThem(r.id)); if (mine) add("tagWins");
+    const who = id => id === myId() ? "me" : id; if (room) for (const r of data) if (r.won) wins[who(r.id)] = (wins[who(r.id)] || 0) + 1;
+    const mine = data.find(r => r.id === myId())?.won, first = data.filter(r => r.won).map(r => callThem(r.id)); if (mine) add("tagWins");
     if (state === "menu" || !track.roam) return;
     if (state === "race") pause();
     $("#tagTitle").textContent = mine && first.length === 1 ? "You win!" : first.length ? `${first.join(" and ")} ${first.length > 1 ? "win" : "wins"}` : "Time's up";
     $("#tagRows").replaceChildren(...data.map(r => { const li = document.createElement("li"), name = document.createElement("span"), secs = document.createElement("b"); name.textContent = (r.won ? "🏆 " : "") + callThem(r.id); secs.textContent = r.late ? "joined late" : `${r.secs.toFixed(1)} s`; li.append(name, secs); return li; }));
     $("#tagWins").textContent = winLine(); cutFilm(); show("tagDone"); if (mine) { confetti = 1.5; [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => beep(n, .25), i * 130)); }
+    bots?.stop(); bots = null;
   }
 }
-// Every frame, also while paused, because the others keep playing. real = seconds since the last one.
+// Every frame, and with friends also while paused, because the others keep playing. real = seconds since the last one.
 function tagFrame(real, now) {
-  hunt = 0; if (!room || !tag.map) return;
-  const all = playersHere(now); tag.step(real, room.id, all); if (!tag.on || !room) return;
-  if (tag.it === room.id) { hunt = tag.ready ? tag.chase(room.id, all) : 0; if (state === "race" && count <= 0) P.nitro = Math.min(1, P.nitro + real * .05); return; }
+  hunt = 0; if (!tag.map || (bots && state !== "race")) return;
+  const dt = bots ? Math.min(.1, real) : real, all = playersHere(now); tag.step(dt, myId(), all, !!bots);
+  if (bots) for (const p of all) p.secs = tag.timeOf(p.id);
+  bots?.step(dt, all, tag.it, tag.ready, id => tag.chase(id, all)); if (!tag.on) return;
+  if (tag.it === myId()) { hunt = tag.ready ? tag.chase(myId(), all) : 0; if (state === "race" && count <= 0) P.nitro = Math.min(1, P.nitro + dt * .05); return; }
   // A heartbeat that gets quicker as they come closer.
   const it = all.find(p => p.id === tag.it), far = it ? Math.hypot(it.x - P.x, it.z - P.z) : 999;
-  if (far < 70 && state === "race" && (beat -= real) <= 0) { beat = clamp(far / 60, .3, 1); beep(150, .08, .06); }
+  if (far < 70 && state === "race" && (beat -= dt) <= 0) { beat = clamp(far / 60, .3, 1); beep(150, .08, .06); }
 }
 for (const b of ["#mpTag", "#tagGo", "#tagAgain"]) $(b).onclick = startTag;
 $("#tagRoam").onclick = () => resume();
@@ -1244,7 +1257,7 @@ function draw(dt, now) {
 
   drawFriends(dt, performance.now());
   track.sky.position.set(camera.position.x, 0, camera.position.z);
-  if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); }); else track.lights?.frame(P);
+  if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room || !!bots, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); }); else track.lights?.frame(P);
   for (const r of rivals) if (r.car.visible) pickDetail(r.car, camera);
   for (const c of friendCars.values()) if (c.visible) pickDetail(c, camera);
   // Only draw nearby scenery, and keep the sun (and its shadows) over the car.
@@ -1255,7 +1268,7 @@ function draw(dt, now) {
   // Numbers on screen.
   // Time, speed, gear, place and the progress bar.
   $("#time").textContent = marathon ? Math.max(0, marathon.left).toFixed(1) : fmt(clock); $("#clockChip").classList.toggle("hurry", !!marathon && marathon.left < 6);
-  const line = tag.on ? tagLine() : track.roam ? track.events.line || track.traffic.line : ""; $("#event").classList.toggle("hot", tag.on && tag.it === room?.id); if ($("#event").textContent !== line) $("#event").textContent = line;
+  const line = tag.on ? tagLine() : track.roam ? track.events.line || track.traffic.line : ""; $("#event").classList.toggle("hot", tag.on && tag.it === myId()); if ($("#event").textContent !== line) $("#event").textContent = line;
   if (splitT > 0 && (splitT -= dt) <= 0) $("#split").textContent = "";
   // The start lights: one more comes on each second, and all turn green at GO. The frame lights
   // up for the moment when pressing the gas gives a flying start.
@@ -1285,7 +1298,7 @@ function draw(dt, now) {
     if (bend) beep(bend > 0 ? 700 : 760, .07, .045);
   }
   if (state === "race" && !lesson) coach.update({ counting: count > 0, bend, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
-  map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], hot: tag.it === f.id, paint: parseInt(RIBBON[f.paint].slice(1), 16) })) : party ? [...partyCars].filter(([, c]) => c.visible).map(([seat, c]) => ({ x: c.position.x, z: c.position.z, paint: parseInt(RIBBON[seat].slice(1), 16) })) : track.roam ? track.traffic.dots : rivals, PAINTS[party ? seatNow(party) || paint : paint]);
+  map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], hot: tag.it === f.id, paint: parseInt(RIBBON[f.paint].slice(1), 16) })) : party ? [...partyCars].filter(([, c]) => c.visible).map(([seat, c]) => ({ x: c.position.x, z: c.position.z, paint: parseInt(RIBBON[seat].slice(1), 16) })) : bots ? bots.all.map(b => ({ x: b.x, z: b.z, paint: b.rival.paint, hot: tag.it === b.id })) : track.roam ? track.traffic.dots : rivals, PAINTS[party ? seatNow(party) || paint : paint]);
   // How loud the tyres squeal: more the further sideways the car is.
   const slide = P.drifting && !P.air ? clamp(.35 + Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz))) * 1.2, 0, 1) : 0;
   engineSound(heard, speed, slide, boosting, state === "race" && P.scrape > 0);
@@ -1296,7 +1309,7 @@ function draw(dt, now) {
 let farWas = 0;
 function hearOthers(on, dt, sin, cos) {
   let far = 99, who = null;
-  const others = room ? [...friendCars.values()].filter(c => c.visible).map(c => ({ x: c.position.x, z: c.position.z, v: Math.hypot(P.vx, P.vz) })) : track.roam ? track.traffic.heard : rivals.filter(r => r.car.visible);
+  const others = room ? [...friendCars.values()].filter(c => c.visible).map(c => ({ x: c.position.x, z: c.position.z, v: Math.hypot(P.vx, P.vz) })) : bots ? bots.all : track.roam ? track.traffic.heard : rivals.filter(r => r.car.visible);
   for (const c of others) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < far) { far = d; who = c; } }
   if (!who || !on) { otherEngine(false); farWas = 0; return; }
   const dx = who.x - P.x, dz = who.z - P.z;
@@ -1342,8 +1355,8 @@ function titleLines() {
   $("#toToday").hidden = !theirs || track.id === today();
 }
 // Back to the title screen, with the track sitting behind the menu. Pause and resume below.
-function goMenu() { tag.stop(); cutFilm(); saveCounts(); state = "menu"; cup = null; marathon = null; endParty(); setLesson(false); podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
-const pause = () => { if (state !== "race") return; saveCounts(); state = "paused"; for (const k in keys) keys[k] = false; $("#tagGo").hidden = !room || !track.roam; $("#events").classList.toggle("off", tag.on); show("pause"); };   // (false counts as 0 for "axis")
+function goMenu() { stopTag(); cutFilm(); saveCounts(); state = "menu"; cup = null; marathon = null; endParty(); setLesson(false); podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
+const pause = () => { if (state !== "race") return; saveCounts(); state = "paused"; for (const k in keys) keys[k] = false; $("#tagGo").hidden = !track.roam || (tag.on && !!room); $("#tagGo").textContent = tag.on ? "New game of tag" : "Play tag"; $("#restart").hidden = tag.on; $("#events").classList.toggle("off", tag.on); show("pause"); };   // (false counts as 0 for "axis")
 const resume = () => { if (state === "paused") { state = "race"; show(null); } };
 
 // Put the game's name in the browser tab and on screen.
@@ -1461,8 +1474,11 @@ $("#daily").onclick = () => start(challenge?.id || today());
 const showTime = () => { $("#byDay").ariaPressed = String(!nightOn); $("#byNight").ariaPressed = String(nightOn); };
 for (const [button, dark] of [["#byDay", false], ["#byNight", true]]) $(button).onclick = () => { nightOn = dark; store.set("night", dark); showTime(); };
 showTime();
-$("#roam").onclick = () => start("roam");
-$("#isles").onclick = () => start("roam-isles");
+// Both maps can be explored, or used for a game of tag (against the computer, or with the room you are in).
+let tagNext = false;
+const MAP_NOTES = [$("#mapNote").textContent, 'One car is "it" and has to touch another. After two minutes, whoever was it for the shortest time wins. Alone you play the three rivals, in a private room you play your friends.'];
+for (const [button, yes] of [["#toExplore", false], ["#toTag", true]]) $(button).onclick = () => { tagNext = yes; $("#toExplore").ariaPressed = String(!yes); $("#toTag").ariaPressed = String(yes); $("#mapNote").textContent = MAP_NOTES[+yes]; };
+for (const [button, id] of [["#roam", "roam"], ["#isles", "roam-isles"]]) $(button).onclick = () => tagNext ? startTag(id) : start(id);
 $("#tourOpen").onclick = () => { showTour(); show("tour"); };
 $("#podDone").onclick = () => { goMenu(); showCups(); show("cups"); };
 $("#garageOpen").onclick = () => show("garage");
@@ -1880,4 +1896,4 @@ requestAnimationFrame(frame);
 if (/^https?:$/.test(location.protocol) && location.hash !== "#test") navigator.serviceWorker?.register("sw.js").catch(() => { /* not allowed here: the game still works online */ });
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw, moveFocus, tag: { get it() { return tag.it; }, get on() { return tag.on; }, get left() { return tag.left; }, players: () => playersHere(performance.now()) } };
+if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw, moveFocus, tag: { get it() { return tag.it; }, get on() { return tag.on; }, get left() { return tag.left; }, players: () => playersHere(performance.now()), frame: dt => tagFrame(dt, performance.now()) } };

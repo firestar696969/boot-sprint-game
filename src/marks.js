@@ -46,7 +46,7 @@ export function makeMarks(scene, camera, holder) {
       for (const id of all.keys()) if (!friends.some(f => f.id === id)) remove(id);
       if (!friends.length) return;
       camera.updateMatrixWorld();
-      const tan = Math.tan(camera.fov * Math.PI / 360);
+      const tan = Math.tan(camera.fov * Math.PI / 360), placed = [];
       for (const f of friends) {
         const m = all.get(f.id) || add(f.id); drawRibbon(m, f, dt);
         // Where the friend is as the camera sees it: x right, y up, -z ahead.
@@ -58,8 +58,12 @@ export function makeMarks(scene, camera, holder) {
         const far = Math.hypot(f.x - me.x, f.z - me.z), said = `${way}${f.name} ${nearText(far, far < 100 ? 1 : 10)}`;
         if (said !== m.said) { m.said = said; m.text.textContent = said; }
         // half = roughly half the tag's width, so that a long name stays on a narrow screen.
-        const half = Math.min(innerWidth / 2, said.length * 3.9 + 20), px = clamp((x + 1) / 2 * innerWidth, half, innerWidth - half);
-        m.tag.style.transform = `translate(-50%,-100%) translate(${px.toFixed(1)}px,${((1 - y) / 2 * innerHeight).toFixed(1)}px)`;
+        // Low down on a wide screen it also keeps clear of the speedometer.
+        const half = Math.min(innerWidth / 2, said.length * 3.9 + 20), right = innerWidth - (innerHeight > innerWidth || y > -.2 ? 0 : 175), px = clamp((x + 1) / 2 * innerWidth, half, right - half);
+        let py = (1 - y) / 2 * innerHeight;
+        for (const o of placed) if (Math.abs(o.px - px) < o.half + half && Math.abs(o.py - py) < 26) py = o.py + (y < -.4 ? 27 : -27);       // never on top of each other
+        placed.push({ px, py, half });
+        m.tag.style.transform = `translate(-50%,-100%) translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
         m.dot.style.background = f.colour; m.tag.classList.toggle("hot", !!f.hot);
         m.tag.style.opacity = far < 9 && !way ? .35 : 1;       // out of the way when you are side by side
       }

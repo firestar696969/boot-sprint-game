@@ -26,6 +26,15 @@ const BODIES = [
   () => shape([[cube(1.9, .6, 4.9), 0xffffff, 0, .85], [cube(1.7, .75, 1.6), 0x1b2230, 0, 1.45, .45], [cube(1.6, .12, 1.4), 0xffffff, 0, 1.86, .4], [cube(1.5, .1, 1.9), 0x2a2f3a, 0, 1.17, -1.4], ...lights(2.47, 2.47, .9), ...wheels(.86, 1.55)])
 ];
 
+// Draw a rival's real car where c says it is: wheels, lean, brake lights and flames.
+export function pose(rival, c, dt, hot) {
+  const { car } = rival, u = car.userData; car.visible = c.size > .02; car.position.set(c.x, 0, c.z); car.scale.setScalar(Math.max(.02, c.size)); car.rotation.set(0, c.h, 0); rival.v = c.v;
+  u.body.rotation.z = clamp(c.v * c.turn / 42, -1, 1) * .085; u.body.rotation.x = -clamp(c.push / 36, -1, 1) * .065;
+  const braking = c.push < -7; u.halo.visible = braking; u.brake.emissiveIntensity = braking ? 3.4 : 2;
+  for (const w of u.wheels) { w.spin.rotation.x += c.v * dt / .52; if (w.front) w.hub.rotation.y = clamp(c.turn * .5, -.4, .4); }
+  for (const f of u.flames) { f.visible = hot; if (hot) f.scale.set(1, 1, .7 + Math.random() * .5); }
+}
+
 // map = { ring roads, spokes (angles of the roads out), ring = the main ring's radius, random, night: are the lights on }.
 export function makeTraffic(world, map, rivals) {
   /* ---------- the loops they drive ---------- */
@@ -78,7 +87,7 @@ export function makeTraffic(world, map, rivals) {
   /* ---------- duels ---------- */
   // duel = { c: the rival, count: seconds until GO, clock, route: the rings as { x, z, h, after: metres from
   // there to the finish }, next: which ring you need, left: metres they have to go, mine: metres you have }.
-  let duel = null, news = null, rest = 4;
+  let duel = null, news = null, rest = 4, lent = false;
   const flag = new THREE.Group();
   {
     const glow = (o, k) => Object.assign(new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc21f).multiplyScalar(k), transparent: o < 1, opacity: o, depthWrite: o >= 1, side: THREE.DoubleSide }), { userData: { own: true } });
@@ -121,7 +130,14 @@ export function makeTraffic(world, map, rivals) {
     return false;
   }
 
+  // At night: the light on the road in front of rival number k, who is where c says.
+  function beam(k, c) {
+    if (!map.night) return;
+    dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.h, 0); dummy.scale.setScalar(Math.max(.001, c.size)); dummy.updateMatrix(); dummy.matrix.toArray(cruiserAt.array, k * 16); cruiserAt.needsUpdate = true;
+  }
+
   return {
+    beam,
     // The cars you can bump into, as circles, for world.js. Only the ones close by.
     solids: (x, z) => all.filter(c => c.size > .9 && Math.abs(c.x - x) < 14 && Math.abs(c.z - z) < 14).map(c => ({ x: c.x, z: c.z, r: 1.15, car: c })),
     // You hit one: it is shoved aside and stops for a moment. shove = where it is pushed to, knock = where it is on the way there.
@@ -135,9 +151,11 @@ export function makeTraffic(world, map, rivals) {
     get busy() { return !!duel || rest > DUEL.rest - 3; },
     get duel() { return duel; }, cars, cruisers,
     // For the little map.
-    get dots() { return rivals[0].car.visible ? cruisers.map(c => ({ x: c.x, z: c.z, paint: c.rival.paint })) : []; },
+    get dots() { return rivals[0].car.visible && !lent ? cruisers.map(c => ({ x: c.x, z: c.z, paint: c.rival.paint })) : []; },
     // For the sound of the closest engine.
     get heard() { return all.filter(c => c.size > .5); },
+    // The rivals' cars are needed elsewhere (tag, bots.js). Afterwards they come back to the roads.
+    lend(away) { lent = away; for (const c of cruisers) { c.size = 0; c.rival.car.visible = false; } },
     stop: () => { if (duel) endDuel({ text: "", more: "Duel called off", tone: 300 }); },
     // Put a rival right in front of the player. Used by the automatic tests.
     summon(k, P) { const c = cruisers[k]; let best = 0, gap = 1e9; c.road.pts.forEach((p, i) => { const d = (p[0] - P.x) ** 2 + (p[1] - P.z) ** 2; if (d < gap) { gap = d; best = i; } }); c.at = best; sit(c); rest = 0; return c; },
@@ -151,13 +169,13 @@ export function makeTraffic(world, map, rivals) {
         c.side = ahead > 0 ? Math.min(8, ahead) : 0; if (ahead < 0) c.side = -1;
       }
       if (duel) {
-        const d = duel, was = Math.ceil(d.count); gate = d.route[d.next], off = Math.hypot(P.x - gate.x, P.z - gate.z); d.mine = off + gate.after;
+        const d = duel, was = Math.ceil(d.count), gate = d.route[d.next], off = Math.hypot(P.x - gate.x, P.z - gate.z); d.mine = off + gate.after;
         if (d.count > 0) { d.count -= dt; if (d.count <= 0) news = { text: "GO", secs: .8, tone: 990 }; else if (Math.ceil(d.count) < was) news = { text: String(Math.ceil(d.count)), secs: .8, tone: 440 }; }
         else {
           d.clock += dt; const name = d.c.rival.name;
           if (off < DUEL.reach && d.next < DUEL.rings - 1) { d.next++; place(); news = { tone: 700 + d.next * 60 }; }
           else if (off < DUEL.reach) endDuel({ text: "YOU WIN!", more: `You beat ${name} by ${nearText(Math.max(1, d.left))}`, secs: 2.2, tone: 1040, won: true });
-          else if (d.left <= 0) endDuel({ text: `${name.toUpperCase()} WINS`, more: `You were ${Math.round(d.mine)} m away. Catch them again for another go.`, secs: 2.2, tone: 330 });
+          else if (d.left <= 0) endDuel({ text: `${name.toUpperCase()} WINS`, more: `You were ${nearText(d.mine)} away. Catch them again for another go.`, secs: 2.2, tone: 330 });
           else if (off > 700 || d.clock > 90) endDuel({ text: "", more: `${name} drove off`, tone: 300 });
         }
       } else if (free) {
@@ -181,13 +199,7 @@ export function makeTraffic(world, map, rivals) {
         for (const k of [0, 1]) { c.shove[k] *= Math.exp(-dt * .9); c.knock[k] += (c.shove[k] - c.knock[k]) * Math.min(1, dt * 16); } const h = c.h; sit(c); c.turn = dt ? turnTo(h, c.h) / dt : 0;
         if (c.blocked && away < 14) { c.stuck += dt; if (c.stuck > 1.6) { c.stuck = -5; honk(); } } else if (c.stuck > 0) c.stuck = 0; else c.stuck = Math.min(0, c.stuck + dt);
         if (!c.rival) { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.h, 0); dummy.scale.setScalar(Math.max(.001, c.size)); dummy.updateMatrix(); kinds[c.kind].setMatrixAt(c.slot, dummy.matrix); continue; }
-        if (map.night) { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.h, 0); dummy.scale.setScalar(Math.max(.001, c.size)); dummy.updateMatrix(); dummy.matrix.toArray(cruiserAt.array, cruisers.indexOf(c) * 16); cruiserAt.needsUpdate = true; }
-        // A rival's real car: wheels, lean, brake lights and, in a duel, flames.
-        const { car } = c.rival, u = car.userData; car.visible = c.size > .02; car.position.set(c.x, 0, c.z); car.scale.setScalar(Math.max(.02, c.size)); car.rotation.set(0, c.h, 0); c.rival.v = c.v;
-        u.body.rotation.z = clamp(c.v * c.turn / 42, -1, 1) * .085; u.body.rotation.x = -clamp(c.push / 36, -1, 1) * .065;
-        const braking = c.push < -7; u.halo.visible = braking; u.brake.emissiveIntensity = braking ? 3.4 : 2;
-        for (const w of u.wheels) { w.spin.rotation.x += c.v * dt / .52; if (w.front) w.hub.rotation.y = clamp(c.turn * .5, -.4, .4); }
-        for (const f of u.flames) { f.visible = racing && c.push > 5; if (f.visible) f.scale.set(1, 1, .7 + Math.random() * .5); }
+        if (!lent) { beam(cruisers.indexOf(c), c); pose(c.rival, c, dt, racing && c.push > 5); }
       }
       for (const m of kinds) m.instanceMatrix.needsUpdate = true;
       flag.children[0].rotation.y += dt * .8;
