@@ -5,7 +5,7 @@
 // something happens and most() for records like the longest drift.
 import { store, rng, hash } from "./util.js";
 import { TOUR, BIOMES } from "./places.js";
-import { CUPS, trophies } from "./cups.js";
+import { CUPS, trophies, weekly } from "./cups.js";
 import { tourMedals } from "./garage.js";
 import { today } from "./progress.js";
 import { goalText, speedText, farText } from "./units.js";
@@ -92,7 +92,7 @@ export function newBadges() {
 // Practice tracks are never seen again, built tracks only while they are on the list in builder.js, and the ghosts of old daily tracks are not needed, so both
 // are thrown away when the game opens. The times of old daily tracks stay.
 export function tidy() {
-  const kept = store.get("made") || []; store.drop(k => /^best4\.practice-/.test(k) || (/^best4\.made-/.test(k) && !kept.includes(k.slice(6))));
+  const kept = [...store.get("made") || [], ...weekly().tracks]; store.drop(k => /^best4\.practice-/.test(k) || (/^best4\.made-/.test(k) && !kept.includes(k.slice(6))));
   const d = new Date(); d.setDate(d.getDate() - 14); const old = d.toISOString().slice(0, 10);
   for (const k of store.names()) if (/^best4\.\d{4}-/.test(k) && k.slice(6) < old) { const b = store.get(k); if (b?.path) store.set(k, { time: b.time, splits: b.splits }); }
 }

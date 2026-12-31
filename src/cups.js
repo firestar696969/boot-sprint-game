@@ -1,8 +1,9 @@
 // Cups: a run of three or four races on the permanent tracks. Every race gives points, and the
 // driver with the most at the end wins the trophy. Everything is kept in this browser only.
 import { store, rng, hash } from "./util.js";
-import { TOUR, BIOMES, stormy } from "./places.js";
+import { TOUR, BIOMES, stormy, describe } from "./places.js";
 import { DRIVERS } from "./rivals.js";
+import { surprise, madeId } from "./pieces.js";
 
 // tracks = numbers in the TOUR list (places.js), counting from 1. how = "s" to race them in storms
 // or "m" to race them mirrored. New cups go at the end, so a cup left half way stays the right one. prize = the car colour you win
@@ -16,6 +17,22 @@ export const CUPS = [
   { name: "Mirror Cup", emoji: "🪞", tracks: [4, 1, 10, 5], how: "m", prize: "Pink" },
   { name: "Explorer Cup", emoji: "🧭", tracks: [15, 16, 17, 18], prize: "Lime" }
 ];
+// The Cup of the Week: three tracks put together from pieces (pieces.js). They are worked out from the date
+// of Monday, so everybody gets the same three and a new cup starts every week without a server.
+// Winning it earns stars, once a week. Its number in a saved cup is "week".
+export const WEEK = "week", WEEK_STARS = 2;
+export function thisWeek(d = new Date()) {
+  const m = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
+  return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}-${String(m.getDate()).padStart(2, "0")}`;
+}
+let made = null;
+export function weekly(week = thisWeek()) {
+  if (made?.week === week) return made;
+  const R = rng(hash("week " + week)), places = [0, 1, 2, 3, 4, 5, 6, 7, 8], tracks = [];
+  while (tracks.length < 3) tracks.push(madeId(places.splice(Math.floor(R() * places.length), 1)[0], R() < .25, surprise(R)));
+  return made = { name: "Cup of the Week", emoji: "📅", week, tracks };
+}
+export const cupInfo = cup => cup.k === WEEK ? weekly(cup.week) : CUPS[cup.k];
 // How quick the rivals are in a cup. Medal times never change, only how the race itself goes.
 export const LEVELS = { Relaxed: .93, Normal: 1, Expert: 1.05 };
 const POINTS = [10, 7, 5, 3];
@@ -23,16 +40,16 @@ export const YOU = "You";
 
 /* ---------- the cup being raced ---------- */
 // A cup looks like { k: which cup, race: 0 for the first, level, points: { name: total }, last: [names in order] }.
-export const newCup = (k, level) => ({ k, level, race: 0, points: Object.fromEntries([YOU, ...DRIVERS.map(d => d.name)].map(n => [n, 0])), last: [] });
-export const cupTrack = cup => `tour-${CUPS[cup.k].tracks[cup.race]}${CUPS[cup.k].how || ""}`;
-export const cupOver = cup => cup.race >= CUPS[cup.k].tracks.length;
+export const newCup = (k, level) => ({ k, ...(k === WEEK && { week: thisWeek() }), level, race: 0, points: Object.fromEntries([YOU, ...DRIVERS.map(d => d.name)].map(n => [n, 0])), last: [] });
+export const cupTrack = cup => cup.k === WEEK ? cupInfo(cup).tracks[cup.race] : `tour-${CUPS[cup.k].tracks[cup.race]}${CUPS[cup.k].how || ""}`;
+export const cupOver = cup => cup.race >= cupInfo(cup).tracks.length;
 
 // Rivals have good and bad days, so the same driver does not win every race. This gives how fast
 // each one runs in this race (1 = the pace their medal time comes from). It is worked out from
 // the cup, race and level, so restarting a race never changes it.
 const DAY = { Gold: [.94, 1.01], Silver: [.98, 1.085], Bronze: [.99, 1.13] };
 export function formOf(cup, driver) {
-  const [slow, fast] = DAY[driver.medal], luck = rng(hash(`cup ${cup.k} ${cup.race} ${driver.name}`))();
+  const [slow, fast] = DAY[driver.medal], luck = rng(hash(`cup ${cup.k}${cup.week || ""} ${cup.race} ${driver.name}`))();
   return (slow + (fast - slow) * luck) * LEVELS[cup.level];
 }
 
@@ -51,12 +68,21 @@ export const standings = cup => Object.keys(cup.points)
 // Trophies: the best place in each cup, by name, such as { "Breeze Cup": 1 }.
 export const trophies = () => { const t = store.get("cups"); return t && typeof t === "object" ? t : {}; };
 export function saveTrophy(cup, place) {
+  if (cup.k === WEEK) {                                     // { week, place: your best this week, won: weeks won so far }
+    const w = weekRecord(), first = place === 1 && w.place !== 1; if (cup.week < w.week) return false;
+    store.set("week", { week: cup.week, place: Math.min(place, w.week === cup.week ? w.place || 9 : 9), won: w.won + (first ? 1 : 0) }); return first;
+  }
   const all = trophies(), name = CUPS[cup.k].name;
   if (place < (all[name] || 9)) store.set("cups", { ...all, [name]: place });
 }
+// How the Cup of the Week went. The place is forgotten when a new week starts, the number of wins is not.
+export function weekRecord() {
+  const w = store.get("week"), won = Number.isInteger(w?.won) && w.won > 0 ? w.won : 0;
+  return w?.week === thisWeek() ? { week: w.week, place: w.place, won } : { week: thisWeek(), place: 0, won };
+}
 // A cup left half way can be picked up again. Anything that does not look right is ignored.
 export function savedCup() {
-  const c = store.get("cupNow"), fresh = c && CUPS[c.k] && LEVELS[c.level] && newCup(c.k, c.level);
+  const c = store.get("cupNow"), fresh = c && (CUPS[c.k] || (c.k === WEEK && c.week === thisWeek())) && LEVELS[c.level] && newCup(c.k, c.level);
   if (!fresh || !Number.isInteger(c.race) || c.race < 1 || cupOver(c) || !Array.isArray(c.last)) return null;
   return Object.keys(fresh.points).every(n => Number.isFinite(c.points?.[n]) && c.last.includes(n)) ? c : null;
 }
@@ -65,14 +91,15 @@ export function savedCup() {
 export const CUP_MEDAL = { 1: "🏆", 2: "🥈", 3: "🥉" };
 // One card for each cup, showing its tracks and your best place. pick(k) is called when one is chosen.
 export function cupCards(pick) {
-  const won = trophies(), now = savedCup();
-  return CUPS.map((cup, k) => {
+  const won = trophies(), now = savedCup(), w = weekRecord(), nth = n => ["1st", "2nd", "3rd", "4th"][n - 1];
+  return [[WEEK, weekly()], ...CUPS.entries()].map(([k, cup]) => {
     const b = document.createElement("button"), title = document.createElement("strong"), list = document.createElement("span"), info = document.createElement("small");
     title.textContent = `${cup.emoji} ${cup.name}`;
-    list.textContent = cup.tracks.map(n => `${(cup.how === "s" ? stormy(TOUR[n - 1][1]) : BIOMES[TOUR[n - 1][1]]).emoji} ${TOUR[n - 1][0]}`).join(", ");
-    const best = won[cup.name], place = best ? `${CUP_MEDAL[best] || ""} Best: ${["1st", "2nd", "3rd", "4th"][best - 1]}` : `Win it for ${cup.prize} paint`;
-    info.textContent = now?.k === k ? `Continue: race ${now.race + 1} of ${cup.tracks.length}` : place;
-    b.type = "button"; b.className = "cuppick"; b.append(title, " ", list, " ", info);
+    list.textContent = k === WEEK ? cup.tracks.map(id => { const d = describe(id); return `${(d.storm ? stormy(d.place) : BIOMES[d.place]).emoji} ${d.name}`; }).join(", ") : cup.tracks.map(n => `${(cup.how === "s" ? stormy(TOUR[n - 1][1]) : BIOMES[TOUR[n - 1][1]]).emoji} ${TOUR[n - 1][0]}`).join(", ");
+    const best = won[cup.name], place = best ? `${CUP_MEDAL[best] || ""} Best: ${nth(best)}` : `Win it for ${cup.prize} paint`;
+    const week = `${w.place ? `${CUP_MEDAL[w.place] || ""} This week: ${nth(w.place)}` : `New tracks every Monday. Win it for ${WEEK_STARS} stars`}${w.won ? `. Weeks won: ${w.won}` : ""}`;
+    info.textContent = now?.k === k ? `Continue: race ${now.race + 1} of ${cup.tracks.length}` : k === WEEK ? week : place;
+    b.type = "button"; b.className = "cuppick" + (k === WEEK ? " week" : ""); b.append(title, " ", list, " ", info);
     b.onclick = () => pick(k);
     return b;
   });

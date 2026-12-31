@@ -57,7 +57,7 @@ import { makeCar, paintRims, repaint, pickDetail } from "./car.js";
 import { PATTERNS } from "./paint.js";
 import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName, RIMS } from "./garage.js";
 import { makeRivals, planRivals, matchPace, driveRivals, seat } from "./rivals.js";
-import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards } from "./cups.js";
+import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards, cupInfo, WEEK, WEEK_STARS } from "./cups.js";
 import { makePodium } from "./podium.js";
 import { makeReplay, tapeRow, SHOTS } from "./replay.js";
 import { savePhoto } from "./photo.js";
@@ -255,8 +255,9 @@ function inviteGhost() {
 }
 // Begin a race: load the track, reset everything and count down from 3.
 function start(id) {
-  audioInit(); load(id); if (id.startsWith("made-")) builder.remember(id);
+  audioInit(); load(id); 
   if (cup && id !== cupTrack(cup)) cup = null;           // anything else leaves the cup (it is saved)
+  if (id.startsWith("made-") && !cup) builder.remember(id);
   if (party && id !== trackNow(party)) endParty();
   if (marathon && id !== marathon.id) marathon = null;
   for (const r of rivals) r.form = cup ? formOf(cup, r) : 1;
@@ -266,7 +267,7 @@ function start(id) {
   place(track.roam ? 0 : track.start - 3); fx.clear(); if (!track.roam) driveRivals(rivals, track, 0); resetHazards(); confetti = 0;
   for (const r of rivals) { if (!track.roam) r.car.visible = !noRivals(); r.ahead = false; }
   state = "race"; show(null);
-  $("#where").textContent = track.roam ? "" : (cup ? `Race ${cup.race + 1} of ${CUPS[cup.k].tracks.length}: ` : party ? `${seatNow(party)}'s turn: ` : "") + track.name + extrasOf(track);
+  $("#where").textContent = track.roam ? "" : (cup ? `Race ${cup.race + 1} of ${cupInfo(cup).tracks.length}: ` : party ? `${seatNow(party)}'s turn: ` : "") + track.name + extrasOf(track);
   if (track.roam) { track.moved(); say("Find the gold wheels", 2.2); } else if (marathon?.stage > 1) say(`Stage ${marathon.stage}`, 1.6); else if (!lesson) say("3", 1);
   if (marathon) paceMarathon();
   beep(440);
@@ -712,7 +713,7 @@ function finish() {
   }));
   $("#resSplits").hidden = !diff.length;
   // Daily streak, the challenge result and the text that "Share result" copies.
-  $("#rebuild").hidden = !track.id.startsWith("made-"); if (track.id.startsWith("made-")) add("built");
+  const built = track.id.startsWith("made-") && !cup; $("#rebuild").hidden = !built; if (built) add("built");
   const days = track.id === today() ? countToday() : 0;
   $("#resStreak").textContent = days > 1 ? `${days} days in a row on the daily track` : "";
   const theirs = challenge?.id === track.id ? clock - challenge.time : null;
@@ -802,7 +803,7 @@ const look = (turn, up, zoom = 1) => { freeCam(); const f = reel.free; f.yaw += 
 function cupTable() {
   $("#resCup").hidden = !cup; $("#again").textContent = !cup ? "Race again" : cupOver(cup) ? "To the podium" : "Next race";
   if (!cup) return;
-  $("#resCupName").textContent = `${CUPS[cup.k].name}, ${cupOver(cup) ? "final points" : `after race ${cup.race} of ${CUPS[cup.k].tracks.length}`}`;
+  $("#resCupName").textContent = `${cupInfo(cup).name}, ${cupOver(cup) ? "final points" : `after race ${cup.race} of ${cupInfo(cup).tracks.length}`}`;
   $("#resCupList").replaceChildren(...standings(cup).map(s => {
     const li = document.createElement("li"), pts = document.createElement("b");
     if (s.name === YOU) li.className = "you";
@@ -817,14 +818,14 @@ function startCup(k) {
 }
 // After the last race: the cars on the podium, with the camera circling them.
 function toPodium() {
-  const table = standings(cup), place = 1 + table.findIndex(s => s.name === YOU), { name, prize } = CUPS[cup.k], had = trophies()[name] === 1;
-  cutFilm(); saveTrophy(cup, place); store.set("cupLevel", cup.level);
+  const table = standings(cup), place = 1 + table.findIndex(s => s.name === YOU), { name, prize } = cupInfo(cup), had = trophies()[name] === 1, week = cup.k === WEEK;
+  cutFilm(); const first = saveTrophy(cup, place); if (first) add("stars", WEEK_STARS); store.set("cupLevel", cup.level);
   state = "podium"; const spot = podium.show(track, table.map(s => s.name === YOU ? { me: true } : { car: rivals.find(r => r.name === s.name).car }));
   Object.assign(P, { x: spot.x, y: spot.y, z: spot.z, h: spot.h, i: track.start, vx: 0, vz: 0, steer: 0, boost: 0, drifting: false, air: false }); roll = 0;
   for (const s in sus) sus[s] = 0;
   fx.clear(); confetti = place < 4 ? 6 : 0;
   $("#podTitle").textContent = `${CUP_MEDAL[place] || "🏁"} ${ordinal(place)} in the ${name}`;
-  $("#podText").textContent = place === 1 ? (had ? `You won it again, on ${cup.level}.` : `You won! ${prize} paint is now in your garage.`) : `Win the cup to earn ${prize} paint. ${table[0].name} took it this time.`;
+  $("#podText").textContent = week ? (first ? `You won this week's cup and earned ${WEEK_STARS} stars for wheel colours. New tracks come on Monday.` : place === 1 ? `You won it again, on ${cup.level}.` : `Win it to earn ${WEEK_STARS} stars. ${table[0].name} took it this time. The tracks stay until Monday.`) : place === 1 ? (had ? `You won it again, on ${cup.level}.` : `You won! ${prize} paint is now in your garage.`) : `Win the cup to earn ${prize} paint. ${table[0].name} took it this time.`;
   $("#podList").replaceChildren(...table.map(s => { const li = document.createElement("li"), pts = document.createElement("b"); if (s.name === YOU) li.className = "you"; pts.textContent = s.points; li.append(s.name + " ", pts); return li; }));
   $("#podAgain").onclick = (k => () => startCup(k))(cup.k); cup = null; showPaints(); show("podium");
   (place < 4 ? [523, 659, 784, 1047] : [440, 392]).forEach((n, i) => setTimeout(() => beep(n, .3), i * 170));
@@ -1334,7 +1335,7 @@ const showRims = () => $("#rims").replaceChildren(...Object.entries(RIMS).map(([
   b.type = "button"; b.className = "swatch rim" + (own ? "" : " locked"); b.ariaLabel = `${name} wheels${own ? "" : ` (locked, ${need} stars)`}`; b.title = name;
   b.ariaPressed = String(name === rims); b.style.background = "#" + colour.toString(16).padStart(6, "0");
   b.onclick = () => {
-    wearRims(name); $("#rimNote").textContent = own ? "" : `${name} wheels need ${need} stars. You have ${stars()}. Daily goals earn them.`; if (!own) return;
+    wearRims(name); $("#rimNote").textContent = own ? "" : `${name} wheels need ${need} stars. You have ${stars()}. Daily goals and the Cup of the Week earn them.`; if (!own) return;
     rims = name; store.set("rims", name); room?.change({ rims }); for (const s of $("#rims").children) s.ariaPressed = String(s === b);
   };
   return b;
@@ -1472,7 +1473,7 @@ function sketch(pic, id) {
 const builder = makeBuilder({ race: id => { room?.go(id); start(id); }, best: id => { const b = store.get(bestKey(id)); return b ? fmt(b.time) : ""; } });
 $("#buildOpen").onclick = () => { builder.refresh(); show("build"); };
 $("#rebuild").onclick = () => { const { id } = track; goMenu(); builder.edit(id); show("build"); };
-$("#mpOpen").onclick = () => { show("mp"); roomScreen(""); roomScreen(); };
+$("#mpOpen").onclick = () => { const chosen = $("#mpTrack").value; builder.offer($("#mpTrack")); $("#mpTrack").value = chosen; if ($("#mpTrack").selectedIndex < 0) $("#mpTrack").value = ""; show("mp"); roomScreen(""); roomScreen(); };
 // The age question for playing with friends.
 $("#ageMonth").append(...["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((name, i) => new Option(name, i + 1)));
 $("#ageGo").onclick = () => {
@@ -1506,7 +1507,7 @@ $("#mpCopy").onclick = async () => {
 };
 // Which track a room races: today's, or any of the permanent ones.
 $("#mpTrack").append(new Option("Today's track", ""), ...TOUR.map(([name, place], k) => new Option(`${BIOMES[place].emoji} ${name}`, `tour-${k + 1}`)));
-for (const [button, id] of [["#mpRace", () => $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + ($("#mpStorm").checked ? "s" : "") : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
+for (const [button, id] of [["#mpRace", () => $("#mpTrack").value.startsWith("made-") ? $("#mpTrack").value : $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + ($("#mpStorm").checked ? "s" : "") : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
 addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };

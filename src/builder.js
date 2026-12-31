@@ -77,6 +77,12 @@ export function makeBuilder({ race, best }) {
   $("#buildGo").onclick = () => race(madeId(place, storm, list));
   return {
     refresh, edit,
+    // Put the kept tracks at the end of a menu, for racing them with friends.
+    offer(menu) {
+      menu.querySelector("optgroup")?.remove(); const ids = made(); if (!ids.length) return;
+      const group = document.createElement("optgroup"); group.label = "Built tracks"; menu.append(group);
+      group.append(...ids.map(id => { const d = describe(id); return new Option(`${BIOMES[d.place].emoji} ${d.name}${d.storm ? ", storm" : ""}`, id); }));
+    },
     // A built track is being raced: remember it. The oldest ones make room.
     remember(id) { if (readMade(id)) store.set("made", [id, ...made().filter(x => x !== id)].slice(0, KEEP)); }
   };

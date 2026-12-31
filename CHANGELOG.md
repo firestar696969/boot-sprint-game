@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Cup of the Week
+
+- Every Monday there is a new cup with three tracks nobody has raced before, the same for everyone. Winning it earns two stars for wheel colours, once a week.
+- Built tracks can be picked in a friends' room too.
+
 ## 2026-12-31: Build a track
 
 - New on the title screen: put a track together from 12 kinds of pieces (bends, climbs, jumps, tunnels and more), choose the place and the weather, and race it. "Surprise me" builds one for you.

@@ -304,6 +304,7 @@ body.roam #clockChip, body.roam #bar { display:none; }
 /* ---------- cups: cards, points tables and the podium screen ---------- */
 #cupList { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:10px; margin-top:14px; }
 .panel .cuppick { transform:none; display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:12px 14px; text-align:left; font-size:14px; line-height:1.35; }
+.cuppick.week { grid-column:1 / -1; border-color:var(--hot); }
 .cuppick strong { font-size:18px; }
 .cuppick span { font-weight:600; }
 .cuppick small { color:var(--hot); font-weight:700; font-size:13px; }

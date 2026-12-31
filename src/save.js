@@ -20,6 +20,8 @@ const PARTS = {
   tour: merge, stats: merge, eventWins: merge, cups: (a, b) => merge(a, b, () => true),
   events: (a, b) => merge(a, b, k => k.startsWith("trial")), "events-isles": (a, b) => merge(a, b, k => k.startsWith("trial")),
   wheels: (a, b) => together(a, b, n => Number.isInteger(n) && n >= 0 && n < 24), "wheels-isles": (a, b) => together(a, b, n => Number.isInteger(n) && n >= 0 && n < 24),
+  // The later week wins, and the higher number of weeks won.
+  week: (a, b) => !/^\d{4}-\d\d-\d\d$/.test(b?.week) || !isNum(b.won) || !isNum(b.place) ? a : { ...(!a || b.week > a.week || (b.week === a.week && b.place && b.place < (a.place || 9)) ? { week: b.week, place: b.place } : { week: a.week, place: a.place }), won: Math.max(a?.won || 0, b.won) },
   made: (a, b) => together(a, b, id => typeof id === "string" && !!readMade(id)).slice(0, 8),
   badges: (a, b) => together(a, b, n => typeof n === "string" && n.length < 40),
   streak: (a, b) => !/^\d{4}-\d\d-\d\d$/.test(b?.day) || !isNum(b?.n) ? a : !a || b.day > a.day || (b.day === a.day && b.n > a.n) ? { day: b.day, n: b.n } : a
