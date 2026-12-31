@@ -2,6 +2,10 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Driving lesson
+
+- A one-minute driving lesson: six steps on an empty seaside road, each finished by doing the thing. The title screen offers it until your first race, and it is always on the Controls screen. The words fit a keyboard (with your own keys), a phone or a controller.
+
 ## 2026-12-31: Smoother on phones and slow computers
 
 - The game asks the graphics chip for about 160 things per picture instead of about 400. Signs, barriers, lamps and boost pads are now drawn together, and rivals far down the road use a simple copy of the car.

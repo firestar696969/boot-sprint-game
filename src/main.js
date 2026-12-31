@@ -22,6 +22,7 @@
  *   audio.js    engine and sound effects
  *   music.js    the music, played live by code
  *   coach.js    tips for new players
+ *   lesson.js   the driving lesson
  *   progress.js daily streak, times per stretch, "race my time" links, the result to share
  *   marks.js    distance tags and colour ribbons for friends
  *   ghostlink.js a run squeezed into a link, so friends can race your ghost
@@ -60,6 +61,7 @@ import { makeMap } from "./minimap.js";
 import { audioInit, beep, whoosh, engineSound, otherEngine, stormSound, sound, setSound } from "./audio.js";
 import { music, setMusic, playMusic, makeBand } from "./music.js";
 import { makeCoach } from "./coach.js";
+import { makeLesson } from "./lesson.js";
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
 import { makePad } from "./pad.js";
 import { makeGraphics, SWITCHES } from "./graphics.js";
@@ -163,7 +165,8 @@ let lean = 0, gapWait = 0, camYaw = 0, camSpin = 0, roll = 0, slope = 0, called 
 let room = null, shownEnv = null;
 const friendCars = new Map();                            // one car on screen for each friend
 const marks = makeMarks(scene, camera, $("#tags"));      // the tags and ribbons that show where they are
-const rivalsNow = () => room ? [] : rivals;              // computer cars stay home when friends play
+let lesson = null;                                       // the driving lesson, while it is running
+const rivalsNow = () => room || lesson ? [] : rivals;    // computer cars stay home when friends play and in the lesson
 // Friends who are on the same track as you, and whose position has arrived.
 // say() puts a big message in the middle of the screen for a moment.
 const friendsHere = () => room ? [...room.peers.values()].filter(p => p.p && p.k === track.id) : [];
@@ -233,14 +236,27 @@ function start(id) {
   audioInit(); load(id);
   if (cup && id !== cupTrack(cup)) cup = null;           // anything else leaves the cup (it is saved)
   for (const r of rivals) r.form = cup ? formOf(cup, r) : 1;
-  podium.hide(); inviteGhost(); cutFilm(); raceNo++;
-  best = track.roam ? null : store.get(bestKey(id)); run = { boosts: 0, crashes: 0 }; $("#split").textContent = ""; rec = []; tape = []; hits = []; splits = []; clock = 0; count = track.roam ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
+  podium.hide(); inviteGhost(); cutFilm(); raceNo++; setLesson(id === "lesson");
+  best = track.roam ? null : store.get(bestKey(id)); run = { boosts: 0, crashes: 0 }; $("#split").textContent = ""; rec = []; tape = []; hits = []; splits = []; clock = 0; count = track.roam || lesson ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
   place(track.roam ? 0 : track.start - 3); fx.clear(); if (!track.roam) driveRivals(rivals, track, 0); resetHazards(); confetti = 0;
-  for (const r of rivals) { if (!track.roam) r.car.visible = !room; r.ahead = false; }
+  for (const r of rivals) { if (!track.roam) r.car.visible = !room && !lesson; r.ahead = false; }
   state = "race"; show(null);
   $("#where").textContent = track.roam ? "" : (cup ? `Race ${cup.race + 1} of ${CUPS[cup.k].tracks.length}: ` : "") + track.name + extrasOf(track);
-  if (track.roam) { track.moved(); say("Find the gold wheels", 2.2); } else say("3", 1);
+  if (track.roam) { track.moved(); say("Find the gold wheels", 2.2); } else if (!lesson) say("3", 1);
   beep(440);
+}
+// Turn the driving lesson on or off. After its last step the game goes back to the menu.
+function setLesson(on) {
+  document.body.classList.toggle("lesson", on);
+  lesson = on ? makeLesson({
+    done: () => { beep(660, .12); beep(880, .25); },
+    over: () => { store.set("lesson", true); goMenu(); show("taught"); }
+  }) : null;
+}
+// The end of the lesson's road: carry on from its beginning at the same speed, until every step is done.
+function lapLesson() {
+  const v = Math.hypot(P.vx, P.vz), { nitro } = P; place(track.start); Object.assign(P, { vx: Math.sin(P.h) * v, vz: Math.cos(P.h) * v, nitro });
+  cpNext = 0; lastCp = track.start; rec = []; tape = []; clock = 0; say("Round again", 1);
 }
 // Free roam: put the car at a spot on the map, standing still.
 function putAt(x, z, h) {
@@ -253,7 +269,7 @@ function respawn() {
   if (track.roam) {                                        // back to the closest road
     const q = track.nearestRoad(x, z); putAt(q.x, q.z, q.h);
   } else place(lastCp);
-  P.nitro = nitro; beep(220); say(track.roam ? "Back on the road" : "Back to checkpoint");
+  P.nitro = nitro; lesson?.did("reset"); beep(220); say(track.roam ? "Back on the road" : "Back to checkpoint");
 }
 // Every boost, however it was earned, gets the whoosh and a punch of extra view width.
 const boost = (secs, text = "") => { P.boost = Math.max(P.boost, secs); P.punch = 1; if (text) say(text, .9); if (COUNTS[text]) add(COUNTS[text]); whoosh(); };
@@ -263,14 +279,14 @@ const COUNTS = { "NEAR MISS": "near", "SLINGSHOT": "slings", "NITRO": "nitro", "
 function fireNitro() {
   if (state !== "race" || count > 0) return;
   if (P.nitro < SHOT - .001) { say("DRIFT TO FILL NITRO", .7); beep(150, .08); return; }
-  P.nitro = Math.max(0, P.nitro - SHOT); coach.learn("nitro");
+  P.nitro = Math.max(0, P.nitro - SHOT); coach.learn("nitro"); lesson?.did("nitro");
   boost(Math.min(2.6, Math.max(0, P.boost) + 1.3), "NITRO");   // pressing again adds more time
 }
 // A drift is over. A long one pays out a boost, the longer the bigger.
 function endDrift(reward) {
   const c = P.charge; P.drifting = false; P.charge = 0; P.latch = 0;
   if (!reward || c < TUNE.longDrift) return;
-  coach.learn("drift"); run.boosts++;
+  coach.learn("drift"); lesson?.did("boost"); run.boosts++;
   if (c > 2.4) boost(1.7, "MEGA BOOST"); else if (c > 1.7) boost(1.2, "SUPER BOOST"); else boost(.8, "BOOST");
 }
 // Put knocked-over barriers back up.
@@ -575,7 +591,11 @@ function step(dt) {
   }
 
   // Checkpoints, with the time difference against your best.
-  if (cpNext < track.cps.length && bi >= track.cps[cpNext]) {
+  if (lesson) {
+    if (bi >= track.cps[cpNext]) lastCp = track.cps[cpNext++];
+    lesson.update(dt, { speed: Math.hypot(P.vx, P.vz), steer: P.steer, drifting: P.drifting }, P, { touch, auto, pad: padOn });
+    if (state !== "race") return;                          // that was the last step
+  } else if (cpNext < track.cps.length && bi >= track.cps[cpNext]) {
     lastCp = track.cps[cpNext]; const g = best?.splits?.[cpNext]; splits.push(clock); cpNext++;
     say(`Checkpoint ${cpNext} · ${ordinal(position())}`);
     // Ahead or behind: against your own best, or the gold time on your first run.
@@ -590,7 +610,7 @@ function step(dt) {
 
   // Record the car 20 times a second so it can be replayed as the ghost.
   const k = Math.floor(clock * 20); while (rec.length <= k) { rec.push([+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +heading().toFixed(3)]); tape.push(tapeRow(P, sus, rivals)); }
-  if (bi >= track.finish) finish();
+  if (bi >= track.finish) lesson ? lapLesson() : finish();
 }
 
 // What makes this version of the track special, for after its name: ", mirrored, rain" or nothing.
@@ -1054,7 +1074,7 @@ function draw(dt, now) {
     called = bend; $("#turn").textContent = bend ? (bend > 0 ? "◀ SHARP LEFT" : "SHARP RIGHT ▶") : "";
     if (bend) beep(bend > 0 ? 700 : 760, .07, .045);
   }
-  if (state === "race") coach.update({ counting: count > 0, bend, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
+  if (state === "race" && !lesson) coach.update({ counting: count > 0, bend, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
   map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], paint: parseInt(RIBBON[f.paint].slice(1), 16) })) : track.roam ? track.traffic.dots : rivals, PAINTS[paint]);
   // How loud the tyres squeal: more the further sideways the car is.
   const slide = P.drifting && !P.air ? clamp(.35 + Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz))) * 1.2, 0, 1) : 0;
@@ -1108,10 +1128,11 @@ function titleLines() {
   $("#challenge").hidden = !theirs;
   if (theirs) $("#challenge").textContent = `You've been challenged: beat ${fmt(challenge.time)} on this track.${challenge.ghost ? " Their ghost will race you." : ""}`;
   $("#daily").textContent = theirs ? "Race the challenge" : "Race today's track";
+  $("#lessonOpen").hidden = theirs || total("races") > 0 || !!store.get("lesson");       // only for people who have not raced yet
   $("#toToday").hidden = !theirs || track.id === today();
 }
 // Back to the title screen, with the track sitting behind the menu. Pause and resume below.
-function goMenu() { cutFilm(); saveCounts(); state = "menu"; cup = null; podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
+function goMenu() { cutFilm(); saveCounts(); state = "menu"; cup = null; setLesson(false); podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
 const pause = () => { if (state !== "race") return; saveCounts(); state = "paused"; for (const k in keys) keys[k] = false; show("pause"); };   // (false counts as 0 for "axis")
 const resume = () => { if (state === "paused") { state = "race"; show(null); } };
 
@@ -1308,6 +1329,8 @@ for (const [button, id] of [["#mpRace", () => $("#mpTrack").value ? $("#mpTrack"
 addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };
+for (const b of document.querySelectorAll("[data-lesson]")) b.onclick = () => start("lesson");
+$("#taughtRace").onclick = () => start(today());
 $("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 8));
 // "Race again" (for everyone, when playing with friends), or in a cup the next race and then the podium.
 const goOn = () => !cup ? (room?.go(track.id), start(track.id)) : cupOver(cup) ? toPodium() : start(cupTrack(cup));

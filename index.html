@@ -49,6 +49,8 @@
   <div id="toast" aria-live="polite"></div>
   <div id="event"></div>
   <div id="tip" aria-live="polite"></div>
+  <!-- The driving lesson's current step (src/lesson.js). -->
+  <div id="lesson" aria-live="polite"><b id="lessonStep"></b><span id="lessonText"></span></div>
   <button id="pauseBtn">Pause</button>
 </div>
 <button id="mute">Sound on</button>
@@ -64,6 +66,7 @@
   <p id="trackName"></p>
   <p id="challenge" class="callout" hidden></p>
   <div class="row"><button class="primary" id="daily">Race today's track</button><button id="toToday" hidden>Today's track</button><button id="random">Practice track</button></div>
+  <p id="lessonOpen" class="callout" hidden>First time here? <button data-lesson>Take the driving lesson</button></p>
   <ul id="titleMedals" class="medals" aria-label="Rivals and medal times on this track"></ul>
   <p id="bestLine"></p>
   <p id="streakLine"></p>
@@ -181,6 +184,7 @@
 <!-- The controls help screen. -->
 <section class="screen" id="help"><div class="panel">
   <h2>Controls</h2>
+  <div class="row"><button data-lesson>Take the driving lesson</button></div>
   <ul>
     <li><b data-key="gas">W or ↑</b>: accelerate. <b data-key="brake">S or ↓</b>: brake and reverse.</li>
     <li><b data-key="left">A or ←</b> and <b data-key="right">D or →</b>: steer.</li>
@@ -207,6 +211,13 @@
   <p>The game has no accounts, ads or tracking. Your best times, streak and settings are saved in your own browser. Nothing is sent anywhere unless you join a room to play with friends.</p>
   <p><a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a> and <a href="THIRD-PARTY-LICENSES.txt">software licences</a></p>
   <div class="row"><button data-go="title">Back</button></div>
+</div></section>
+
+<!-- After the driving lesson. -->
+<section class="screen side" id="taught"><div class="panel">
+  <h2>You're ready to race</h2>
+  <p>That's all of it: steer, drift, let go for a boost, and save your nitro for the straights. Three rivals are waiting on today's track.</p>
+  <div class="row"><button class="primary" id="taughtRace">Race today's track</button><button data-lesson>Do the lesson again</button><button data-go="title">Title screen</button></div>
 </div></section>
 
 <!-- Settings: sound, driving and graphics. The graphics presets are in src/graphics.js. -->

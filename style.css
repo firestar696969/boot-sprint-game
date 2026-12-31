@@ -403,3 +403,19 @@ body:not(.roam) #events { display:none; }
 /* The ready-made messages for friends. */
 .lines button { font-size:13px; padding:7px 10px; }
 .lines[hidden], .row:has(> [hidden]:only-child) { display:none; }
+
+/* ---------- the driving lesson ---------- */
+/* Everything about the race is hidden, so the only thing to read is the current step. */
+#lesson { display:none; position:absolute; top:76px; left:50%; transform:translateX(-50%); width:min(560px, calc(100% - 24px)); box-sizing:border-box; padding:12px 18px; background:rgba(11,14,22,.88); border-left:4px solid var(--hot); color:#fff; text-align:center; }
+body.lesson #lesson { display:block; }
+#lesson b { display:block; font-style:italic; font-size:14px; color:#ffd1e8; margin-bottom:4px; }
+#lesson span { font-weight:700; font-size:19px; line-height:1.35; }
+#lesson.good { border-left-color:#4be08a; }
+#lesson.good span { color:#8ff0b8; }
+body.lesson :is(#bar, #partsChip, #clockChip, #map, #tip, #lights, #split) { display:none; }
+body.lesson #msg { top:42%; }
+/* Phones held upright: the speedometer makes room for the step. Held sideways: the step sits between it and the buttons. */
+@media (max-width:480px) { #lesson { top:64px; padding:10px 14px; } #lesson span { font-size:16px; } body.lesson.touch #speedChip { display:none; } }
+@media (max-height:480px) and (min-width:481px) { #lesson { top:6px; padding:5px 14px; } #lesson span { font-size:15px; } body.touch #lesson { left:116px; right:196px; width:auto; transform:none; } body.lesson.touch #msg { top:110px; } }
+.callout button { margin-left:8px; }
+@media (max-width:480px) { .callout button { margin:8px 0 0; } }

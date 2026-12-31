@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
 import { clamp, mat, box, signSheet, rng, hash, turnTo, softDot } from "./util.js";
-import { BIOMES, LAYOUTS, PLANTS, LANDMARKS, describe, stormy, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
+import { BIOMES, shapeOf, PLANTS, LANDMARKS, describe, stormy, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
 
 export const ROAD = 8;     // half the road width in metres
 export const STEP = 2;     // metres between samples
@@ -213,7 +213,7 @@ export function clearTrack(scene, old) {
 }
 
 // Choose the points a road goes through. It always heads "forwards" (the turn is limited), so it
-// can never loop back and cross itself. R = the track's random numbers, L = its shape in LAYOUTS.
+// can never loop back and cross itself. R = the track's random numbers, L = its shape (LAYOUTS in places.js).
 function plot(R, L) {
   const pts = [new V(0, 0, -60), new V(0, 0, 0), new V(0, 0, 70)];
   let h = 0, y = 0; const p = pts[2].clone();
@@ -229,7 +229,7 @@ function plot(R, L) {
 const flip = (pts, on) => { if (on) for (const p of pts) p.x = -p.x; return pts; };
 const SKIP = 391;            // random numbers passed over first: keeps every day's road exactly as it was
 // Just the points of a road, for drawing its shape on the Tracks screen.
-export function routeOf(id) { const { base, layout, mirror } = describe(id), R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R(); return flip(plot(R, LAYOUTS[layout]), mirror); }
+export function routeOf(id) { const { base, layout, mirror } = describe(id), R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R(); return flip(plot(R, shapeOf(layout)), mirror); }
 
 // Build the whole track for one id. The numbered steps below go in order.
 export function buildTrack(scene, id, old) {
@@ -242,7 +242,7 @@ export function buildTrack(scene, id, old) {
     if (!slices.has(key)) { const g = new THREE.Group(); g.userData.z = (Math.floor(z / SLICE) + .5) * SLICE; parent.add(g); slices.set(key, g); }
     return slices.get(key);
   };
-  const { name, place: biomeName, layout, old: classic, mirror, storm, base } = describe(id), biome = storm ? stormy(biomeName) : BIOMES[biomeName], L = LAYOUTS[layout];
+  const { name, place: biomeName, layout, old: classic, mirror, storm, base } = describe(id), biome = storm ? stormy(biomeName) : BIOMES[biomeName], L = shapeOf(layout);
   const R = rng(hash(base));   // this track's own repeatable random numbers
   const D = rng(hash(base + "scenery"));   // a second set just for looks, so looks never move the road
   const F = rng(hash(base + "features"));  // and a third for tunnels, rivers and landmarks
@@ -268,7 +268,7 @@ export function buildTrack(scene, id, old) {
 
   // 3. Features on the road.
   // Patches of dirt, sand or ice, then jump ramps.
-  for (let k = 0; k < 6; k++) { const a = along(.08 + k * .15 + R() * .05); for (let i = a; i < a + 30; i++) if (S[i]) S[i].patch = true; }
+  for (let k = 0; k < 6 && !L.plain; k++) { const a = along(.08 + k * .15 + R() * .05); for (let i = a; i < a + 30; i++) if (S[i]) S[i].patch = true; }
   for (let k = 0; k < L.ramps; k++) {                       // ramps rise over 8 samples, then drop
     const a = along(.14 + k * .9 / L.ramps + R() * .03); for (let i = 0; i < 8; i++) S[a + i].lift = 2.6 * (i + 1) / 8;
   }
@@ -588,7 +588,7 @@ export function buildTrack(scene, id, old) {
   const stripes = [.65, 1.3].flatMap(y => [0, 1, 2, 3, 4, 5].map(n => [cube(.4, .42, .2), n % 2 ? 0xf7f4ee : 0xe0262c, -1 + n * .4, y, 0]));
   const legs = [-1, 1].flatMap(x => [[cube(.14, 1.55, .14), 0x2a2f38, x, .78, .14], [cube(.3, .1, .8), 0x2a2f38, x, .05, .14], [cube(.22, .22, .22), 0xffb21f, x, 1.66, .14]]);
   const hazards = [], barrier = shape([...stripes, ...legs]);
-  for (let k = 0; k < 10; k++) {
+  for (let k = 0; k < 10 && !L.plain; k++) {
     const i = along(.1 + k * .088 + R() * .02), s = S[i];
     if (S.slice(i - 25, i + 8).some(q => q.lift || q.tunnel) || cps.some(c => Math.abs(c - i) < 8)) continue;
     const off = (s.curve > 0 ? -1 : s.curve < 0 ? 1 : R() < .5 ? 1 : -1) * (2.5 + R() * 3), g = new THREE.Mesh(barrier, solid); g.castShadow = true;

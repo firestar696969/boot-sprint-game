@@ -83,6 +83,11 @@ export const LAYOUTS = {
   hilly:   { count: 37, gap: 70, bend: 1.9, limit: 1.2,  hill: 24, low: -14, high: 34, ramps: 6, tunnels: 1 }
 };
 
+// The driving lesson's road: wide bends and nothing in the way. It is kept out of the list above,
+// because the daily track picks its shape from that list.
+const LESSON = { count: 34, gap: 84, bend: 1.5, limit: 1.15, hill: 7, low: -6, high: 10, ramps: 0, tunnels: 0, plain: true };
+export const shapeOf = layout => layout === "lesson" ? LESSON : LAYOUTS[layout];
+
 /* ---------- the permanent tracks ---------- */
 // [name, place, shape]. Their ids are tour-1, tour-2 and so on, in this order. Add new ones at
 // the end: moving a line would give people's saved times to a different track.
@@ -125,6 +130,7 @@ export function stormy(place) {
 export function describe(id) {
   const parts = /^tour-(\d{1,2})(m?)(s?)$/.exec(id), tour = TOUR[+parts?.[1] - 1];
   if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false, mirror: !!parts[2], storm: !!parts[3], base: `tour-${parts[1]}` };
+  if (id === "lesson") return { name: "Driving lesson", place: "coast", layout: "lesson", old: false, mirror: false, storm: false, base: id };
   const old = /^\d{4}-/.test(id) && id < "2027-01-01";
   const wide = /^\d/.test(id) ? id >= "2027-01-08" : /^practice-.{6}/.test(id);
   const roll = rng(hash(id))(), places = Object.keys(BIOMES).slice(0, old ? 3 : wide ? undefined : 7), place = places[Math.floor(roll * places.length)];
