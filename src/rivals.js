@@ -49,19 +49,23 @@ export function driveRivals(rivals, track, dt, playerI = 0) {
       const nudge = Math.sign(gap) * clamp((Math.abs(gap) - 30) / 1500, 0, .06);
       r.clock += dt * (1 - nudge * fade) * (r.form || 1);     // form = a good or bad day in a cup
     }
-    const clock = r.clock;
-    let i = r.i;
-    while (i < S.length - 2 && r.times[i + 1] <= clock) i++;
-    r.i = i;
-    const a = S[i], b = S[i + 1];
-    const f = clamp((clock - r.times[i]) / Math.max(.001, r.times[i + 1] - r.times[i]), 0, 1);
-    // Start in their own lane, then drift towards the inside of bends.
-    const off = clamp(r.lane * (1 - Math.min(1, clock / 6) * .6) + a.curve * 180, -5.5, 5.5);
-    r.x = a.pos.x + (b.pos.x - a.pos.x) * f + a.r.x * off;
-    r.z = a.pos.z + (b.pos.z - a.pos.z) * f + a.r.z * off;
-    r.car.position.set(r.x, a.y + (b.y - a.y) * f * (b.lift < a.lift ? 0 : 1) + tilt(a, off), r.z);
-    r.car.rotation.z = Math.atan(a.bank);                // lean with the banked road
-    r.car.rotation.y = Math.atan2(a.t.x, a.t.z);
-    for (const w of r.car.userData.wheels) w.spin.rotation.x = clock * 40;
+    seat(r, track);
   }
+}
+// Put one rival where their own clock says they are. Used by the race and by replays.
+export function seat(r, track) {
+  const { S } = track, clock = r.clock;
+  let i = r.times[r.i] > clock ? track.start : r.i;      // the clock went back: look from the start again
+  while (i < S.length - 2 && r.times[i + 1] <= clock) i++;
+  r.i = i;
+  const a = S[i], b = S[i + 1];
+  const f = clamp((clock - r.times[i]) / Math.max(.001, r.times[i + 1] - r.times[i]), 0, 1);
+  // Start in their own lane, then drift towards the inside of bends.
+  const off = clamp(r.lane * (1 - Math.min(1, clock / 6) * .6) + a.curve * 180, -5.5, 5.5);
+  r.x = a.pos.x + (b.pos.x - a.pos.x) * f + a.r.x * off;
+  r.z = a.pos.z + (b.pos.z - a.pos.z) * f + a.r.z * off;
+  r.car.position.set(r.x, a.y + (b.y - a.y) * f * (b.lift < a.lift ? 0 : 1) + tilt(a, off), r.z);
+  r.car.rotation.z = Math.atan(a.bank);                // lean with the banked road
+  r.car.rotation.y = Math.atan2(a.t.x, a.t.z);
+  for (const w of r.car.userData.wheels) w.spin.rotation.x = clock * 40;
 }

@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Replays and photos
+
+- After a race your run plays back behind the results, filmed like racing on television: cameras beside the road, above it, low by the wheels and in front of the car. "Watch replay" opens it on its own, with pause, slow motion, a slider and a choice of cameras.
+- Photo mode: "Photo" on the pause screen freezes the race. Drag to look around, pinch or scroll to move closer, then save the picture. Works in replays too. Pictures are made on your own device and go nowhere else.
+- With reduced motion switched on in your device's settings, replays never start by themselves.
+
 ## 2026-12-31: Storms and mirrors
 
 - Storm versions of all 14 tracks: rain with a wet, shiny road, snowstorms, sandstorms and falling ash. The road is more slippery and you see less far. No lightning, because flashes can harm some people.

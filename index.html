@@ -203,7 +203,7 @@
 </div></section>
 
 <!-- The results screen after a race. -->
-<section class="screen" id="results"><div class="panel">
+<section class="screen side" id="results"><div class="panel">
   <h2 id="resTitle">Finished</h2>
   <p id="resWhere"></p>
   <p class="big" id="resTime"></p>
@@ -217,7 +217,8 @@
   <!-- Points so far, when racing a cup. -->
   <div id="resCup" hidden><h3 id="resCupName"></h3><ol id="resCupList" class="table"></ol></div>
   <ul id="resMedals" class="medals" aria-label="Medal times"></ul>
-  <div class="row"><button class="primary" id="again">Race again</button><button id="share">Share result</button><button id="shareGhost">Send my ghost</button><button data-go="title">Menu</button></div>
+  <div class="row"><button id="share">Share result</button><button id="shareGhost">Send my ghost</button></div>
+  <div class="row stay"><button class="primary" id="again">Race again</button><button id="watch">Watch replay</button><button data-go="title">Menu</button></div>
 </div></section>
 
 <!-- The pause screen. -->
@@ -225,8 +226,18 @@
   <h2>Paused</h2>
   <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
   <label class="check">Music <input type="range" class="music" min="0" max="100" step="5"></label>
-  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button data-gfx>Settings</button><button data-go="title">Menu</button></div>
+  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button id="photo">Photo</button><button data-gfx>Settings</button><button data-go="title">Menu</button></div>
 </div></section>
+
+<!-- Watching a replay, or taking a photo of a paused race. The picture itself is the thing to drag. -->
+<section class="screen" id="film">
+  <h2 id="filmTitle">Replay</h2>
+  <div class="reel" role="group" aria-label="Film controls">
+    <div class="tape"><button id="filmPlay">Pause</button><input type="range" id="filmAt" min="0" max="60" step="0.05" value="0" aria-label="Place in the race"><span id="filmTime">0:00.00</span></div>
+    <div class="row"><button id="filmSpeed" class="tapeonly">Speed: full</button><button id="filmShot" class="tapeonly">Camera: TV</button><button id="filmSnap">Save photo</button><button class="primary" id="filmBack">Done</button></div>
+    <p id="filmNote" role="status"></p>
+  </div>
+</section>
 </main>
 
 <!-- Buttons for phones and tablets. -->

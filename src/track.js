@@ -444,13 +444,16 @@ export function buildTrack(scene, id, old) {
   }
   scatter(shape([[cone(.9, 1.6, 5), biome.tuft[0], 0, .7], [cone(.7, 1.1, 5), biome.tuft[1], .7, .5]]), solid, tufts, { parent: extra });
 
+  // Where things stand right beside the road, as [sample, side, samples of room they need]. The
+  // replay cameras keep away from these.
+  const beside = [];
   // Street lamps with glowing heads, every 30 metres, alternating sides.
   const poles = [], heads = [];
   for (let i = 8; i < n - 4; i += 15) {
     if (inTunnel(i, 2)) continue;
     const s = S[i], side = (i / 15) % 2 < 1 ? 1 : -1, yaw = Math.atan2(s.t.x, s.t.z) + (side > 0 ? 0 : Math.PI);
     const v = s.pos.clone().addScaledVector(s.r, side * (ROAD + 2.1)); v.y = s.y - s.lift + tilt(s, side * (ROAD + 1)) - .1;
-    poles.push({ v, rot: yaw }); heads.push({ v: v.clone().addScaledVector(s.r, -side * 1.7).add(new V(0, 6.35, 0)), rot: yaw });
+    beside.push([i, side, 3]); poles.push({ v, rot: yaw }); heads.push({ v: v.clone().addScaledVector(s.r, -side * 1.7).add(new V(0, 6.35, 0)), rot: yaw });
   }
   scatter(shape([[cyl(.1, .16, 6.5, 6), 0x4a505c, 0, 3.25], [cube(1.9, .1, .1), 0x4a505c, -.9, 6.5], [cube(.66, .12, .36), 0x2c3038, -1.7, 6.46]]), solid, poles);
   scatter(cube(.5, .07, .26), lamp, heads);
@@ -461,7 +464,7 @@ export function buildTrack(scene, id, old) {
 
   // Gantries: steel frames over the road carrying the sponsors' signs.
   const gantry = (i, text, color, tall = 7.6) => {
-    const s = S[i], g = new THREE.Group(), half = ROAD + 1.7;
+    const s = S[i], g = new THREE.Group(), half = ROAD + 1.7; beside.push([i, 1, 3], [i, -1, 3]);
     for (const x of [-half, half]) {
       box(.55, tall + 3, .55, 0x596170, x, (tall - 3) / 2, 0, g);
       box(1.2, .5, 1.2, 0x2a2f38, x, .1, 0, g);
@@ -483,7 +486,7 @@ export function buildTrack(scene, id, old) {
   const crowd = [], standAt = [start + 6, start + 20, finish - 20, finish - 6];
   for (const i of standAt) for (const side of [-1, 1]) {
     // Steps, posts and a roof, then people standing in the front rows.
-    const s = S[i], g = new THREE.Group();
+    const s = S[i], g = new THREE.Group(); beside.push([i, side, 8]);
     for (let row = 0; row < 5; row++) box(1.7, 1 + row * .8, 14, row % 2 ? 0x9aa3b5 : 0x828ca0, side * row * 1.7, (1 + row * .8) / 2, 0, g);
     for (const z of [-7, 0, 7]) box(.22, 9, .22, 0x596170, side * 8.2, 4.5, z, g);
     const roof = box(7.6, .24, 15, i < start + 14 ? 0x3d8bff : 0xe5453b, side * 5, 9, 0, g); roof.rotation.z = side * .12;
@@ -509,7 +512,7 @@ export function buildTrack(scene, id, old) {
     const s = S[i]; if (Math.abs(s.curve) < .014 || inTunnel(i, 4)) continue;
     const outside = s.curve > 0 ? -1 : 1, v = s.pos.clone().addScaledVector(s.r, outside * (ROAD + 2.4));
     v.y = s.y + tilt(s, outside * (ROAD + 1)) - .2;
-    tyres.push({ v });
+    tyres.push({ v }); beside.push([i, outside, 3]);
     if (i % 12 < 4) arrows.push({ i, outside });
   }
   const ring = () => { const t = new THREE.TorusGeometry(.55, .24, 5, 9); t.rotateX(Math.PI / 2); return t; };
@@ -529,7 +532,7 @@ export function buildTrack(scene, id, old) {
     const face = label(slogans[k % slogans.length], 10, 2.8); face.position.set(0, 5.2, -.02); face.rotation.y = Math.PI; g.add(face);
     box(10.2, 3, .1, 0x2a2f38, 0, 5.2, .07, g);
     g.position.copy(s.pos).addScaledVector(s.r, side * (ROAD + 7)); g.position.y -= 1.2;
-    g.lookAt(g.position.clone().add(s.t)); world.add(g);
+    g.lookAt(g.position.clone().add(s.t)); world.add(g); beside.push([i, side, 5]);
   }
 
   // 5. Gates over the road: start, checkpoints and finish.
@@ -572,5 +575,5 @@ export function buildTrack(scene, id, old) {
   }
 
   bake(world, slice);
-  return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, mirror, wet, world, sky, extra, slices: [...slices.values()] };
+  return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, mirror, wet, beside, world, sky, extra, slices: [...slices.values()] };
 }

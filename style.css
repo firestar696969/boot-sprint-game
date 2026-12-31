@@ -120,8 +120,8 @@ body.touch #tip { bottom:172px; }
 .panel .big { color:var(--text); font-style:italic; font-weight:900; }
 .panel label { color:var(--text); }
 /* slanted buttons; the text leans with them */
-.panel button, #mute, #pauseBtn { transform:skewX(-10deg); border-radius:3px; border:1px solid var(--edge); background:rgba(255,255,255,.1); color:var(--text); font-weight:800; }
-.panel button:hover, #mute:hover, #pauseBtn:hover { border-color:var(--hot); }
+.panel button, .reel button, #mute, #pauseBtn { transform:skewX(-10deg); border-radius:3px; border:1px solid var(--edge); background:rgba(255,255,255,.1); color:var(--text); font-weight:800; }
+.panel button:hover, .reel button:hover, #mute:hover, #pauseBtn:hover { border-color:var(--hot); }
 .panel .primary, .presets button[aria-pressed="true"] { background:var(--hot); border-color:var(--hot); color:#10131a; }
 .panel :focus-visible, #mute:focus-visible, #pauseBtn:focus-visible { outline:3px solid var(--hot); outline-offset:3px; }
 .presets button { flex:1; }
@@ -333,7 +333,7 @@ body.roam #clockChip, body.roam #bar { display:none; }
 .panel h3 { margin-top:18px; color:var(--hot); font-size:14px; }
 .panel h2 + h3 { margin-top:8px; }
 /* The results buttons stay in view on short windows. */
-#results .row { position:sticky; bottom:-24px; margin:16px -26px -26px; padding:12px 26px 24px; background:linear-gradient(transparent, rgba(11,14,22,.96) 26%); }
+#results .stay { position:sticky; bottom:-24px; margin:16px -26px -26px; padding:12px 26px 24px; background:linear-gradient(transparent, rgba(11,14,22,.96) 26%); }
 
 /* "Accelerate for me" is on: no Gas button, and the other three spread out under the thumb. */
 body.auto #touch [data-k=gas] { display:none; }
@@ -344,3 +344,22 @@ body.auto #touch [data-k=drift], body.auto #touch #tNitro { width:74px; height:7
 body.auto #touch [data-k=brake] { justify-self:end; }
 .toggles { margin-top:10px; }
 .panel .toggles button[aria-pressed="true"] { background:var(--hot); border-color:var(--hot); color:#10131a; }
+
+/* ---------- replays and photo mode ---------- */
+#film { padding:0; touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; flex-direction:column; justify-content:space-between; }
+#film:active { cursor:grabbing; }
+#film h2 { margin:14px 0 0 18px; color:#fff; font-size:22px; font-style:italic; text-shadow:0 2px 8px rgba(0,0,0,.7); pointer-events:none; }
+.reel { cursor:default; align-self:center; width:min(640px, 100%); padding:12px 16px 14px; background:rgba(11,14,22,.86); border-top:4px solid var(--hot); color:#fff; }
+.reel .row { margin-top:10px; }
+.reel p { margin:8px 0 0; font-size:13px; color:#c9d2e3; min-height:1.3em; }
+.tape { display:flex; align-items:center; gap:12px; }
+.tape input { flex:1; min-width:0; }
+.tape span { font-variant-numeric:tabular-nums; font-weight:700; font-size:14px; }
+#film[data-how=photo] .tape, #film[data-how=photo] .tapeonly { display:none; }
+#results .stay button { padding:11px 13px; font-size:14px; }
+@media (max-height:480px) {
+  .reel { padding:8px 14px 10px; }
+  .reel .row { margin-top:6px; }
+  .reel button { padding:7px 12px; font-size:13px; }
+  .reel p { position:fixed; top:36px; left:18px; text-shadow:0 1px 4px #000; }
+}
