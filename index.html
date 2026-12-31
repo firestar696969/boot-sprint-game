@@ -52,7 +52,8 @@
 <main>
 <canvas id="game" role="img" aria-label="3D racing game view"></canvas>
 <!-- The title screen: ways to play, your car, colour and best times. -->
-<section class="screen on" id="title"><div class="panel">
+<section class="screen side on" id="title"><div class="panel">
+  <div>
   <h1 data-name>Boot Sprint</h1>
   <p id="intro">A free 3D racing game. Drift to fill your nitro, beat three rivals and chase your own ghost.</p>
   <p id="trackName"></p>
@@ -61,13 +62,16 @@
   <ul id="titleMedals" class="medals" aria-label="Rivals and medal times on this track"></ul>
   <p id="bestLine"></p>
   <p id="streakLine"></p>
+  </div>
   <!-- The ways to play. -->
+  <div>
   <div class="modes" role="group" aria-label="Ways to play">
     <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>14 roads, 7 places</small></button>
     <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>Private rooms for 4</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
   <p class="fine">For ages 13 and up. No account needed.</p>
+  </div>
   <noscript><p>Turn on JavaScript to play.</p></noscript>
   <p id="nogl" hidden>This browser can't show 3D graphics (WebGL), so the game can't start.</p>
 </div></section>
@@ -151,6 +155,7 @@
   <ul>
     <li>W or ↑: accelerate. S or ↓: brake and reverse.</li>
     <li>A D or ← →: steer.</li>
+    <li>Guardrails slow you down the longer you lean on them. Steering round a bend is always faster.</li>
     <li>Drift: tap Space, S or ↓ while turning. Keep steering to stay sideways. Drifting fills your NITRO tank.</li>
     <li>Shift: use a third of the tank for a boost.</li>
     <li>Hold a long drift, then let go for a free boost (blue smoke, then orange, then pink, gets bigger).</li>
@@ -179,6 +184,8 @@
   <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
   <h3>Driving</h3>
   <label class="check" id="autoRow"><input type="checkbox" id="auto"> Accelerate for me</label>
+  <label class="check"><input type="checkbox" id="steerHelp"> Steering help: stops you turning across the road</label>
+  <label class="check"><input type="checkbox" id="brakeDrift"> Braking in a bend starts a drift</label>
   <h3>Graphics</h3>
   <div class="row presets" role="group" aria-label="Quality preset"><button data-preset="low">Low</button><button data-preset="medium">Medium</button><button data-preset="high">High</button></div>
   <label class="check"><input type="checkbox" id="gfx-shadows"> Shadows</label>

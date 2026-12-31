@@ -271,7 +271,9 @@ body.roam #clockChip, body.roam #bar { display:none; }
 
 /* Phones held upright: the gap to the next car wraps under the place, and the start lights sit below the nitro bar. */
 @media (max-width:480px) {
-  body.touch #gap { max-width:108px; white-space:normal; line-height:1.2; }
+  #clockChip { white-space:nowrap; }
+  #split span { display:none; }
+  body.touch #gap { max-width:112px; white-space:normal; line-height:1.2; }
   body.touch #lights { top:max(226px, 29%); font-size:17px; }
   body.touch #msg { top:max(306px, 40%); }
 }
@@ -281,8 +283,9 @@ body.roam #clockChip, body.roam #bar { display:none; }
   body.touch #meterName { left:116px; right:auto; top:62px; transform:none; }
   body.touch #meter { left:118px; right:auto; top:78px; width:120px; transform:skewX(-18deg); }
   body.touch #map { width:64px; height:139px; }
-  body.touch #lights { top:30%; }
-  body.touch #msg { top:14%; }
+  body.touch #lights { top:31%; }
+  body.touch #turn { top:50px; }
+  body.touch #msg { top:74px; font-size:28px; }
   body.touch #tip { bottom:12px; }
 }
 
@@ -301,7 +304,20 @@ body.roam #clockChip, body.roam #bar { display:none; }
 .swatch.locked { opacity:.45; border-style:dashed; }
 /* Garage and podium: the panel keeps to one side (or the bottom of an upright phone) so the car shows beside it. */
 .screen.side .panel { max-width:400px; margin:auto auto auto max(0px, 4vw); }
-@media (orientation:portrait) { .screen.side { padding-top:0; } .screen.side .panel { max-width:none; margin:auto 0 0; max-height:62%; overflow:auto; } }
+#title .panel { max-width:470px; }
+@media (orientation:portrait) {
+  .screen.side:not(#title) { padding-top:0; }
+  .screen.side:not(#title) .panel { max-width:none; margin:auto 0 0; max-height:62%; overflow:auto; }
+  #title .panel { margin:auto; }
+}
+/* Phones held sideways: the start screen in two columns, so everything fits. */
+@media (max-height:480px) and (min-width:641px) {
+  .screen { padding:12px 14px; }
+  #title .panel { max-width:none; margin:auto; padding:16px 22px; display:grid; grid-template-columns:1fr 1fr; gap:0 26px; }
+  #title h1 { font-size:36px; }
+  #intro { display:none; }
+  #title .modes { margin-top:0; }
+}
 #carNote { min-height:3em; }
 #carStats label { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:5px; font-size:13px; }
 #carStats meter { width:58%; height:12px; }
@@ -318,3 +334,11 @@ body.roam #clockChip, body.roam #bar { display:none; }
 .panel h2 + h3 { margin-top:8px; }
 /* The results buttons stay in view on short windows. */
 #results .row { position:sticky; bottom:-24px; margin:16px -26px -26px; padding:12px 26px 24px; background:linear-gradient(transparent, rgba(11,14,22,.96) 26%); }
+
+/* "Accelerate for me" is on: no Gas button, and the other three spread out under the thumb. */
+body.auto #touch [data-k=gas] { display:none; }
+body.auto #touch [data-k=brake] { grid-column:2; grid-row:1; }
+body.auto #touch [data-k=drift] { grid-column:1; grid-row:2; }
+body.auto #touch #tNitro { grid-column:2; grid-row:2; }
+body.auto #touch [data-k=drift], body.auto #touch #tNitro { width:74px; height:74px; }
+body.auto #touch [data-k=brake] { justify-self:end; }

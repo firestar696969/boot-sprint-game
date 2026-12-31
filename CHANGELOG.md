@@ -2,6 +2,14 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Steering matters
+
+- Leaning on a guardrail now slows you down the longer you do it. Holding the gas without ever steering used to win a bronze medal; now it comes last. A quick brush still costs very little.
+- Steering help, on to begin with: it stops you turning across the road by accident, and never steers for you.
+- A setting for whether braking in a bend starts a drift.
+- Phones: the Gas button goes away while the car accelerates by itself, and messages no longer sit on top of each other.
+- The start screen shows the cars on the grid, and fits on a phone held sideways.
+
 ## 2026-12-31: Cups and a garage
 
 - Four cups: three or four races in a row for points, with a podium at the end. Winning one unlocks a new car colour. You can stop half way and carry on later.

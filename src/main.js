@@ -65,6 +65,9 @@ const TUNE = {
   boostExtra: 16,   // extra top speed while boosting
   turnInSlow: 16,   // how quickly the nose answers the steering when slow...
   turnInFast: 11,      // ...and at top speed, where the car's weight resists a little first
+  railHit: .3,      // most speed a square hit on a guardrail can take (0.3 = 30%)
+  railDrag: 2.2,    // how hard a rail slows you when you lean on it. A quick brush costs little
+  railSpeed: 19,    // riding the rail ends up at about this speed (19 m/s is about 70 km/h)
   steady: 1.6       // how firmly a big slide is caught by counter-steering
 };
 
@@ -119,6 +122,8 @@ const coach = makeCoach(touch);
 const buzz = ms => { if (touch && !calm) navigator.vibrate?.(ms); };
 // "Accelerate for me": on by default on phones, where two thumbs are already busy.
 let auto = store.get("auto") ?? touch;
+// Two more driving choices: steering help, and whether the brake starts a drift as well as Space.
+let help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? true;
 let challenge = readChallenge(location.hash);   // a friend's time to beat, if the link had one
 let track = null;
 let state = "menu";          // "menu", "race", "paused" or "done"
@@ -185,7 +190,7 @@ function place(i) {
   P = { x: s.pos.x, y: s.y, z: s.pos.z, h: Math.atan2(s.t.x, s.t.z), vx: 0, vz: 0, vy: 0, i, air: false, airTime: 0, steer: 0, boost: 0, hurt: 0, wrong: 0, draft: 0,
     // drifting: nitro = the tank (0 to 1), charge = how long this drift has lasted,
     // latch = which way it goes, loose = time since you stopped steering that way
-    nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, scrape: 0, punch: 0,
+    nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, scrape: 0, punch: 0, rub: 0,
     // yaw = how fast the nose is turning; latG / longG = the sideways and forward forces felt
     yaw: 0, latG: 0, longG: 0, lead: 0 };
   for (const k in sus) sus[k] = 0;
@@ -319,7 +324,9 @@ function roamStep(dt, gas) {
 function step(dt) {
   if (count > 0) {
     // Pressing the gas just before "GO" gives a flying start.
-    if (keys.gas && gasAt === null) gasAt = count; if (!keys.gas) gasAt = null;
+    // With "Accelerate for me" on a phone there is no Gas button, so Drift does it.
+    const rev = keys.gas || (auto && touch && keys.drift);
+    if (rev && gasAt === null) gasAt = count; if (!rev) gasAt = null;
     const b = Math.ceil(count); count -= dt;
     if (Math.ceil(count) < b) {
       say(count > 0 ? String(Math.ceil(count)) : "GO", .8); beep(count > 0 ? 440 : 880, .25);
@@ -347,7 +354,7 @@ function step(dt) {
   if (!P.air) {
     // Snap drift: tap Space or brake while steering and the tail steps out. It then holds
     // itself for as long as you keep steering that way (or keep Space held).
-    if (!P.drifting && (keys.drift || keys.brake || P.tap > 0) && way !== 0 && fwd > TUNE.driftFrom) {
+    if (!P.drifting && (keys.drift || (keys.brake && brakeDrift) || P.tap > 0) && way !== 0 && fwd > TUNE.driftFrom) {
       P.drifting = true; P.latch = way; P.kick = .16; P.loose = 0; P.charge = 0;
     }
     if (P.drifting) {
@@ -400,6 +407,12 @@ function step(dt) {
       // and once the slide gets big, counter-steering holds it there so it cannot spin.
       rate -= Math.sign(P.lead) * Math.max(0, Math.abs(P.lead) - .3) * TUNE.steady;
     }
+    // Steering help (a setting): stops you turning across the road by accident. The further the nose
+    // already points off the road ahead, the less more steering that way does. It never steers for you.
+    if (help && !roam && !drifting) {
+      const ahead = S[Math.min(track.n, P.i + 5)].t, cross = turnTo(Math.atan2(ahead.x, ahead.z), P.h);
+      if (Math.sign(cross) === Math.sign(rate) && Math.abs(cross) < 1.5) rate *= clamp(1 - (Math.abs(cross) - .22) / .3, 0, 1);
+    }
     // The car has weight: the nose takes a moment to answer, longer at speed.
     const answer = lerp(TUNE.turnInSlow, TUNE.turnInFast, clamp(Math.abs(fwd) / TUNE.top, 0, 1));
     P.yaw += (rate - P.yaw) * (1 - Math.exp(-answer * dt));
@@ -437,7 +450,10 @@ function step(dt) {
   const along = (P.x - q.pos.x) * q.t.x + (P.z - q.pos.z) * q.t.z;
 
   // Guardrails: glance off and slide along. A hit costs some speed but never stops the car.
+  // rub = how long you have been leaning on the rail. The longer, the more it holds you back,
+  // so a quick brush is cheap but steering is always faster than riding the wall.
   const limit = ROAD - .55;
+  P.rub = Math.max(0, P.rub - dt * .8);
   if (Math.abs(off) > limit) {
     const side = Math.sign(off), over = off - side * limit; P.x -= q.r.x * over; P.z -= q.r.z * over;
     const vn = P.vx * q.r.x + P.vz * q.r.z;                 // speed straight into the rail
@@ -445,8 +461,10 @@ function step(dt) {
       const speed = Math.hypot(P.vx, P.vz), hit = Math.abs(vn);
       let vt = P.vx * q.t.x + P.vz * q.t.z;                 // speed along the rail
       const way = Math.sign(vt) || (Math.cos(turnTo(P.h, roadAngle)) < 0 ? -1 : 1);
-      // Turn the speed along the rail, keeping at least 78% of it even on a square hit.
-      vt = way * Math.max(Math.abs(vt), speed * (1 - clamp((hit - 4) / 110, 0, .22))) * (1 - .12 * dt);
+      // Turn the speed along the rail, keeping most of it even on a square hit.
+      vt = way * Math.max(Math.abs(vt), speed * (1 - clamp((hit - 4) / 80, 0, TUNE.railHit)));
+      P.rub = Math.min(1, P.rub + dt * 2.6);
+      vt -= way * Math.max(0, Math.abs(vt) - TUNE.railSpeed) * P.rub ** 1.5 * TUNE.railDrag * dt;
       P.vx = q.t.x * vt; P.vz = q.t.z * vt;
       // Swing the nose along the rail too. A slow car is turned to face the right way, so it
       // can never get stuck crawling against the rail after reversing.
@@ -520,7 +538,8 @@ function step(dt) {
     say(`Checkpoint ${cpNext} · ${ordinal(position())}`);
     // Ahead or behind: against your own best, or the gold time on your first run.
     const gap = clock - (g || rivals[0].times[lastCp]), ahead = gap < 0;
-    $("#split").textContent = `${ahead ? "−" : "+"}${Math.abs(gap).toFixed(2)}${g ? "" : " to gold"}`;
+    $("#split").textContent = `${ahead ? "−" : "+"}${Math.abs(gap).toFixed(2)}`;
+    if (!g) { const to = document.createElement("span"); to.textContent = " to gold"; $("#split").append(to); }   // left out on narrow phones
     $("#split").className = ahead ? "gain" : "loss"; splitT = 3; beep(ahead ? 780 : 560);
   }
   // Tell the player if they are heading the wrong way.
@@ -809,7 +828,12 @@ function draw(dt, now) {
     spin += calm ? 0 : dt * .35; const far = camera.aspect < 1 ? 9.5 : 7.4;
     camera.position.set(P.x + Math.sin(P.h + spin) * far, P.y + 2.3, P.z + Math.cos(P.h + spin) * far); camera.lookAt(P.x, P.y + .75, P.z);
   }
-  beside(state === "podium" || garage);
+  // The start screen looks back at the cars waiting on the grid, swaying gently from side to side.
+  else if (state === "menu") {
+    spin += calm ? 0 : dt * .13; const a = P.h + Math.sin(spin) * .55 - .35, far = camera.aspect < 1 ? 17 : 13;
+    camera.position.set(P.x + sin * 3 + Math.sin(a) * far, P.y + 2.6, P.z + cos * 3 + Math.cos(a) * far); camera.lookAt(P.x + sin * 3, P.y + 1.1, P.z + cos * 3);
+  }
+  beside(state === "podium" || state === "menu");
   // Lean a touch into corners, which makes them feel faster.
   lean = lerp(lean, calm || state !== "race" ? 0 : clamp(sus.roll, -.1, .1) * .45, Math.min(1, dt * 6));
   camera.rotateZ(-lean);
@@ -944,7 +968,7 @@ function openGarage(on) {
 // The camera walks round a spot, and the picture slides over so the menu panel does not cover it.
 function beside(on) {
   if (!on) { if (camera.view?.enabled) camera.clearViewOffset(); return; }
-  const w = innerWidth, h = innerHeight, p = $(".screen.on .panel")?.getBoundingClientRect(); if (!p) return;
+  const w = innerWidth, h = innerHeight, p = $(".screen.side.on .panel")?.getBoundingClientRect(); if (!p || (w <= h && p.top < h * .25)) return beside(false);
   if (w > h) camera.setViewOffset(w, h, w / 2 - (p.right + w) / 2, 0, w, h); else camera.setViewOffset(w, h, 0, h / 2 - p.top / 2, w, h);
 }
 // Pick a car to drive, and tell friends about it.
@@ -1061,8 +1085,13 @@ for (const v of sliders) {
 }
 // Browsers block sound until the player does something, so switch it on at the first press.
 for (const type of ["pointerdown", "keydown", "touchend"]) addEventListener(type, audioInit, { capture: true });
-$("#auto").checked = auto;
-$("#auto").onchange = e => { auto = e.target.checked; store.set("auto", auto); };
+$("#auto").checked = auto; $("#steerHelp").checked = help; $("#brakeDrift").checked = brakeDrift;
+$("#auto").onchange = e => { setAuto(e.target.checked); store.set("auto", auto); };
+$("#steerHelp").onchange = e => { help = e.target.checked; store.set("help", help); };
+$("#brakeDrift").onchange = e => { brakeDrift = e.target.checked; store.set("brakeDrift", brakeDrift); coach.words(touch, auto, brakeDrift); };
+// Accelerating by itself: the Gas button has nothing to do then, so it makes room.
+function setAuto(on) { auto = on; $("#auto").checked = on; document.body.classList.toggle("auto", on); coach.words(touch, auto, brakeDrift); }
+setAuto(auto);
 $("#pauseBtn").onclick = e => { e.currentTarget.blur(); pause(); };
 
 /* ---------- graphics settings screen (reached from the title screen and the pause menu) ---------- */
@@ -1101,7 +1130,7 @@ addEventListener("keydown", e => {
   if (e.code === "ShiftLeft" || e.code === "ShiftRight") { e.preventDefault(); if (!e.repeat) fireNitro(); return; }
   if (MAP[e.code]) {
     keys[MAP[e.code]] = true; e.preventDefault(); if (touch) useTouch(false);
-    if (!e.repeat && (MAP[e.code] === "drift" || MAP[e.code] === "brake")) P.tap = .2;   // a quick tap counts
+    if (!e.repeat && (MAP[e.code] === "drift" || (MAP[e.code] === "brake" && brakeDrift))) P.tap = .2;   // a quick tap counts
   }
 });
 addEventListener("keyup", e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
@@ -1113,8 +1142,8 @@ addEventListener("contextmenu", e => { if (state === "race") e.preventDefault();
 // touching the screen brings the buttons up, pressing a driving key puts them away.
 function useTouch(on) {
   if (on === touch && document.body.classList.contains("touch") === on) return;
-  touch = on; document.body.classList.toggle("touch", on); coach.words(on);
-  if (store.get("auto") === null) { auto = on; $("#auto").checked = on; }
+  touch = on; document.body.classList.toggle("touch", on);
+  setAuto(store.get("auto") ?? on);
 }
 if (touch) document.body.classList.add("touch");
 addEventListener("pointerdown", e => { if (e.pointerType === "touch") useTouch(true); }, { capture: true });
@@ -1122,11 +1151,11 @@ const pollPad = makePad(keys, name => {
   if (name === "pause") { if ($("#gfx").classList.contains("on")) gfxClose(); else state === "paused" ? resume() : pause(); }
   else if (name === "reset" && state === "race" && count <= 0) respawn();
   else if (name === "nitro") fireNitro();
-  else if (name === "ok" && (state === "done" || (state === "menu" && $("#title").classList.contains("on")))) start(state === "done" ? track.id : challenge?.id || today());
+  else if (name === "ok" && (state === "done" || (state === "menu" && $("#title").classList.contains("on")))) state === "done" ? goOn() : start(challenge?.id || today());
 });
 // On-screen buttons: held down while a finger is on them.
 document.querySelectorAll("#touch button[data-k]").forEach(b => {
-  const set = v => e => { e.preventDefault(); keys[b.dataset.k] = v; if (v && P && (b.dataset.k === "drift" || b.dataset.k === "brake")) P.tap = .2; };
+  const set = v => e => { e.preventDefault(); keys[b.dataset.k] = v; if (v && P && (b.dataset.k === "drift" || (b.dataset.k === "brake" && brakeDrift))) P.tap = .2; };
   b.addEventListener("pointerdown", set(true));
   for (const t of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(t, set(false));
   b.addEventListener("contextmenu", e => e.preventDefault());
