@@ -18,8 +18,9 @@ export function forecast(map, k, time) {
   return Math.min(1, bad(n - 1) ? 1 : into / FADE, bad(n + 1) ? 1 : (SPELL - into) / FADE);
 }
 
-// sky = the sky to cover, map = the id of the map, names = its three places, night = is it dark.
-export function makeWeather(sky, map, names, night) {
+// sky = the sky to cover, map = the id of the map, names = its three places, night = is it dark,
+// most = the heaviest it may get here (1 = a full storm).
+export function makeWeather(sky, map, names, night, most = 1) {
   // A second, smaller sky ball in front of the first one, seen through as the weather clears.
   const geo = new THREE.SphereGeometry(545, 24, 24), colours = new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3); geo.setAttribute("color", colours);
   const skin = Object.assign(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true, opacity: 0 }), { userData: { own: true } });
@@ -43,7 +44,7 @@ export function makeWeather(sky, map, names, night) {
     word() { const w = word; word = ""; return w; },
     // Each frame: region = which of the three places the car is in.
     frame(region, dt) {
-      const next = forced === null ? STORM_OF[names[region]] || "rain" : forced.kind, want = !this.on ? 0 : forced === null ? forecast(map, region, Date.now() / 1000) : forced.level;
+      const next = forced === null ? STORM_OF[names[region]] || "rain" : forced.kind, want = !this.on ? 0 : forced === null ? forecast(map, region, Date.now() / 1000) * most : forced.level;
       // Another kind of weather waits until this one has cleared.
       const goal = kind && next !== kind ? 0 : want;
       if (level < .02 && want > .02 && next !== kind) dress(next);

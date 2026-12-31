@@ -21,6 +21,7 @@ export function makeMap(canvas) {
     const X = x => W / 2 - (x - P.x) * SCALE, Y = z => H / 2 - (z - P.z) * SCALE;
     g.clearRect(0, 0, W, H); g.lineJoin = g.lineCap = "round";
     g.fillStyle = "rgba(120,200,255,.35)"; g.beginPath(); g.arc(X(open.lake.x), Y(open.lake.z), open.lake.r * SCALE, 0, Math.PI * 2); g.fill();
+    if (open.lake.wide) { g.fillStyle = "rgba(20,24,34,.55)"; g.beginPath(); g.arc(X(0), Y(0), 46 * SCALE, 0, Math.PI * 2); g.fill(); }     // the island
     for (const [width, colour] of [[6, "rgba(8,11,20,.8)"], [2.4, "#ffffff"]]) {
       g.lineWidth = width; g.strokeStyle = colour;
       for (const pts of open.roads) { g.beginPath(); pts.forEach(([x, z], i) => i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z))); g.stroke(); }

@@ -8,6 +8,9 @@ import * as THREE from "three";
 
 // The direction of the low sun in the sky (see makeSky in track.js), as a direction of length 1.
 export const SUN = new THREE.Vector3(190, 115, 600).normalize();
+// Where the sun stands in a place: usually there, or just above the horizon.
+const LOW_SUN = new THREE.Vector3(190, 27, 600).normalize();
+export const sunOf = biome => biome.low ? LOW_SUN : SUN;
 const n = v => v.toFixed(4), vec = (...v) => `vec3( ${v.map(n).join(", ")} )`;
 
 /* ---------- colour grading ---------- */

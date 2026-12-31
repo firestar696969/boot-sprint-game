@@ -9,8 +9,9 @@
 //   tunnel true inside a tunnel
 // The places themselves (colours, plants, landmarks) and the list of tracks are in places.js.
 import * as THREE from "three";
-import { sway, SUN } from "./look.js";
+import { sway, sunOf } from "./look.js";
 import { makeWater } from "./water.js";
+import { paintSky, cloudy } from "./clouds.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
 import { clamp, mat, box, signSheet, rng, hash, turnTo, softDot, softGlow } from "./util.js";
@@ -74,16 +75,16 @@ export function makeSky(biome, R) {
     colors.push(c.r, c.g, c.b);
   }
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  g.add(new THREE.Mesh(geo, own(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: true }))));
+  g.add(new THREE.Mesh(geo, own(biome.clouds ? cloudy(paintSky(biome.clouds)) : new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: true }))));
 
   // The low sun and the glow around it.
-  const sunAt = SUN.clone().multiplyScalar(640);
+  const sunAt = sunOf(biome).clone().multiplyScalar(640);
   const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softGlow(), color: biome.sun, fog: false, transparent: true, opacity: biome.storm ? .22 : biome.night ? .2 : biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
   halo.position.copy(sunAt); halo.scale.set(...(biome.clear || biome.night ? [230, 230, 1] : [760, 540, 1])); g.add(halo);
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(30, 32), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.sun).multiplyScalar(biome.stars ? 1.3 : 3), fog: false })));
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(30, 32), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.sun).multiplyScalar(biome.stars ? 1.3 : 3), fog: false, transparent: true, depthWrite: false })));      // drawn after its glow, or the two would cut through each other
   sun.position.copy(sunAt); sun.lookAt(0, 0, 0); if (!biome.storm) g.add(sun);           // hidden behind the storm
 
-  for (let i = 0; i < (biome.clear ? 0 : 12); i++) {                   // long, soft clouds
+  for (let i = 0; i < (biome.clear || biome.clouds ? 0 : 12); i++) {                   // long, soft clouds
     const a = i / 12 * Math.PI * 2 + R() * .3, far = 560, y = 90 + R() * 150;
     const puff = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.cloud, fog: false, transparent: true, opacity: (biome.storm ? .6 : .35) + R() * .3, depthWrite: false })));
     puff.position.set(Math.sin(a) * far, y, Math.cos(a) * far); puff.scale.set(160 + R() * 180, 18 + R() * 30, 1); g.add(puff);
@@ -137,6 +138,19 @@ export function makeSky(biome, R) {
     const wall = new THREE.Mesh(tg, own(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }))); wall.frustumCulled = false; g.add(wall);
     const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(dots, 3)); wg.setAttribute("color", new THREE.Float32BufferAttribute(dotCol, 3));
     const lit = new THREE.Points(wg, own(new THREE.PointsMaterial({ vertexColors: true, size: 2.4, sizeAttenuation: false, fog: false }))); lit.frustumCulled = false; g.add(lit);
+  }
+
+  // Low banks across the water, each with a row of trees on it. The second one is nearer and has gaps.
+  if (biome.treeline) {
+    biome.hills.forEach((color, row) => {
+      const radius = 650 - row * 90, seg = 520, pos = [], tint = new THREE.Color(color).lerp(low, row ? .04 : .2);
+      const land = Array.from({ length: seg }, (_, i) => { const a = i / seg * Math.PI * 2, bank = row ? 2.5 * Math.sin(a * 3 + 1.2) + 1.6 * Math.sin(a * 7) - .4 : 3.4 + 1.2 * Math.sin(a * 5) + .8 * Math.sin(a * 11 + 2); return bank < 0 ? -9 : bank + (2 + 7 * R() ** 2.5) * (.6 + .4 * Math.sin(a * 9 + row)); });
+      const at = (i, y) => { const a = i / seg * Math.PI * 2; return [Math.sin(a) * radius, y, Math.cos(a) * radius]; };
+      for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; pos.push(...at(i, -40), ...at(i + 1, -40), ...at(i + 1, land[j]), ...at(i, -40), ...at(i + 1, land[j]), ...at(i, land[i])); }
+      const bank = new THREE.BufferGeometry(); bank.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      const m = new THREE.Mesh(bank, own(new THREE.MeshBasicMaterial({ color: tint, fog: false, side: THREE.DoubleSide }))); m.frustumCulled = false; g.add(m);
+    });
+    return g;
   }
 
   // Mountain rows: a jagged outline all the way round. Further rows fade into the sky.
@@ -362,9 +376,11 @@ export function buildTrack(scene, id, old) {
     for (const [a, b] of [[.42, .62], [.74, .94]]) ribbon(side * (ROAD + .98), side * (ROAD + .98), a, b, () => 0xffffff, true, steel, false);
   }
   // A flat floor far below, so there is never a gap under the hills. At the coast it is the sea.
-  const water = biome.sea && makeWater(biome, biome.sea);
+  // How high the water stands: fixed, or a little below the lowest part of this road.
+  const seaY = biome.sea ? biome.sea.y ?? Math.min(...S.map(s => s.pos.y)) - biome.sea.near : -58;
+  const water = biome.sea && makeWater(biome, { ...biome.sea, clouds: biome.clouds && paintSky(biome.clouds), sun: sunOf(biome) });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), water || mat(biome.ground));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, biome.sea ? biome.sea.y : -58, 1200); floor.userData.keep = true; world.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, seaY, 1200); floor.userData.keep = true; world.add(floor);
 
   // Streams and lava: a bright strip lying on the bank, with darker edges.
   const flow = v => Object.assign(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.river.color).multiplyScalar(biome.river.glow * v), side: THREE.DoubleSide }), { userData: { own: true } });
@@ -417,7 +433,7 @@ export function buildTrack(scene, id, old) {
   const groundAt = (s, off, side) => s.pos.y + tilt(s, side * Math.min(off, ROAD + 1)) - (off < 26 ? .05 + (off - ROAD - 1.3) / 16.7 * 2.95 : off < 80 ? 3 + (off - 26) / 54 * 25 : 28 + (off - 80) / 50 * 24);
   // True if a spot is well away from every part of the road ("room" metres), any tunnel and the sea.
   const clear = (v, room = ROAD + 5) => S.every((s, i) => i % 4 || (s.pos.x - v.x) ** 2 + (s.pos.z - v.z) ** 2 > (s.tunnel ? Math.max(room, 21) : room) ** 2);
-  const dry = v => !biome.sea || v.y > biome.sea.y + 1.5;
+  const dry = v => !biome.sea || v.y > seaY + (biome.reeds ? .6 : 1.5);
   const spots = [];
   for (let i = 0; i < n; i += 3) for (const side of [-1, 1]) {
     if (R() < .25) continue;
@@ -475,7 +491,7 @@ export function buildTrack(scene, id, old) {
   if (biome.sea) {
     const fleet = [];
     for (let i = 10; i < n; i += 26) for (const side of [-1, 1]) {
-      const s = S[i], v = s.pos.clone().addScaledVector(s.r, side * (105 + F() * 90)); v.y = biome.sea.y;
+      const s = S[i], v = s.pos.clone().addScaledVector(s.r, side * (105 + F() * 90)); v.y = seaY;
       const spot = { v, rot: F() * 7, sc: 1.2 + F() * 1.4 };
       if (clear(v, 95)) fleet.push(spot);
     }
@@ -499,6 +515,18 @@ export function buildTrack(scene, id, old) {
     }
     clumps.sort((a, b) => a.rot - b.rot);                // in no order, so that drawing only half thins the grass evenly
     scatter(grass(biome.ground, biome.tuft[1], 9, tall), blades, clumps, { parent: extra, vary: .2 });
+  }
+
+  // Reeds in the shallow water, where the bank runs into the lake.
+  if (biome.reeds) {
+    const G = rng(hash(base + "reeds")), stand = [];
+    for (let i = 0; i < n; i++) for (const side of [-1, 1]) if (Math.sin(i * .021 + side) + G() * 1.4 > .5) for (let k = 0; k < 2; k++) {
+      const s = S[i], drop = s.pos.y + tilt(s, side * (ROAD + 1)) - seaY, edge = drop < 3 ? ROAD + 1.3 + (drop - .05) / 2.95 * 16.7 : 26 + (drop - 3) / 25 * 54, off = edge + G() * 7 - 4, v = s.pos.clone().addScaledVector(s.r, side * off).addScaledVector(s.t, G() * 3);
+      if (!clear(v, ROAD + 3)) continue;
+      v.y = Math.max(seaY - .3, groundAt(s, off, side) - .1); stand.push({ v, sc: .7 + G() * .7, rot: G() * 7 });
+    }
+    stand.sort((a, b) => a.rot - b.rot);
+    scatter(grass(0x20261a, biome.tuft[1], 11, 2.5), blades, stand, { parent: extra, vary: .25 });
   }
 
   // Where things stand right beside the road, as [sample, side, samples of room they need]. The

@@ -41,7 +41,7 @@ export function whyNot(list, c) {
 
 // Take an id apart, or return null when it is not a proper built track.
 export function readMade(id) {
-  const m = /^made-([0-8])([sz]?)([b-df-hj-np]{6,20})$/.exec(id); if (!m) return null;
+  const m = /^made-([0-9])([sz]?)([b-df-hj-np]{6,20})$/.exec(id); if (!m) return null;
   const list = []; for (const c of m[3]) { if (whyNot(list, c)) return null; list.push(c); }
   return { place: +m[1], sky: m[2], pieces: m[3] };
 }

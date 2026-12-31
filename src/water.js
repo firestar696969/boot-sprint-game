@@ -23,9 +23,9 @@ export function makeWater(biome, { color, clouds = null, shore = 0, calm = 1, su
     shader.fragmentShader = `uniform float uWind, uThick; uniform vec3 uTop, uMid, uLow, uSun, uToSun, uVeil; ${clouds ? "uniform sampler2D uClouds;" : ""}
       // How much the water leans here: four rows of waves crossing each other.
       vec2 waves( vec2 p, float t, float fine ) {
-        p += 0.7 * sin( p.yx * 0.6 + t * 0.3 );
+        p += 0.35 * sin( p.yx * 0.6 + t * 0.3 );
         return vec2( 0.8, 0.6 ) * cos( dot( p, vec2( 0.8, 0.6 ) ) * 1.1 + t * 1.3 ) + vec2( 0.2, -0.98 ) * cos( dot( p, vec2( 0.2, -0.98 ) ) * 0.63 + t * 0.9 )
-          + fine * ( vec2( -0.5, 0.87 ) * cos( dot( p, vec2( -0.5, 0.87 ) ) * 2.7 - t * 2.0 ) + vec2( -0.95, 0.3 ) * cos( dot( p, vec2( -0.95, 0.3 ) ) * 4.9 + t * 2.7 ) );
+          + fine * ${calm > .5 ? "1.0" : "1.6"} * ( vec2( -0.5, 0.87 ) * cos( dot( p, vec2( -0.5, 0.87 ) ) * 2.7 - t * 2.0 ) + vec2( -0.95, 0.3 ) * cos( dot( p, vec2( -0.95, 0.3 ) ) * 4.9 + t * 2.7 ) );
       }
       vec3 skyAt( vec3 way ) {
         ${clouds ? "return texture2D( uClouds, vec2( atan( way.x, way.z ) * 0.1591549 + 0.5, sqrt( clamp( way.y, 0.0, 1.0 ) ) ) ).rgb;"
@@ -44,7 +44,7 @@ export function makeWater(biome, { color, clouds = null, shore = 0, calm = 1, su
       outgoingLight = mix( outgoingLight, uVeil, uThick );
       #include <opaque_fragment>`)
         // Only the haze of distance lies over water. The low mist would wash the mirror out.
-        .replace("#include <fog_fragment>", "gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, 0.85 * ( 1.0 - exp( - 0.5 * fogDensity * fogDensity * vFogDepth * vFogDepth ) ) );");
+        .replace("#include <fog_fragment>", `gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, ${calm > .5 ? "0.85" : "0.35"} * ( 1.0 - exp( - 0.5 * fogDensity * fogDensity * vFogDepth * vFogDepth ) ) );`);
   };
   m.customProgramCacheKey = () => `water ${!!clouds} ${shore} ${calm}`;
   // For the open maps: the weather passing over, as a colour and how much of it there is.

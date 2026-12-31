@@ -6,7 +6,7 @@ import { BIOMES, describe } from "./places.js";
 import { PIECES, LEAST, MOST, whyNot, readMade, madeId, pointsOf, surprise } from "./pieces.js";
 import { farText } from "./units.js";
 
-const KEEP = 8, PLACES = Object.keys(BIOMES).slice(0, 9);
+const KEEP = 8, PLACES = Object.keys(BIOMES).slice(0, 10);
 const SKIES = [["#buildDay", ""], ["#buildNight", "z"], ["#buildStorm", "s"]];          // the three kinds of weather, as pieces.js writes them
 const COLOURS = { ramp: "#ff8a3d", tunnel: "#9fb0d0", patch: "#c08a55" };
 

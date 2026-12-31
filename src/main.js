@@ -24,6 +24,7 @@
  *   look.js     colour grading, mist and wind, for every surface at once
  *   shafts.js   beams of light from the sun, part of the glow on High
  *   water.js    water that mirrors the sky
+ *   clouds.js   the painted sunset clouds
  *   graphics.js Low/Medium/High settings, shadows, glow, reflections
  *   tuner.js    finds the best automatic graphics setting for this device
  *   minimap.js  the little map in the corner
@@ -89,7 +90,7 @@ import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTr
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
 import { makePad, moveFocus, rumble } from "./pad.js";
 import { inMiles, useMiles, speedUnit, speedNumber, speedText, farText, nearText, weightText } from "./units.js";
-import { wind } from "./look.js";
+import { sunOf, wind } from "./look.js";
 import { makeGraphics, SWITCHES } from "./graphics.js";
 import { drive, newDrive, NITRO_TOP, G } from "./drive.js";
 
@@ -1319,7 +1320,7 @@ function draw(dt, now) {
 
   drawFriends(dt, performance.now());
   track.sky.position.set(camera.position.x, 0, camera.position.z); if (!calm && state !== "paused") wind.value += dt;
-  gfx.shafts(track.biome.storm || (!track.roam && track.S[P.i].tunnel) || (track.roam && track.weather.kind) ? 0 : track.biome.night ? .35 : track.biome.stars ? .3 : 1, track.biome.sun);
+  gfx.shafts(track.biome.storm || (!track.roam && track.S[P.i].tunnel) || (track.roam && track.weather.kind) ? 0 : track.biome.night ? .35 : track.biome.stars ? .3 : 1, track.biome.sun, sunOf(track.biome));
   if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room || !!bots, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); }); else track.lights?.frame(P);
   if (track.roam) {                                        // clouds take some of the sun away
     sun.intensity = 3.3 * (track.biome.dim || 1) * track.weather.light;
@@ -1330,7 +1331,9 @@ function draw(dt, now) {
   // Only draw nearby scenery, and keep the sun (and its shadows) over the car.
   // Scenery far behind, or lost in the haze ahead, is not drawn.
   for (const s of track.slices) s.visible = s.userData.z - P.z > -350 && s.userData.z - P.z < 750;
-  sun.position.set(P.x - 38, P.y + 44, P.z - 28); sun.target.position.set(P.x, P.y, P.z);
+  // The light comes from behind the camera, so what you look at is lit. At sunset it comes from ahead: dark shapes, long shadows.
+  if (track.biome.low) sun.position.set(P.x + 15, P.y + 27, P.z + 46); else sun.position.set(P.x - 38, P.y + 44, P.z - 28);
+  sun.target.position.set(P.x, P.y, P.z);
 
   // Numbers on screen.
   // Time, speed, gear, place and the progress bar.
@@ -1565,7 +1568,7 @@ showTime();
 let tagNext = false;
 const MAP_NOTES = [$("#mapNote").textContent, 'One car is "it" and has to touch another. After two minutes, whoever was it for the shortest time wins. Alone you play the three rivals, in a private room you play your friends.'];
 for (const [button, yes] of [["#toExplore", false], ["#toTag", true]]) $(button).onclick = () => { tagNext = yes; $("#toExplore").ariaPressed = String(!yes); $("#toTag").ariaPressed = String(yes); $("#mapNote").textContent = MAP_NOTES[+yes]; };
-for (const [button, id] of [["#roam", "roam"], ["#isles", "roam-isles"], ["#frontier", "roam-frontier"]]) $(button).onclick = () => tagNext ? startTag(id) : start(id);
+for (const [button, id] of [["#roam", "roam"], ["#isles", "roam-isles"], ["#frontier", "roam-frontier"], ["#lakeside", "roam-lake"]]) $(button).onclick = () => tagNext ? startTag(id) : start(id);
 $("#tourOpen").onclick = () => { showTour(); show("tour"); };
 $("#podDone").onclick = () => { goMenu(); showCups(); show("cups"); };
 $("#garageOpen").onclick = () => show("garage");
@@ -1675,7 +1678,7 @@ $("#mpCopy").onclick = async () => {
 };
 // Which track a room races: today's, or any of the permanent ones.
 $("#mpTrack").append(new Option("Today's track", ""), ...TOUR.map(([name, place], k) => new Option(`${BIOMES[place].emoji} ${name}`, `tour-${k + 1}`)));
-for (const [button, id] of [["#mpRace", () => $("#mpTrack").value.startsWith("made-") ? $("#mpTrack").value : $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + $("#mpSky").value : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"], ["#mpFrontier", () => "roam-frontier"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
+for (const [button, id] of [["#mpRace", () => $("#mpTrack").value.startsWith("made-") ? $("#mpTrack").value : $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + $("#mpSky").value : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"], ["#mpFrontier", () => "roam-frontier"], ["#mpLake", () => "roam-lake"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
 addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };

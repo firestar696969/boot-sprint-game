@@ -128,7 +128,7 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
       return env.texture;
     },
     // How strong the light shafts are now (0 = the sun is hidden) and the colour of the sun.
-    shafts(power, colour) { if (rays && settings.glow) rays.aim(power, colour); },
+    shafts(power, colour, sun) { if (rays && settings.glow) rays.aim(power, colour, sun); },
     render() { if (settings.glow) composer.render(); else renderer.render(scene, camera); }
   };
 }

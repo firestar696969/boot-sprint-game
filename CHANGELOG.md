@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Sunset Lake
+
+- A new place: a calm lake under heavy clouds lit orange and pink from below, with marsh grass, reeds, umbrella pines and a boathouse. The water mirrors the sky.
+- Two new tracks along the shore, Heron Causeway and Last Light Drive, by day, at night, in the rain and mirrored.
+- A fourth open map, Sunset Lake: an island in the middle, three causeways, a road round the shore, 24 gold wheels and ten events. The lake is shallow, so you can splash straight across it.
+- The place can be picked in the track builder. The daily track keeps to the other nine places.
+
 ## 2026-12-31: Better light
 
 - Colours are graded like a film: cooler shadows, warmer sunlight.

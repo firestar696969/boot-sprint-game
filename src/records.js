@@ -5,7 +5,7 @@
 // something happens and most() for records like the longest drift.
 import { store, rng, hash } from "./util.js";
 import { ENDINGS } from "./codes.js";
-import { TOUR, BIOMES } from "./places.js";
+import { BIOMES } from "./places.js";
 import { CUPS, trophies, weekly } from "./cups.js";
 import { tourMedals } from "./garage.js";
 import { driftBests, driftMedal } from "./driftrun.js";
@@ -42,8 +42,8 @@ const POOL = [
   ["starts", n => `Get ${n} perfect start${s(n)}`, [1, 2, 3]],
   ["events", n => `Win ${n} medal${s(n)} in free roam events`, [1, 2]],
   ["duels", n => `Win ${n} duel${s(n)} in free roam`, [1, 2]],
-  ...Object.entries(BIOMES).map(([place, b]) => ["in-" + place, n => `Finish ${n} race${s(n)} in ${b.label}`, [1, 2]])
-];
+  ...Object.entries(BIOMES).slice(0, 9).map(([place, b]) => ["in-" + place, n => `Finish ${n} race${s(n)} in ${b.label}`, [1, 2]])
+];       // The Sunset Lake is left out: a longer list would change which goals a day has.
 // The same three for everyone on the same day: the daily track, and two picked from the list.
 export function goals() {
   const p = page(), R = rng(hash("goals " + p.day)), list = [["daily", () => "Finish today's track", 1]];
@@ -73,7 +73,7 @@ const BADGES = [
   ["🪽", "Airborne", "Spend 30 seconds in the air", () => total("air"), 30], ["😮", "Close Call", "Get 50 near misses", () => total("near"), 50],
   ["💨", "Overtaker", "Pass 100 rivals", () => total("passed"), 100], ["🚀", "Flat Out", () => `Reach ${speedText(285)}`, () => total("top"), 285, speedText],
   ["🧼", "Clean Sheet", "Finish 10 races without hitting a barrier", () => total("clean"), 10], ["🛣️", "Road Trip", () => `Drive ${goalText(500)}`, () => total("km"), 500, goalOf],
-  ["🥉", "Medal Wall", `Win a medal on all ${TOUR.length} tracks`, () => versions(""), TOUR.length], ["🥇", "Golden", `Win gold on all ${TOUR.length} tracks`, () => versions("", 3), TOUR.length],
+  ["🥉", "Medal Wall", "Win a medal on 18 tracks", () => versions(""), 18], ["🥇", "Golden", "Win gold on 18 tracks", () => versions("", 3), 18],
   ["⛈️", "Storm Chaser", "Win medals on 7 storm tracks", () => versions("s$"), 7], ["🦉", "Night Owl", "Win medals on 7 night tracks", () => versions("n$"), 7], ["🪞", "Other Way Round", "Win medals on 7 mirrored tracks", () => versions("m"), 7],
   ["🏆", "Cup Holder", "Win a cup", cupsWon, 1], ["👑", "Clean Sweep", `Win all ${CUPS.length} cups`, cupsWon, CUPS.length],
   ["🛞", "Explorer", "Find 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win medals in 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30],
@@ -82,7 +82,7 @@ const BADGES = [
   ["🏃", "Long Haul", () => `Drive ${goalText(15)} in one marathon`, () => total("marathonKm"), 15, goalOf],
   ["🥊", "Last One Standing", "Win 5 rounds in one knockout", () => total("knockRounds"), 5],
   ["🌪️", "Slide Show", "Win a drift medal on 6 tracks", () => Object.values(driftBests()).filter(driftMedal).length, 6],
-  ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1], ["🏷️", "Untouchable", "Win a game of tag", () => total("tagWins"), 1], ["🛸", "Pathfinder", "Find all 72 gold wheels in the open maps", wheels, 72]
+  ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1], ["🏷️", "Untouchable", "Win a game of tag", () => total("tagWins"), 1], ["🛸", "Pathfinder", "Find 72 gold wheels in the open maps", wheels, 72]
 ];
 export const badges = () => BADGES.map(([icon, name, how, have, n, show = Math.floor]) => ({ far: n === 1 ? "" : ` (${String(show(Math.min(n, have()))).split(" ")[0]} of ${show(n)})`, icon, name, how: how.call ? how() : how, n, have: Math.min(n, have()), won: have() >= n }));
 // Badges won since the last time this was asked.

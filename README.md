@@ -1,6 +1,6 @@
 # Boot Sprint
 
-A 3D racing game for ages 13 and up: a new track every day, 18 permanent tracks (also mirrored and in storms), three open maps and private rooms for friends.
+A 3D racing game for ages 13 and up: a new track every day, 20 permanent tracks (also mirrored and in storms), four open maps and private rooms for friends.
 
 ![A red car drifting on a volcano road](pics/drift.jpg)
 
@@ -18,7 +18,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js`, `rivals.js` | Road and scenery, the cars, the computer drivers |
 | `src/paint.js` | The patterns painted over a car, such as stripes. Add new ones at the end of the list |
-| `src/places.js` | The nine places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
+| `src/places.js` | The ten places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
 | `src/traffic.js` | Other cars in the open maps, and duels with the rivals you meet there |
 | `src/events.js` | Events in the open maps: time trials, drift zones, speed traps, jumps |
 | `src/records.js` | Daily goals, stars, badges and everything that is counted |
@@ -30,7 +30,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/drive.js` | How a car drives: weight, tyres, engine and gears |
 | `src/garage.js` | The cars, what each one is made of and how to unlock them |
 | `src/graphics.js` | The Graphics screen: Low, Medium and High, shadows and glow |
-| `src/look.js`, `shafts.js`, `water.js` | Colour grading, mist and wind, the light beams of High, and water that mirrors the sky |
+| `src/look.js`, `shafts.js`, `water.js`, `clouds.js` | Colour grading, mist and wind, the light beams of High, water that mirrors the sky, and the painted sunset clouds |
 | `src/tuner.js` | Automatic graphics: finds the best picture a device can draw smoothly |
 | `src/effects.js`, `minimap.js`, `tach.js`, `audio.js` | Smoke, sparks and skid marks, the little map, the speedometer, sound |
 | `src/music.js` | The music, played live by code. Each place's speed, key and chords are in `MOODS` |
@@ -50,14 +50,14 @@ It is a static website: any web host can serve this folder as it is.
 | `src/net.js`, `codes.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`), room codes |
 | `src/marks.js` | The distance tags and colour ribbons that show where friends are |
 | `src/ghostlink.js` | Squeezes a run into a link, so a friend can race your ghost |
-| `src/world.js` | Free roam: three open maps, gold wheels to find, ramps and speed traps |
+| `src/world.js` | Free roam: four open maps, gold wheels to find, ramps and speed traps |
 | `game.js`, `friends.js` | Built from `src/`. Do not edit them by hand. `friends.js` is only downloaded when someone joins a room |
 
 `CHANGELOG.md` lists what changed in each version.
 
 ## Looks
 
-The cars are built from code in `src/car.js`. The nine places are pine woods, desert, highlands, palm coast, neon city, blossom valley, volcano, the Moon (with low gravity) and jungle ruins. Each has its own sky, light, plants and landmark, set in `src/places.js`. The sponsor names over the road are made up and listed in `SPONSORS` in `src/track.js`. Keep the car, track, rival and sponsor names made up.
+The cars are built from code in `src/car.js`. The ten places are pine woods, desert, highlands, palm coast, neon city, blossom valley, volcano, the Moon (with low gravity), jungle ruins and a lake at sunset. Each has its own sky, light, plants and landmark, set in `src/places.js`. The sponsor names over the road are made up and listed in `SPONSORS` in `src/track.js`. Keep the car, track, rival and sponsor names made up.
 
 ## Add a track
 
