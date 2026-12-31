@@ -13,7 +13,8 @@ import { rng, hash } from "./util.js";
 // tuft = colours of the little plants beside the road       air = what floats about in the air
 // thick = how solid [first plant, second plant, rock] are when you hit them in free roam
 // Some places also have: sea (water around the road), river (a stream or lava beside the road),
-// peak (one big mountain), skyline (towers instead of hills) or stars.
+// peak (one big mountain), skyline (towers instead of hills), stars, a planet in the sky, clear (no
+// clouds) or gravity (how hard things are pulled down; everywhere else it is 30).
 export const BIOMES = {
   woods: {
     label: "Pine Woods", emoji: "🌲", names: [["Fern", "Mossy", "Timber", "Owl", "Bracken", "Acorn"], ["Hollow", "Trail", "Bend", "Dash", "Run", "Chase"]],
@@ -56,6 +57,18 @@ export const BIOMES = {
     sky: [0x1a1530, 0x6a2a3c, 0xff8a45], sun: 0xffb070, light: 0xffc098, fill: [0xd9b0b8, 0x7a3528], fog: 0x8a4a42,
     cloud: 0x5c3440, ground: 0x4b3f45, hills: [0x7a3c46, 0x552c3a, 0x33202c], road: 0x5a5c6a, patch: 0x7d6a68, patchName: "ash", grip: 3.4, dust: 0x9a8a88,
     tuft: [0x6b5a4a, 0x8a4a34], air: "embers", thick: [.5, 1.5, 1.5], river: { color: 0xff6a1a, glow: 2.6 }, peak: { x: -170, r: 230, h: 250, color: 0x3a2230, top: 0xff7a2a, glow: true }
+  },
+  moon: {
+    label: "Moon Base", emoji: "🌙", names: [["Crater", "Orbit", "Lunar", "Eclipse", "Tranquil", "Starlight"], ["Basin", "Ridge", "Dash", "Run", "Relay", "Hop"]],
+    sky: [0x020309, 0x070a18, 0x232a48], sun: 0xf4f7ff, light: 0xf2f4ff, fill: [0x8fa4d8, 0x4c5063], fog: 0x1c2238, dim: .95,
+    cloud: 0x20263c, ground: 0x7e828e, hills: [0x5d6377, 0x4a4f62, 0x393d4f], tall: [95, 62, 34], road: 0x4d5468, patch: 0xb0b3bd, patchName: "moon dust", grip: 3.4, dust: 0xcdd0da,
+    tuft: [0x9397a4, 0x6d717f], air: "stardust", thick: [1.3, 1.1, 0], stars: true, clear: true, planet: true, gravity: 13
+  },
+  jungle: {
+    label: "Jungle Ruins", emoji: "🦜", names: [["Vine", "Jade", "Monsoon", "Parrot", "Mango", "Canopy"], ["Falls", "Steps", "Trail", "Dash", "Run", "Path"]],
+    sky: [0x1d7f9c, 0x86d2bd, 0xfff0b4], sun: 0xfff0b0, light: 0xfff2c8, fill: [0xd8ffe8, 0x3f6a2c], fog: 0xbfdcae,
+    cloud: 0xffffff, ground: 0x2c7a3c, hills: [0x7fb5a4, 0x46896c, 0x235c42], tall: [120, 85, 50], road: 0x656c74, patch: 0x7a5230, patchName: "mud", grip: 3.6, dust: 0x8a6440,
+    tuft: [0x43a047, 0x9ccc3c], air: "leaves", thick: [.7, .7, 1.3], river: { color: 0x35c2b0, glow: 1 }
   }
 };
 
@@ -77,38 +90,44 @@ export const TOUR = [
   ["Fernway", "woods", "classic"], ["Palm Breeze", "coast", "fast"], ["Dust Devil Dash", "desert", "fast"], ["Petal Run", "blossom", "classic"],
   ["Neon Mile", "city", "classic"], ["Icicle Pass", "highlands", "hilly"], ["Cinder Climb", "volcano", "hilly"],
   ["Owlwood Twist", "woods", "twisty"], ["Lagoon Leap", "coast", "hilly"], ["Stone Arch Sprint", "desert", "hilly"], ["Lantern Lane", "blossom", "twisty"],
-  ["After Dark Alley", "city", "twisty"], ["Frostbite Switchbacks", "highlands", "twisty"], ["Magma Rush", "volcano", "fast"]
+  ["After Dark Alley", "city", "twisty"], ["Frostbite Switchbacks", "highlands", "twisty"], ["Magma Rush", "volcano", "fast"],
+  ["Crater Hop", "moon", "hilly"], ["Jade Steps", "jungle", "classic"], ["Starlight Relay", "moon", "fast"], ["Monsoon Mile", "jungle", "twisty"]
 ];
 
 /* ---------- storms ---------- */
 // The bad weather each place can have. sky, fog and dim replace the place's own; the road is a
 // little more slippery (slick), mix is how much of the storm's sky covers the usual one, and haze
 // is how quickly things far off fade away.
+// On the Moon it is a meteor shower: slow glowing streaks high up.
 // There is no lightning: flashes can harm people who are sensitive to them.
 const STORMS = {
   rain: { emoji: "🌧️", label: "rain", sky: [0x3a444f, 0x65717c, 0xa0adb4], fog: 0x8f9ca4, light: 0xdfe8f0, dim: .42, slick: .84, mix: .92, haze: .0052, dust: 0xe2ecf4 },
   snow: { emoji: "🌨️", label: "snowstorm", sky: [0x7a86a2, 0xa9b4c8, 0xd8dfe9], fog: 0xc3ccda, light: 0xeef3ff, dim: .55, slick: .82, mix: .88, haze: .0062, dust: 0xf4f8ff },
   sand: { emoji: "🌪️", label: "sandstorm", sky: [0x7d5238, 0xc08450, 0xe2b374], fog: 0xd09a62, light: 0xffc890, dim: .55, slick: .88, mix: .8, haze: .0062, dust: 0xe0b47c },
-  ash:  { emoji: "🌫️", label: "falling ash", sky: [0x16131a, 0x3d2b31, 0x8d5a45], fog: 0x5d4242, light: 0xffb890, dim: .7, slick: .88, mix: .7, haze: .0048, dust: 0x8d8388 }
+  ash:  { emoji: "🌫️", label: "falling ash", sky: [0x16131a, 0x3d2b31, 0x8d5a45], fog: 0x5d4242, light: 0xffb890, dim: .7, slick: .88, mix: .7, haze: .0048, dust: 0x8d8388 },
+  meteors: { emoji: "☄️", label: "meteor shower", sky: [0x0a0716, 0x24163a, 0x6b3a4e], fog: 0x3a2a40, light: 0xffd9b8, dim: .8, slick: .88, mix: .6, haze: .0034, dust: 0xcdd0da }
 };
-const STORM_OF = { desert: "sand", highlands: "snow", volcano: "ash" };      // everywhere else it rains
+const STORM_OF = { desert: "sand", highlands: "snow", volcano: "ash", moon: "meteors" };      // everywhere else it rains
 // A place as it looks in its storm.
 export function stormy(place) {
   const kind = STORM_OF[place] || "rain", b = BIOMES[place], s = STORMS[kind], night = b.dim ? .6 : 1;
   const blend = (from, to) => new THREE.Color(from).lerp(new THREE.Color(to).multiplyScalar(night), s.mix).getHex();
   return { ...b, sky: b.sky.map((c, i) => blend(c, s.sky[i])), hills: b.hills.map(c => new THREE.Color(c).lerp(new THREE.Color(s.fog).multiplyScalar(night), .45).getHex()), fog: blend(b.fog, s.fog), haze: s.haze, ground: new THREE.Color(b.ground).lerp(new THREE.Color(s.fog).multiplyScalar(night), .22).multiplyScalar(kind === "rain" ? .78 : .95).getHex(), cloud: blend(b.cloud, s.sky[1]),
-    light: s.light, dim: s.dim * (b.dim || 1), slick: s.slick, dust: s.dust, storm: kind, emoji: s.emoji, weather: s.label, stars: false, starsWere: b.stars };
+    light: s.light, dim: s.dim * (b.dim || 1), slick: s.slick, dust: s.dust, storm: kind, emoji: s.emoji, weather: s.label, stars: kind === "meteors", starsWere: b.stars };
 }
 
 // Everything about a track that follows from its id: { name, place, layout, mirror, storm }.
 // A permanent track can be driven mirrored ("tour-3m"), in a storm ("tour-3s") or both ("tour-3ms").
 // base is the id without those letters: it decides the road, so all four share the same bends.
+// Two more places joined in January 2027: daily tracks before the 8th, and practice codes of up to five
+// letters, still choose from the first seven, so the road behind an old link never changes.
 // Daily tracks up to the end of 2026 keep the three places and the road shape they were raced on.
 export function describe(id) {
   const parts = /^tour-(\d{1,2})(m?)(s?)$/.exec(id), tour = TOUR[+parts?.[1] - 1];
   if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false, mirror: !!parts[2], storm: !!parts[3], base: `tour-${parts[1]}` };
   const old = /^\d{4}-/.test(id) && id < "2027-01-01";
-  const roll = rng(hash(id))(), places = Object.keys(BIOMES).slice(0, old ? 3 : undefined), place = places[Math.floor(roll * places.length)];
+  const wide = /^\d/.test(id) ? id >= "2027-01-08" : /^practice-.{6}/.test(id);
+  const roll = rng(hash(id))(), places = Object.keys(BIOMES).slice(0, old ? 3 : wide ? undefined : 7), place = places[Math.floor(roll * places.length)];
   const N = rng(hash(id + "name")), [a, b] = BIOMES[place].names, pick = list => list[Math.floor(N() * list.length)];
   const name = `${pick(a)} ${pick(b)}`, shapes = Object.keys(LAYOUTS);
   const layout = old ? "classic" : shapes[Math.floor(N() * shapes.length)];
@@ -198,12 +217,26 @@ export const PLANTS = {
     shape([[new THREE.DodecahedronGeometry(1.5), 0x3a3038, 0, .5], [new THREE.DodecahedronGeometry(.75), 0x4a3c44, 1.6, .2]]),
     null,
     glowShape([[squash(2.5, .14), 0xff5a14, .3, .02], [squash(1.5, .2), 0xffa030, .5, .03]])
+  ],
+  moon: () => [
+    // Boulders, a clump of crystals with glowing tips, and a crater: a low ring around a dark floor.
+    shape([[new THREE.DodecahedronGeometry(1.7), 0x8d919e, 0, .7], [new THREE.DodecahedronGeometry(1.05), 0xa3a7b3, 1.9, .35, .5], [new THREE.DodecahedronGeometry(.7), 0x747886, -1.5, .25, .9]]),
+    shape([[cone(.7, 3.4, 5), 0x5a6a9c, 0, 1.6], [cone(.5, 2.3, 5), 0x6b7cb0, .8, 1, .3, -.35], [cone(.45, 1.9, 5), 0x4d5c8c, -.7, .8, -.2, .4], [new THREE.DodecahedronGeometry(.9), 0x747886, 0, .1, .6]]),
+    shape([...Array.from({ length: 11 }, (_, k) => { const a = k / 11 * Math.PI * 2; return [cone(1.25, 1.2 + (k * 5 % 3) * .16, 5), k % 2 ? 0x9da1ad : 0x8a8e9b, Math.sin(a) * 3, .15, Math.cos(a) * 3]; }), [squash(2.6, .1), 0x4c505e, 0, .12]]),
+    glowShape([[cone(.3, 1.45, 5), 0x7fe3ff, 0, 2.62], [cone(.2, .9, 5), 0xb79bff, 1.16, 1.95, .3, -.35], [cone(.19, .8, 5), 0x7fe3ff, -1.03, 1.55, -.2, .4]]),
+    null
+  ],
+  jungle: () => [
+    // A tall tree with flat layers of leaves and hanging vines, a broad-leaved plant, and mossy ruins.
+    shape([[cyl(.34, .75, 6.4, 7), 0x6a4f36, 0, 3.2], [cone(1, 1.3, 5), 0x5a4230, .4, .5, .3], [squash(3.4, 1), 0x23743a, 0, 6.6], [squash(2.6, .9), 0x2f9048, .7, 7.6, .4], [squash(1.7, .8), 0x55b04e, -.4, 8.5, -.3], [cyl(.05, .05, 3, 4), 0x4f9a3c, 2.2, 5, .6], [cyl(.05, .05, 2.2, 4), 0x4f9a3c, -2.1, 5.4, -.9], [cyl(.05, .05, 2.6, 4), 0x3f8a3a, .4, 5.2, -2.3]]),
+    shape([[cyl(.2, .3, 1.8, 6), 0x7a8f45, 0, .9], ...Array.from({ length: 7 }, (_, k) => [leaf(3, .72, k / 7 * Math.PI * 2, .12 + k % 2 * .28), k % 2 ? 0x3da34a : 0x6cc04e, 0, 1.9 + k % 3 * .22]), [cone(.24, .9, 5), 0xff5a4a, 0, 2.7]]),
+    shape([[cube(1.5, 1.1, 1.5), 0x9a9c86, 0, .5], [cyl(.55, .62, 2.6, 8), 0xaaa98f, .1, 2.2], [cube(1.4, .4, 1.4), 0x8b8e78, .1, 3.6], [cube(1.1, .8, .9), 0x8b8e78, 1.8, .3, .5, .3], [squash(.95, .2), 0x5fa04a, .1, 3.82], [squash(.8, .16), 0x5fa04a, 1.8, .72, .5]])
   ]
 };
 
 /* ---------- landmarks: one kind per place, to help you remember where you are ---------- */
 // Each entry gives { solid, glow, off }: the shape, its glowing parts (or null) and how many
-// metres from the road it stands. They face the road.
+// metres from the road it stands. They face the road. grow = how many times bigger to build it.
 export const LANDMARKS = {
   woods: () => ({                                          // windmill
     solid: shape([[cyl(2.1, 3.3, 13, 8), 0xe9e2d2, 0, 6.5], [cyl(2.5, 2.5, .5, 8), 0x7a5238, 0, 12.8], [cone(2.6, 3, 8), 0xa5402f, 0, 14.6], [cube(1.5, 2.4, .3), 0x5d4030, 0, 1.2, 3.15],
@@ -234,6 +267,15 @@ export const LANDMARKS = {
   volcano: () => ({                                        // black rock spires with glowing cracks
     solid: shape([[cone(4.6, 22, 6), 0x2f2730, 0, 10.5], [cone(3.4, 14, 6), 0x3b323c, 5.6, 6.6, 1.5], [cone(2.8, 10, 6), 0x2a222a, -4.6, 4.6, 2]]),
     glow: glowShape([[squash(7.4, .3), 0xff5a14, .6, .1, .6], [cube(.34, 7, .3), 0xff7a22, .7, 5, 3.05, .12], [cube(.26, 5, .3), 0xffa030, -.9, 3.4, 3.4, -.1]]), off: 36
+  }),
+  moon: () => ({                                           // a base: three domes, a mast and a dish
+    solid: shape([[new THREE.SphereGeometry(6, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), 0xe6e9f2, 0, .4], [cyl(6.3, 6.6, 1.2, 14), 0x8b91a6, 0, .4], [new THREE.SphereGeometry(3.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xd3d8e6, 9.4, .4, 1.5], [cyl(3.8, 4, 1, 12), 0x8b91a6, 9.4, .3, 1.5], [cyl(1.1, 1.1, 5, 8), 0xb4bacb, 5.6, 1.3, 1, Math.PI / 2],
+      [new THREE.SphereGeometry(2.8, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xd3d8e6, -8.6, .4, 2], [cyl(3, 3.2, .9, 12), 0x8b91a6, -8.6, .3, 2], [cyl(.9, .9, 4, 8), 0xb4bacb, -5.4, 1.1, 1, Math.PI / 2], [cyl(.18, .34, 15, 6), 0x9aa1b6, -3, 7.5, -6.5], [cube(2.6, .16, .16), 0x9aa1b6, -3, 11.5, -6.5], [cyl(.25, .35, 5, 6), 0x9aa1b6, 12.6, 2.5, -5], [cyl(3.2, .5, 1.5, 12), 0xf0f2f8, 12.6, 5.6, -4.8, .7]]),
+    glow: glowShape([...[-2, -1, 0, 1, 2].map(k => [cube(1, .8, .3), 0xffd48a, Math.sin(k * .42) * 5.85, 2.1, Math.cos(k * .42) * 5.85]), [cube(1.5, .7, .3), 0x7fe3ff, 9.4, 1.8, 4.9], [cube(1.2, .6, .3), 0x7fe3ff, -8.6, 1.6, 4.6], [ball(.42), 0xff6a5a, -3, 15.2, -6.5]]), off: 40, grow: 1.6
+  }),
+  jungle: () => ({                                         // stepped stone temple with a stair and two fires
+    solid: shape([...[0, 1, 2, 3, 4].map(k => [cube(20 - k * 3.6, 3, 20 - k * 3.6), k % 2 ? 0xa5a58c : 0xb5b399, 0, 1.4 + k * 3]), ...[0, 1, 2, 3, 4].map(k => [cube(20.4 - k * 3.6, .35, 20.4 - k * 3.6), 0x6f9a55, 0, 2.95 + k * 3]), ...Array.from({ length: 10 }, (_, k) => [cube(4.4, 1.5, 1), 0xc6c3a8, 0, .7 + k * 1.5, 10.8 - k * .9]), [cube(4.6, 3.4, 4.2), 0x9a9c86, 0, 16.6], [cube(5.4, .7, 5), 0xb5b399, 0, 18.6], [cube(1.6, 2.4, .3), 0x2f3a34, 0, 16.2, 2.1], [cyl(.5, .7, 1.6, 7), 0x8b8e78, -4.6, .9, 12], [cyl(.5, .7, 1.6, 7), 0x8b8e78, 4.6, .9, 12]]),
+    glow: glowShape([[cone(.5, 1.3, 6), 0xffa030, -4.6, 2.3, 12], [cone(.5, 1.3, 6), 0xffa030, 4.6, 2.3, 12], [cube(1, 1.6, .1), 0xffb858, 0, 15.9, 2.3]]), off: 42, grow: 1.3
   })
 };
 

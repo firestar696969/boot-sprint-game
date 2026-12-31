@@ -1,6 +1,6 @@
 # Boot Sprint
 
-A 3D racing game for ages 13 and up: a new track every day, 14 permanent tracks (also mirrored and in storms), two open maps and private rooms for friends.
+A 3D racing game for ages 13 and up: a new track every day, 18 permanent tracks (also mirrored and in storms), two open maps and private rooms for friends.
 It is a static website: any web host can serve this folder as it is.
 
 ## Files
@@ -13,7 +13,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/config.js` | **Start here:** game name and the play-with-friends address |
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js`, `rivals.js` | Road and scenery, the cars, the computer drivers |
-| `src/places.js` | The seven places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
+| `src/places.js` | The nine places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
 | `src/events.js` | Events in the open maps: time trials, drift zones, speed traps, jumps |
 | `src/records.js` | Daily goals, stars, badges and everything that is counted |
 | `src/keys.js`, `src/save.js` | Which key does what, and moving saved progress to another device |
@@ -35,7 +35,7 @@ It is a static website: any web host can serve this folder as it is.
 
 ## Looks
 
-The cars are built from code in `src/car.js`. The seven places are pine woods, desert, highlands, palm coast, neon city, blossom valley and volcano. Each has its own sky, light, plants and landmark, set in `src/places.js`. The sponsor names over the road are made up and listed in `SPONSORS` in `src/track.js`. Keep the car, track, rival and sponsor names made up.
+The cars are built from code in `src/car.js`. The nine places are pine woods, desert, highlands, palm coast, neon city, blossom valley, volcano, the Moon (with low gravity) and jungle ruins. Each has its own sky, light, plants and landmark, set in `src/places.js`. The sponsor names over the road are made up and listed in `SPONSORS` in `src/track.js`. Keep the car, track, rival and sponsor names made up.
 
 ## Add a track
 

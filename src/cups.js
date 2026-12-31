@@ -13,7 +13,8 @@ export const CUPS = [
   { name: "Summit Cup", emoji: "🏔️", tracks: [6, 13, 8, 9], prize: "Teal" },
   { name: "Midnight Cup", emoji: "🌃", tracks: [5, 11, 12, 14], prize: "Gold" },
   { name: "Storm Cup", emoji: "⛈️", tracks: [2, 6, 3, 7], how: "s", prize: "Silver" },
-  { name: "Mirror Cup", emoji: "🪞", tracks: [4, 1, 10, 5], how: "m", prize: "Pink" }
+  { name: "Mirror Cup", emoji: "🪞", tracks: [4, 1, 10, 5], how: "m", prize: "Pink" },
+  { name: "Explorer Cup", emoji: "🧭", tracks: [15, 16, 17, 18], prize: "Lime" }
 ];
 // How quick the rivals are in a cup. Medal times never change, only how the race itself goes.
 export const LEVELS = { Relaxed: .93, Normal: 1, Expert: 1.05 };

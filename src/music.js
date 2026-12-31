@@ -15,7 +15,9 @@ const MOODS = {
   coast:     { bpm: 116, key: 48, scale: MAJOR,  chords: [0, 4, 5, 3], warm: 1.2,  swing: .08 },
   city:      { bpm: 126, key: 42, scale: MINOR,  chords: [5, 6, 0, 0], warm: .9,   swing: 0 },
   blossom:   { bpm: 120, key: 50, scale: MAJOR,  chords: [3, 4, 2, 5], warm: 1.1,  swing: .05 },
-  volcano:   { bpm: 136, key: 40, scale: MINOR,  chords: [0, 5, 6, 4], warm: .85,  swing: 0 }
+  volcano:   { bpm: 136, key: 40, scale: MINOR,  chords: [0, 5, 6, 4], warm: .85,  swing: 0 },
+  moon:      { bpm: 112, key: 45, scale: DORIAN, chords: [0, 4, 3, 6], warm: 1.3,  swing: 0 },
+  jungle:    { bpm: 122, key: 46, scale: MINOR,  chords: [0, 6, 3, 4], warm: 1,    swing: .12 }
 };
 const hertz = note => 440 * 2 ** ((note - 69) / 12);
 

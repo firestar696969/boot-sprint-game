@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: The Moon and the jungle
+
+- Two new places. Moon Base has low gravity, so jumps are long and slow, with a planet in a black sky, crystals and craters. Jungle Ruins has tall trees, mud, streams and stepped temples.
+- Four new tracks, Crater Hop, Jade Steps, Starlight Relay and Monsoon Mile, which makes 18, each also mirrored and in a storm. On the Moon the storm is a meteor shower.
+- The Explorer Cup races all four. Winning it earns Lime paint.
+- Both places have their own music. They join the daily tracks on 8 January 2027. Old links and saved times lead to the same roads as before.
+
 ## 2026-12-31: Better rooms for friends
 
 - Five ready-made messages, such as "Good race!", in the room and after a race. Only the number of the message is sent, so nobody can type anything to anyone.

@@ -9,11 +9,18 @@ const AIR = {
   petals: [0xffc4d6, .2, 1.1, 1.5, 170, false], snow: [0xffffff, .16, 1.9, .8, 220, false], embers: [0xff8a3a, .13, -1.6, 1.1, 130, true],
   // The storms, which also have a wind (last number, metres a second) blowing the specks across.
   snowstorm: [0xffffff, .24, 5, .7, 420, false, 11], sandstorm: [0xffe0b0, .2, .8, 1, 420, false, 17], ashfall: [0xb0a4aa, .2, 1.8, 1.2, 320, false, 3],
+  stardust: [0xcfe2ff, .09, .04, .5, 70, true], leaves: [0x9ad35a, .2, .9, 1.7, 110, false], meteors: [0xcfe2ff, .1, .3, .6, 120, true, 2],
   fireflies: [0xffe48a, .13, -.05, 1.2, 70, true], sand: [0xf2cfa0, .11, .25, 2.4, 110, false], spray: [0xffffff, .09, .3, 1.4, 80, false]
 };
 const BOX = [56, 20, 56];                              // the block of air around the camera that is filled
 
-const DROPS = 700, RAIN = [44, 22, 44];                // rain: how many drops, and the block of air they fill
+// Things that fall as streaks: how many, the block of air they fill, how high above you its middle is,
+// how fast they fall and drift sideways, how long a streak is (x, y, z), and the colour.
+const FALLS = {
+  rain: { drops: 700, box: [44, 22, 44], up: 3, speed: 25, drift: [4, 1.5], tail: [-.13, .85, -.05], color: 0xd4e4f0, bright: 1 },
+  meteors: { drops: 26, box: [420, 150, 420], up: 105, speed: 34, drift: [26, -14], tail: [-9, 11, 5], color: 0xffc48a, bright: 1.8 }
+};
+const DROPS = FALLS.rain.drops;
 const PUFFS = 120, SPARKS = 30, MARKS = 1400;          // at most 150 loose particles at once
 
 export function makeEffects(scene, camera) {
@@ -55,27 +62,28 @@ export function makeEffects(scene, camera) {
   // Rain: thin falling lines, reused in the same way.
   const rainPos = new Float32Array(DROPS * 6), rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
   const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xd4e4f0, transparent: true, opacity: .6, depthWrite: false, fog: false }));
-  rain.frustumCulled = false; rain.visible = false; scene.add(rain); let raining = false;
+  rain.frustumCulled = false; rain.visible = false; scene.add(rain); let falls = null;
   const wrap = (v, size) => ((v % size) + size) % size;
 
   return {
     // Choose what floats in the air here ("" for nothing), then drift() moves it every frame.
     air(name) {
-      raining = name === "rain"; kind = AIR[name] || null; if (!kind) return;
+      falls = FALLS[name] || null; if (falls) rain.material.color.set(falls.color).multiplyScalar(falls.bright);
+      kind = AIR[name] || null; if (!kind) return;
       const [color, size, , , count, glows] = kind;
       airMat.color.set(color).multiplyScalar(glows ? 2 : 1); airMat.size = size * 2; airMat.blending = glows ? THREE.AdditiveBlending : THREE.NormalBlending; airMat.needsUpdate = true;
       airGeo.setDrawRange(0, count);
     },
     // few = draw less of it (the Low setting).
     drift(dt, eye, on, few) {
-      rain.visible = raining && on; clock += dt;
+      rain.visible = !!falls && on; clock += dt;
       if (rain.visible) {
-        const drops = few ? DROPS * .4 : DROPS, mid = [eye.x, eye.y + 3, eye.z]; rainGeo.setDrawRange(0, drops * 2);
+        const { box, up, speed, drift, tail } = falls, drops = Math.floor(falls.drops * (few ? .4 : 1)), mid = [eye.x, eye.y + up, eye.z]; rainGeo.setDrawRange(0, drops * 2);
         for (let i = 0; i < drops; i++) {
-          const a = seeds[i * 2 % seeds.length], b = seeds[(i * 2 + 1) % seeds.length], c = seeds[i * 3 % seeds.length], v = 25 + a * 8;
-          const at = [a * 97 + clock * 4, b * 61 - clock * v, c * 83 + clock * 1.5];
-          for (let k = 0; k < 3; k++) at[k] = mid[k] + wrap(at[k] - mid[k], RAIN[k]) - RAIN[k] / 2;
-          rainPos.set([at[0], at[1], at[2], at[0] - .13, at[1] + .85, at[2] - .05], i * 6);
+          const a = seeds[i * 2 % seeds.length], b = seeds[(i * 2 + 1) % seeds.length], c = seeds[i * 3 % seeds.length], v = speed * (1 + a * .32);
+          const at = [a * 97 * box[0] / 44 + clock * drift[0], b * 61 * box[1] / 22 - clock * v, c * 83 * box[2] / 44 + clock * drift[1]];
+          for (let k = 0; k < 3; k++) at[k] = mid[k] + wrap(at[k] - mid[k], box[k]) - box[k] / 2;
+          rainPos.set([at[0], at[1], at[2], at[0] + tail[0], at[1] + tail[1], at[2] + tail[2]], i * 6);
         }
         rainGeo.attributes.position.needsUpdate = true;
       }

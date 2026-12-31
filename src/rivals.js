@@ -59,7 +59,7 @@ function planLine(r, track, v, grip) {
   const push = soften(v.map((a, i) => i < N - 1 ? (v[i + 1] ** 2 - a * a) / (2 * STEP) : 0), 2);
   // Take-offs: when they leave each ramp and how fast they are going up at that moment.
   const jumps = []; for (let i = 1; i < N - 1; i++) if (S[i].lift - S[i + 1].lift > 1) jumps.push({ at: r.times[i], y: S[i].y, up: (S[i].y - S[i - 1].y) / STEP * v[i] });
-  r.plan = { line, h, bend, slip, push, v, jumps };
+  r.plan = { line, h, bend, slip, push, v, jumps, pull: track.biome.gravity || 30 };
 }
 
 // Move every rival along. dt = time since the last step (0 puts them on the start line).
@@ -100,7 +100,7 @@ export function seat(r, track) {
   r.v = clock > 0 && i < S.length - 2 ? mix(p.v) : 0; r.slip = mix(p.slip); r.push = r.v ? mix(p.push) : 0;
   // Height: along the road, or through the air after a ramp.
   let y = lerp(a.y, b.lift < a.lift - 1 ? a.y : b.y, f) + tilt(a, off), nose = Math.abs(b.lift - a.lift) > 1 ? 0 : (b.y - a.y) / STEP; r.air = false;
-  for (const j of p.jumps) { const t = clock - j.at, fly = j.y + j.up * t - 15 * t * t; if (t > 0 && t < 2 && fly > y) { y = fly; nose = (j.up - 30 * t) / Math.max(20, r.v) * .6; r.air = true; } }
+  for (const j of p.jumps) { const t = clock - j.at, fly = j.y + j.up * t - p.pull / 2 * t * t; if (t > 0 && t < 4 && fly > y) { y = fly; nose = (j.up - p.pull * t) / Math.max(20, r.v) * .6; r.air = true; } }
   r.car.position.set(r.x, y, r.z);
   const h = p.h[i] + turnTo(p.h[i], p.h[i + 1]) * f, bend = mix(p.bend);
   r.car.rotation.set(-Math.atan(nose), h + r.slip, r.air ? 0 : Math.atan(a.bank));      // up or down hill, sideways in bends, tilted with the road

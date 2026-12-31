@@ -119,9 +119,9 @@ let model = CARS[store.get("car")] && unlocked(store.get("car")) ? store.get("ca
 let car = makeCar(0xffffff, false, model); car.rotation.order = "YXZ"; const ghost = makeCar(0xffffff, true); scene.add(car, ghost);
 const rivals = makeRivals(scene), fx = makeEffects(scene, camera);
 // The colour of your car. Picked on the title screen and remembered on this device.
-const PAINTS = { White: 0xeef1f5, Blue: 0x2f7cf6, Red: 0xe5453b, Green: 0x2fbf71, Black: 0x2a2f38, Orange: 0xff8a1f, Purple: 0x8a4bff, Teal: 0x17c3b2, Gold: 0xe0a92e, Silver: 0x9aa7b8, Pink: 0xff5fa8 };
+const PAINTS = { White: 0xeef1f5, Blue: 0x2f7cf6, Red: 0xe5453b, Green: 0x2fbf71, Black: 0x2a2f38, Orange: 0xff8a1f, Purple: 0x8a4bff, Teal: 0x17c3b2, Gold: 0xe0a92e, Silver: 0x9aa7b8, Pink: 0xff5fa8, Lime: 0xa4de2b };
 // The same colours for a friend's tag and ribbon, brightened so they show against the road.
-const RIBBON = { White: "#f4f7ff", Blue: "#4d9bff", Red: "#ff5f57", Green: "#3fe08a", Black: "#a9b2c8", Orange: "#ff9f45", Purple: "#b088ff", Teal: "#3fe5d4", Gold: "#ffd45e", Silver: "#cfd9e8", Pink: "#ff8cc4" };
+const RIBBON = { White: "#f4f7ff", Blue: "#4d9bff", Red: "#ff5f57", Green: "#3fe08a", Black: "#a9b2c8", Orange: "#ff9f45", Purple: "#b088ff", Teal: "#3fe5d4", Gold: "#ffd45e", Silver: "#cfd9e8", Pink: "#ff8cc4", Lime: "#c2f04e" };
 // Four of the colours are prizes for winning a cup. null means there is nothing to win.
 const cupFor = name => CUPS.find(c => c.prize === name), ownPaint = name => !cupFor(name) || trophies()[cupFor(name).name] === 1;
 let paint = PAINTS[store.get("paint")] && ownPaint(store.get("paint")) ? store.get("paint") : "White";
@@ -177,7 +177,7 @@ const rearWheels = [-1.05, 1.05];   // how far each rear wheel sits to the side 
 function load(id) {
   if (track?.id === id) return;
   track = id.startsWith("roam") ? buildWorld(scene, track, id, name => fx.air(name)) : buildTrack(scene, id, track);
-  fx.air({ rain: "rain", snow: "snowstorm", sand: "sandstorm", ash: "ashfall" }[track.biome.storm] || track.biome.air);
+  fx.air({ rain: "rain", snow: "snowstorm", sand: "sandstorm", ash: "ashfall", meteors: "meteors" }[track.biome.storm] || track.biome.air);
   if (!track.roam) planRivals(rivals, track);
   for (const r of rivals) r.car.visible = !track.roam && !room;
   document.body.classList.toggle("roam", !!track.roam);
@@ -303,7 +303,7 @@ function settle(value, speed, target, [stiff, damp], dt) {
 // be pointing on landing to earn the clean landing boost.
 function fall(dt, ground, aim) {
   if (P.y > ground + .25 || (P.air && P.y + P.vy * dt > ground)) {
-    P.air = true; P.airTime += dt; P.vy -= 30 * dt; P.y = Math.max(ground, P.y + P.vy * dt);
+    P.air = true; P.airTime += dt; P.vy -= (track.biome.gravity || 30) * dt; P.y = Math.max(ground, P.y + P.vy * dt);
     return;
   }
   if (P.air && P.airTime > .25) {
@@ -1298,7 +1298,7 @@ for (const [button, id] of [["#mpRace", () => $("#mpTrack").value ? $("#mpTrack"
 addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };
-$("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 7));
+$("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 8));
 // "Race again" (for everyone, when playing with friends), or in a cup the next race and then the podium.
 const goOn = () => !cup ? (room?.go(track.id), start(track.id)) : cupOver(cup) ? toPodium() : start(cupTrack(cup));
 $("#again").onclick = goOn;

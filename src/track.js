@@ -71,11 +71,11 @@ export function makeSky(biome, R) {
   // The low sun and the glow around it.
   const sunAt = new V(190, 115, 600);
   const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.sun, fog: false, transparent: true, opacity: biome.storm ? .22 : biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
-  halo.position.copy(sunAt); halo.scale.set(420, 300, 1); g.add(halo);
+  halo.position.copy(sunAt); halo.scale.set(biome.clear ? 170 : 420, biome.clear ? 170 : 300, 1); g.add(halo);
   const sun = new THREE.Mesh(new THREE.CircleGeometry(30, 32), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.sun).multiplyScalar(biome.stars ? 1.3 : 3), fog: false })));
   sun.position.copy(sunAt); sun.lookAt(0, 0, 0); if (!biome.storm) g.add(sun);           // hidden behind the storm
 
-  for (let i = 0; i < 12; i++) {                                       // long, soft clouds
+  for (let i = 0; i < (biome.clear ? 0 : 12); i++) {                   // long, soft clouds
     const a = i / 12 * Math.PI * 2 + R() * .3, far = 560, y = 90 + R() * 150;
     const puff = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.cloud, fog: false, transparent: true, opacity: (biome.storm ? .6 : .35) + R() * .3, depthWrite: false })));
     puff.position.set(Math.sin(a) * far, y, Math.cos(a) * far); puff.scale.set(160 + R() * 180, 18 + R() * 30, 1); g.add(puff);
@@ -87,6 +87,17 @@ export function makeSky(biome, R) {
     for (let i = 0; i < 260; i++) { const a = R() * Math.PI * 2, up = .25 + R() * 1.2, r = 740; dots.push(Math.sin(a) * Math.cos(up) * r, Math.sin(up) * r, Math.cos(a) * Math.cos(up) * r); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(dots, 3));
     const stars = new THREE.Points(sg, own(new THREE.PointsMaterial({ color: 0xdfe6ff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: .8 }))); stars.frustumCulled = false; g.add(stars);
+  }
+
+  // A blue world hanging in the sky, painted once on a small picture. Its seas and lands are made up.
+  if (biome.planet) {
+    const pic = document.createElement("canvas"); pic.width = pic.height = 256; const q = pic.getContext("2d"), W = rng(5);
+    q.beginPath(); q.arc(128, 128, 120, 0, 7); q.clip(); q.fillStyle = "#2a6fd0"; q.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 9; i++) { q.fillStyle = i % 3 ? "#4fa564" : "#c2a765"; q.beginPath(); const x = W() * 256, y = W() * 256; for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, d = 14 + W() * 32; q.lineTo(x + Math.cos(a) * d * 1.3, y + Math.sin(a) * d); } q.fill(); }
+    q.strokeStyle = "rgba(255,255,255,.75)"; q.lineCap = "round"; for (let i = 0; i < 16; i++) { q.lineWidth = 3 + W() * 8; const x = W() * 256, y = W() * 256; q.beginPath(); q.moveTo(x, y); q.quadraticCurveTo(x + 24, y - 10, x + 30 + W() * 44, y + 4); q.stroke(); }
+    const dark = q.createRadialGradient(168, 96, 30, 128, 128, 128); dark.addColorStop(0, "rgba(4,6,16,0)"); dark.addColorStop(.62, "rgba(4,6,16,.18)"); dark.addColorStop(1, "rgba(4,6,16,.94)"); q.fillStyle = dark; q.fillRect(0, 0, 256, 256);
+    const map = new THREE.CanvasTexture(pic); map.colorSpace = THREE.SRGBColorSpace;
+    const world = new THREE.Sprite(Object.assign(new THREE.SpriteMaterial({ map, fog: false, transparent: true, depthWrite: false, toneMapped: false }), { userData: { own: true, maps: [map] } })); world.position.set(-190, 205, 610); world.scale.setScalar(150); g.add(world);
   }
 
   // One big mountain on the horizon, with snow or glowing lava at the top.
@@ -422,7 +433,7 @@ export function buildTrack(scene, id, old) {
     const i = along(.06 + (k % 3) * .3 + F() * .24), side = F() < .5 ? 1 : -1, s = S[i], off = mark.off + F() * 6, v = s.pos.clone().addScaledVector(s.r, side * off);
     v.y = groundAt(s, off, side) - .6;
     if (!clear(v, mark.off - 12) || !dry(v) || marks.some(m => m.v.distanceTo(v) < 250)) continue;
-    marks.push({ v, rot: Math.atan2(-s.r.x * side, -s.r.z * side) });
+    marks.push({ v, rot: Math.atan2(-s.r.x * side, -s.r.z * side), sc: mark.grow || 1 });
   }
   scatter(mark.solid, solid, marks, { shadow: true }); if (mark.glow) scatter(mark.glow, glowing, marks);
   if (biome.sea) {
