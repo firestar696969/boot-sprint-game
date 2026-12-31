@@ -5,6 +5,7 @@
 // ghost uses). "tape" has the rest for the same moments: drifting, boost, steering and springs.
 import * as THREE from "three";
 import { ROAD, STEP, tilt } from "./track.js";
+import { NOTES, note } from "./rivals.js";
 import { clamp, lerp, turnTo } from "./util.js";
 
 const RATE = 20;                                        // saved moments a second
@@ -13,8 +14,8 @@ export const SHOTS = ["TV", "Chase", "Low", "Above", "Free"];
 const CUTS = ["roadside", "low", "roadside", "above", "front", "roadside", "chase", "circle"];
 
 // One saved moment of a race, as a list of numbers. pose() below reads it back.
-export const tapeRow = (P, sus, rivals) => [P.i, +P.drifting, +(P.boost > 0), +P.air, P.steer, P.charge, P.lead, sus.roll, sus.pitch, sus.y, ...rivals.map(r => r.clock), ...rivals.map(r => +r.dodge.toFixed(2))];
-const RIVALS_FROM = 10;                                 // where the rivals' clocks start in that list (then how far each moved aside)
+export const tapeRow = (P, sus, rivals) => [P.i, +P.drifting, +(P.boost > 0), +P.air, P.steer, P.charge, P.lead, sus.roll, sus.pitch, sus.y, ...rivals.flatMap(note)];
+const RIVALS_FROM = 10;                                 // where the rivals start in that list (NOTES numbers each, see note() in rivals.js)
 
 // A smooth curve through four saved points, so the car does not look as if it turns in tiny steps.
 const curve = (a, b, c, d, f) => b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
@@ -67,20 +68,20 @@ export function makeReplay(camera) {
       if (at >= this.length) { if ((wait += dt) < 1.4) return false; this.seek(0); return true; }
       at = Math.min(this.length, at + dt * this.speed); return false;
     },
-    // Put the car and its springs where they were. Returns the rivals' clocks and side steps, or null if not known.
+    // Put the car and its springs where they were. Returns a list of numbers for each rival (see note() in rivals.js), or null if not known.
     pose(P, sus) {
       const k = Math.min(path.length - 2, Math.floor(at * RATE)), f = clamp(at * RATE - k, 0, 1);
       const point = n => path[clamp(n, 0, path.length - 1)], [a, b, c, d] = [k - 1, k, k + 1, k + 2].map(point);
       const moved = Math.hypot(c[0] - b[0], c[2] - b[2]) > 12;    // put back on the road by hand (R): jump, don't slide
       P.x = moved ? b[0] : curve(a[0], b[0], c[0], d[0], f); P.z = moved ? b[2] : curve(a[2], b[2], c[2], d[2], f); P.y = moved ? b[1] : lerp(b[1], c[1], f);
       P.h = b[3] + turnTo(b[3], c[3]) * f;
+      P.flair = P.slack = 0;                               // the saved heading already has a drift's extra angle in it
       const go = at >= this.length || moved ? 0 : RATE; P.vx = (c[0] - b[0]) * go; P.vz = (c[2] - b[2]) * go; P.vy = (c[1] - b[1]) * go;
       if (!tape) { P.i = i = nearest(b, i - 2, i + 12); P.drifting = P.air = false; P.boost = P.steer = P.charge = 0; return null; }
       const m = tape[k], n = tape[k + 1] || m, mix = q => lerp(m[q], n[q], f);
       P.i = m[0]; P.drifting = !!m[1]; P.boost = m[2]; P.air = !!m[3]; P.steer = mix(4); P.charge = m[5]; P.lead = mix(6);
       sus.roll = mix(7); sus.pitch = mix(8); sus.y = mix(9);
-      if (P.drifting) P.h -= P.steer * .2;               // the saved heading already has a drift's extra angle in it
-      return m.slice(RIVALS_FROM).map((_, q) => mix(RIVALS_FROM + q));
+      const all = m.slice(RIVALS_FROM).map((_, q) => mix(RIVALS_FROM + q)); return Array.from({ length: all.length / NOTES }, (_, k) => all.slice(k * NOTES, (k + 1) * NOTES));
     },
     // Barriers hit up to this moment.
     hitsSoFar: () => hits.filter(h => h.at <= at),

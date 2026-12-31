@@ -20,6 +20,8 @@ import { clamp, lerp } from "./util.js";
 export const G = 26;                                       // m/s2 that a tyre with a grip of 1 can give
 const PEAK = .115;                                         // slip (radians) at which a tyre pushes hardest, about 7 degrees
 const SLIDE = .74;                                         // how much push is left when it is sliding far past that
+const CARRY = 6;                                           // m/s2 that a drift helps you round a bend with
+const SWING = .45, HEAVY = 3;                              // seconds the quickest car takes to swing into a drift, and how much a fast swing is held back
 const LOCK = .6, CATCH = 1;                                // furthest the front wheels turn, in radians, and how far when catching a slide
 export const NITRO = 15;                                   // m/s2 of extra push from nitro
 export const NITRO_TOP = 16;                               // and how much faster than its normal top speed it can take the car
@@ -31,12 +33,12 @@ const torque = rpm => clamp(.62 + 1.25 * rpm - 1.02 * rpm * rpm, .3, 1);
 
 // What a car has besides its place and speed (which are x, z, h, vx and vz). front = share of the weight on the front tyres now,
 // wheel = angle of the front wheels, yaw = how fast the car is turning, lead = how far the nose points away from where the car is going, spin and wide = how much the
-// driven tyres are spinning and the front ones pushing wide (0 to 1), load = how hard the road presses back (more in a dip, less over a crest), gear and rpm = the engine, shift = seconds left of a gear change.
-export const newDrive = car => ({ front: car.front, wheel: 0, yaw: 0, steer: 0, lead: 0, spin: 0, wide: 0, gear: 1, rpm: .1, shift: 0, load: 1, felt: 0, feltSide: 0 });
+// driven tyres are spinning and the front ones pushing wide (0 to 1), out and slack = how far a drift has built up (0 = gripping, 1 = fully sliding; slack is the smoother one), hold = the share of their grip the rear tyres still have, load = how hard the road presses back (more in a dip, less over a crest), gear and rpm = the engine, shift = seconds left of a gear change.
+export const newDrive = car => ({ front: car.front, wheel: 0, yaw: 0, steer: 0, lead: 0, spin: 0, wide: 0, out: 0, slack: 0, hold: 1, gear: 1, rpm: .1, shift: 0, load: 1, felt: 0, feltSide: 0 });
 
 // One step of dt seconds.
 // p = the car (all of the above). car = its weight, power and so on (garage.js).
-// c = the controls: gas, brake, hand (the handbrake), steer from -1 to 1, nitro, top (its top speed now, in m/s),
+// c = the controls: gas, brake (from 0 to 1), hand (the handbrake), steer from -1 to 1, nitro, top (its top speed now, in m/s),
 //     push (extra push in m/s2), help (steering help), drift (sliding on purpose).
 // road = what is under it: grip (1 is dry asphalt), drag (loose ground), slope (uphill is positive), bank (sideways pull in m/s2).
 export function drive(p, car, c, road, dt) {
@@ -68,13 +70,19 @@ export function drive(p, car, c, road, dt) {
     else { longF = push * (1 - car.rear); longR = push * car.rear; }
   }
   if (c.brake) {
-    if (fwd > 1) { longF -= mostF * .92; longR -= mostR * .8; }
+    if (fwd > 1) { longF -= mostF * .92 * c.brake; longR -= mostR * .8 * c.brake; }
     else if (fwd > -11) { longF -= 4; longR -= 4; }                                               // reversing
   }
   const spinR = Math.max(0, longR / Math.max(.1, mostR) - 1), spinF = Math.max(0, longF / Math.max(.1, mostF) - 1);
   p.spin += (clamp(Math.max(spinR, spinF * .7) * 1.6, 0, 1) - p.spin) * (1 - Math.exp(-dt * 14));
   longF = clamp(longF, -mostF, mostF * .92); longR = clamp(longR, -mostR, mostR * .92);
   const holdF = Math.sqrt(1 - (longF / Math.max(.1, mostF)) ** 2 * .8), holdR = Math.sqrt(1 - (longR / Math.max(.1, mostR)) ** 2 * .8);
+
+  /* Letting go. A drift is a swing, not a switch: the rear tyres lose their hold bit by bit, and the hands and the
+     stability control let the tail out at the same pace. A heavy, soft car takes longer. Coming back is a little quicker. */
+  p.out = clamp(p.out + (c.drift ? dt / (SWING + car.lag * 1.8) : -dt / .45), 0, 1);
+  const slack = p.slack = p.out * p.out * (3 - 2 * p.out);  // the same from 0 to 1, but starting and ending gently
+  p.hold += clamp((c.hand && fwd > 8 ? .42 : c.drift ? car.tail : 1) - p.hold, -1.5 * dt, 2.2 * dt);
 
   /* The driver's hands. A key is only on or off, so it doesn't turn the wheels to a fixed angle. It asks for a push to that side,
      up to the most the front tyres have, on top of wherever the car is already going. That also means the wheels
@@ -86,8 +94,8 @@ export function drive(p, car, c, road, dt) {
   let ask = p.steer;
   // The further the tail is out, the less more steering that way does, until the hands turn the other way. So it slides, but it doesn't spin.
   // The hands look a moment ahead: what counts is where the tail will be, not only where it is.
-  const growing = p.yaw - p.feltSide / Math.max(8, speed), soon = p.lead + growing * .16;
-  const over = clamp((Math.abs(soon) - (c.drift ? .3 : .13)) / (c.drift ? .22 : .16), 0, 2) * (c.help ? 1 : .6);
+  const growing = p.yaw - p.feltSide / Math.max(8, speed), soon = p.lead + growing * lerp(.16, .06, slack);      // (in a drift they look less far ahead, so the tail swings a touch too wide and settles back)
+  const over = clamp((Math.abs(soon) - lerp(.13, .3, slack)) / lerp(.16, .22, slack), 0, 2) * (c.help ? 1 : .6);
   if (fwd > 8 && Math.sign(ask) !== -Math.sign(soon)) ask -= Math.sign(soon) * over;
   const most = lerp(LOCK * .8, PEAK * 1.12, clamp((Math.abs(fwd) - 3) / 15, 0, 1));
   const want = clamp((fwd > 3 ? going : 0) + clamp(ask, -1, 1) * most, Math.abs(p.lead) > .2 ? -CATCH : -LOCK, Math.abs(p.lead) > .2 ? CATCH : LOCK);
@@ -95,7 +103,7 @@ export function drive(p, car, c, road, dt) {
 
   /* Sideways push of each end, and what it does to the car. */
   const slipF = p.wheel - going, slipR = -Math.atan2(lat - b * p.yaw, pace);
-  const loose = c.hand && fwd > 8 ? .34 : c.drift ? car.tail : 1 - p.spin * .35 * car.rear;       // a locked, sliding or spinning rear end holds less
+  const loose = p.hold * lerp(1 - p.spin * .35 * car.rear, 1, slack);                             // a locked, sliding or spinning rear end holds less
   let sideF = mostF * holdF * bite(slipF), sideR = mostR * 1.06 * holdR * loose * bite(slipR);
   p.wide = clamp((Math.abs(slipF) / PEAK - 1) * 2, 0, 1);
   let along = longF * Math.cos(p.wheel) + longR - sideF * Math.sin(p.wheel);
@@ -104,11 +112,14 @@ export function drive(p, car, c, road, dt) {
   if (c.gas && fwd > -.5) along += ((c.nitro ? NITRO : 0) + (c.push || 0)) * clamp((c.top - fwd) / 6, 0, 1);
   along -= Math.sign(fwd) * (car.drag * fwd * fwd + (Math.abs(fwd) > .3 ? .35 + coast : 0)) + road.slope * 9 + (c.nitro ? 0 : road.drag * fwd);
   if (fwd > c.top) along -= (fwd - c.top) * 1.4;            // settle back down after a boost
-  const across = sideF * Math.cos(p.wheel) + sideR + road.bank;
+  // Sliding pays: as in the great arcade racers a drift takes you round a bend a little tighter than gripping does.
+  // Real tyres do the opposite, so this push towards the inside is a present. It grows and fades with the slide.
+  const across = sideF * Math.cos(p.wheel) + sideR + road.bank + slack * CARRY * clamp(p.lead / .3, -1, 1) * clamp(fwd / 25, 0, 1) * road.grip;
   const twist = (a * sideF - b * sideR) / (car.swing * car.base * car.base * .25);
   const slow = clamp((Math.abs(fwd) - 2.5) / 4, 0, 1);      // at walking pace it simply rolls where the wheels point
   // Stability control: it calms the tail when the car turns faster or slower than its path does. The path itself stays the tyres' business.
-  p.yaw += (twist - growing * (c.drift ? 3 : c.help ? 7 : 4.5)) * dt * slow;
+  // In a drift it lets go, but the faster the car spins round the more it holds back. So the tail swings across with some weight.
+  p.yaw += (twist - growing * (lerp(c.help ? 7 : 4.5, 3, slack) + slack * Math.abs(growing) * HEAVY)) * dt * slow;
   p.yaw = lerp(fwd * Math.tan(p.wheel) / car.base, p.yaw, slow);
   p.h += p.yaw * dt;
 

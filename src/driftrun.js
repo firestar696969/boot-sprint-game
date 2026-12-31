@@ -19,7 +19,8 @@ export const times = run => Math.min(MOST, 1 + Math.floor(run.metres / LINK));
 export function slideOn(run, P, dt) {
   const speed = Math.hypot(P.vx, P.vz), fresh = P.i >= run.far - 2; run.far = Math.max(run.far, P.i);
   if (P.drifting && !P.air) {
-    if (fresh) { run.chain += Math.sin(clamp(Math.abs(P.lead), 0, 1.2)) * speed * dt * 14 * clamp(speed / 45, .4, 1.2); run.metres += speed * dt; }
+    // P.worth is 0 when you only weave from side to side on a straight, and 1 when the slide takes you round a bend.
+    if (fresh) { const real = .15 + .85 * P.worth; run.chain += Math.sin(clamp(Math.abs(P.lead), 0, 1.2)) * speed * dt * 14 * clamp(speed / 45, .4, 1.2) * real; run.metres += speed * dt * real; }
     run.gap = 0;
   } else if (run.chain && !P.air) run.gap += Math.max(5, speed) * dt;   // a jump doesn't break a chain
 }

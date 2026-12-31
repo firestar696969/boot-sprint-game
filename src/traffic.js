@@ -26,12 +26,16 @@ const BODIES = [
   () => shape([[cube(1.9, .6, 4.9), 0xffffff, 0, .85], [cube(1.7, .75, 1.6), 0x1b2230, 0, 1.45, .45], [cube(1.6, .12, 1.4), 0xffffff, 0, 1.86, .4], [cube(1.5, .1, 1.9), 0x2a2f3a, 0, 1.17, -1.4], ...lights(2.47, 2.47, .9), ...wheels(.86, 1.55)])
 ];
 
-// Draw a rival's real car where c says it is: wheels, lean, brake lights and flames.
+// Draw a rival's real car where c says it is: wheels, lean, brake lights and flames. Going hard round a bend the tail swings out, on
+// the same kind of spring as in the races (racing.js), so it takes a moment to come round and a moment to come back.
 export function pose(rival, c, dt, hot) {
-  const { car } = rival, u = car.userData; car.visible = c.size > .02; car.position.set(c.x, 0, c.z); car.scale.setScalar(Math.max(.02, c.size)); car.rotation.set(0, c.h, 0); rival.v = c.v;
+  const pull = c.v * c.turn / 26, tail = Math.abs(pull) > .55 && c.v > 18 ? Math.sign(pull) * rival.slide * clamp(Math.abs(pull), 0, 1.1) : 0;
+  for (let left = Math.min(dt, .1); left > 0; left -= 1 / 60) { const t = Math.min(left, 1 / 60); c.slipV = (c.slipV || 0) + ((tail - (c.slip || 0)) * 24 - (c.slipV || 0) * 6.4) * t; c.slip = (c.slip || 0) + c.slipV * t; }
+  rival.slip = c.slip || 0; rival.x = c.x; rival.z = c.z; rival.air = (c.y || 0) > (c.ground || 0) + .2;
+  const { car } = rival, u = car.userData; car.visible = c.size > .02; car.position.set(c.x, 0, c.z); car.scale.setScalar(Math.max(.02, c.size)); car.rotation.set(0, c.h + rival.slip, 0); rival.v = c.v;
   u.body.rotation.z = clamp(c.v * c.turn / 42, -1, 1) * .085; u.body.rotation.x = -clamp(c.push / 36, -1, 1) * .065;
   const braking = c.push < -7; u.halo.visible = braking; u.brake.emissiveIntensity = braking ? 3.4 : 2;
-  for (const w of u.wheels) { w.spin.rotation.x += c.v * dt / .52; if (w.front) w.hub.rotation.y = clamp(c.turn * .5, -.4, .4); }
+  for (const w of u.wheels) { w.spin.rotation.x += c.v * dt / .52; if (w.front) w.hub.rotation.y = clamp(c.turn * .5 - rival.slip * 1.1, -.5, .5); }
   for (const f of u.flames) { f.visible = hot; if (hot) f.scale.set(1, 1, .7 + Math.random() * .5); }
 }
 

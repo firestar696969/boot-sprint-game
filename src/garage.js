@@ -24,7 +24,7 @@ export const CARS = {
   Mammoth: { ...plain, about: "Monster pickup: two and a half tonnes, slow to turn, shrugs off barriers", mass: 2600, power: 385, top: -1, gears: [15, 27, 41, 57, 78], shift: .32, rear: .5, front: .54, base: 3.2, tall: .85, lag: .25, lazy: 1.35, swing: 1.25, grip: .97, loose: 1.4, tail: 1, soft: 1.7, need: { medals: 11, wheels: 32 } }
 };
 // How much of your speed is left after hitting a barrier. The heavier the car, the less it cares.
-export const barge = car => clamp(1 - .45 * (1250 / car.mass) ** 1.3, .38, .85);
+export const barge = car => clamp(1 - .27 * (1250 / car.mass) ** 1.2, .6, .9);
 
 // Wheel colours, as [colour, stars needed]. Stars come from the daily goals (records.js).
 export const RIMS = { Chrome: [0xd9dee6, 0], Black: [0x2a2d35, 3], White: [0xf6f8fb, 6], Bronze: [0xb0743a, 10], Red: [0xdd3a30, 15], Blue: [0x2f7cf6, 21], Green: [0x2fbf71, 28], Gold: [0xf2b32a, 36], Pink: [0xff5fa8, 45] };

@@ -24,14 +24,7 @@ const DROPS = FALLS.rain.drops;
 const PUFFS = 120, SPARKS = 30, MARKS = 1400;          // at most 150 loose particles at once
 
 export function makeEffects(scene, camera) {
-  // Thin white lines that rush past the edges of the screen when you are going fast.
-  const COUNT = 70, spots = new Float32Array(COUNT * 3), lines = new Float32Array(COUNT * 6);
-  const respawnStreak = (i, z) => { const a = Math.random() * Math.PI * 2, r = 4 + Math.random() * 7; spots.set([Math.cos(a) * r, Math.sin(a) * r * .65, z], i * 3); };
-  for (let i = 0; i < COUNT; i++) respawnStreak(i, -5 - Math.random() * 40);
-  const streakGeo = new THREE.BufferGeometry(); streakGeo.setAttribute("position", new THREE.BufferAttribute(lines, 3));
-  const streakMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false });
-  const streaks = new THREE.LineSegments(streakGeo, streakMat); streaks.frustumCulled = false;
-  camera.add(streaks); scene.add(camera);
+  scene.add(camera);                                       // things can hang on the camera, such as rain
 
   const puffs = Array.from({ length: PUFFS }, () => {
     const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), transparent: true, depthWrite: false }));
@@ -122,18 +115,6 @@ export function makeEffects(scene, camera) {
     },
     // clear: wipe everything for a new race.
     clear() { puffs.forEach(p => { p.life = 0; p.m.visible = false; }); sparks.forEach(p => p.life = 0); nextMark = marks.count = 0; this.lift(); },
-    // speed in metres per second; amount 0 hides the lines.
-    streak(dt, speed, amount) {
-      streakMat.opacity = amount; streaks.visible = amount > .01;
-      if (!streaks.visible) return;
-      for (let i = 0; i < COUNT; i++) {
-        spots[i * 3 + 2] += speed * dt * 1.4;
-        if (spots[i * 3 + 2] > -3) respawnStreak(i, -35 - Math.random() * 10);
-        const x = spots[i * 3], y = spots[i * 3 + 1], z = spots[i * 3 + 2];
-        lines.set([x, y, z, x, y, z - speed * .06], i * 6);
-      }
-      streakGeo.attributes.position.needsUpdate = true;
-    },
     // Every frame: move and fade the clouds, and let the sparks fall.
     update(dt) {
       for (const p of puffs) {

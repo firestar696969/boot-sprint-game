@@ -2,6 +2,18 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Drifts that swing, real rivals, kinder driving
+
+- A drift is a swing now, not a switch. The back of the car takes a little over half a second to come round, goes slightly too wide and settles, and it swings across with some weight when you change sides. Smoke, tyre marks, sound and camera build up with it.
+- Weaving from side to side on a straight no longer fills the nitro tank or scores drift points, and after a few hasty swings the tyres need a moment.
+- A drift takes you round a bend a little tighter than gripping does.
+- Mistakes cost less: clipping a guardrail or a barrier takes much less speed, and you get back up to speed quickly. Bouncing off rail after rail still costs you.
+- New setting, Braking help: it slows you down for bends you could never make. It is on until you switch it off. Braking yourself is still quicker.
+- The white wind lines are gone. The camera shows the speed instead: it sinks towards the road and widens as you go faster.
+- The three rivals really drive. They follow a racing line, slide through bends, overtake, use your slipstream, cover the inside, save nitro for the straights and sometimes get a bend wrong, more often with you close behind. You can lean on them, and they can hit barriers too.
+- Rivals now keep up with fast players as well, and notice during your first race how quick you are.
+- The rivals slide in duels and tag too.
+
 ## 2026-12-31: Sunset Lake
 
 - A new place: a calm lake under heavy clouds lit orange and pink from below, with marsh grass, reeds, umbrella pines and a boathouse. The water mirrors the sky.
