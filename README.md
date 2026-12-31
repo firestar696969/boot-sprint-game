@@ -34,6 +34,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/music.js` | The music, played live by code. Each place's speed, key and chords are in `MOODS` |
 | `src/coach.js`, `progress.js`, `pad.js` | Tips for new players, streaks, challenge links and the result to share, game controllers |
 | `src/lesson.js` | The driving lesson for new players |
+| `src/turns.js` | Taking turns on one screen: whose go it is and the points |
 | `src/net.js`, `codes.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`), room codes |
 | `src/marks.js` | The distance tags and colour ribbons that show where friends are |
 | `src/ghostlink.js` | Squeezes a run into a link, so a friend can race your ghost |

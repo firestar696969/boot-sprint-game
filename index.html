@@ -75,7 +75,7 @@
   <div>
   <div class="modes" role="group" aria-label="Ways to play">
     <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>18 roads, mirrors and storms</small></button>
-    <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>Private rooms for 4</small></button>
+    <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals and records</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
   <p class="fine">For ages 13 and up. No account needed. <a href="guide.html">How to play</a></p>
@@ -123,6 +123,17 @@
   <div class="row"><button data-go="title">Back</button></div>
 </div></section>
 
+<!-- Between two goes when taking turns: who is next, the times on this track and the points. -->
+<section class="screen side" id="turns"><div class="panel">
+  <h2 id="turnTitle">Your turn</h2>
+  <p id="turnNews"></p>
+  <p id="turnTrack"></p>
+  <ol id="turnTimes" class="table" aria-label="Times on this track"></ol>
+  <h3 id="turnPointsName">Points</h3>
+  <ol id="turnPoints" class="table" aria-labelledby="turnPointsName"></ol>
+  <div class="row stay"><button class="primary" id="turnGo">Start</button><button data-go="title">Stop playing</button></div>
+</div></section>
+
 <!-- The podium at the end of a cup. The 3D part is in src/podium.js. -->
 <section class="screen side" id="podium"><div class="panel">
   <h2 id="podTitle">Podium</h2>
@@ -158,6 +169,13 @@
 <!-- Private rooms for friends. The networking is in src/net.js. -->
 <section class="screen" id="mp"><div class="panel">
   <h2>Play with friends</h2>
+  <!-- Taking turns on one screen. The rules are in src/turns.js. -->
+  <div id="mpHere">
+    <h3>On this screen</h3>
+    <p>Take turns on the same tracks and race each other's ghosts. The quickest gets the most points.</p>
+    <div class="row"><label class="check">Players <select id="partySize"><option>2</option><option>3</option><option>4</option></select></label><label class="check">Tracks <select id="partyRaces"><option>1</option><option selected>3</option><option>5</option></select></label><button id="partyGo">Take turns</button></div>
+    <h3>Online, each on your own device</h3>
+  </div>
   <p id="mpNote" role="status"></p>
   <!-- Said before anyone can join: who handles the messages. -->
   <p class="fine" id="mpWho">Playing together uses <strong>Supabase</strong>, another company, to pass messages between players. It receives your <strong>internet (IP) address</strong>, basic details about your browser, a random number for this visit, your car and its colour, and where your car is. Other players see only your car. There are no names and no typed chat, only ready-made messages. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p>

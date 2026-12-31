@@ -259,7 +259,7 @@ body.roam #clockChip, body.roam #bar { display:none; }
 #trackName { color:var(--text); font-weight:800; font-size:17px; }
 #resWhere { color:var(--text); font-weight:700; margin-top:0; }
 #resPace { font-size:26px; line-height:1.2; margin-top:6px; }
-#mpTrack { width:auto; padding:6px 8px; margin:0; border-radius:3px; border:1px solid var(--edge); background:#1a2036; color:#fff; }
+#mpTrack, #cupLevel, #partySize, #partyRaces { width:auto; padding:6px 8px; margin:0; border-radius:3px; border:1px solid var(--edge); background:#1a2036; color:#fff; }
 
 /* ---------- the phone's steering pad: one wide area, so a thumb can slide across it ---------- */
 #touch #steer { grid-column:1 / -1; display:flex; gap:8px; padding:10px; margin:0 0 -10px -10px; touch-action:none; user-select:none; -webkit-user-select:none; }
@@ -295,7 +295,6 @@ body.roam #clockChip, body.roam #bar { display:none; }
 .cuppick strong { font-size:18px; }
 .cuppick span { font-weight:600; }
 .cuppick small { color:var(--hot); font-weight:700; font-size:13px; }
-#cupLevel { width:auto; padding:6px 8px; margin:0; border-radius:3px; border:1px solid var(--edge); background:#1a2036; color:#fff; }
 .table { list-style-position:inside; padding:0; margin-top:8px; font-variant-numeric:tabular-nums; }
 .table li { padding:5px 10px; border-bottom:1px solid var(--edge); font-size:15px; }
 .table b { float:right; }

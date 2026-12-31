@@ -15,8 +15,11 @@ let day = keep("goals"), dirty = false;                 // today only: { day, n:
 
 // A new day starts with an empty page.
 function page() { const d = today(); if (day.day !== d) day = { day: d, n: {}, done: [] }; return day; }
-export function add(what, n = 1) { const p = page(); all[what] = (all[what] || 0) + n; p.n[what] = (p.n[what] || 0) + n; dirty = true; }
-export function most(what, v) { const p = page(); if (v > (all[what] || 0)) { all[what] = v; dirty = true; } if (v > (p.n[what] || 0)) { p.n[what] = v; dirty = true; } }
+// While friends take turns on this device, nothing is counted: rest(true) stops it and rest(false) starts it again.
+let resting = false;
+export const rest = on => { resting = on; };
+export function add(what, n = 1) { if (resting) return; const p = page(); all[what] = (all[what] || 0) + n; p.n[what] = (p.n[what] || 0) + n; dirty = true; }
+export function most(what, v) { if (resting) return; const p = page(); if (v > (all[what] || 0)) { all[what] = v; dirty = true; } if (v > (p.n[what] || 0)) { p.n[what] = v; dirty = true; } }
 export function save() { if (!dirty || save.off) return; dirty = false; store.set("stats", all); store.set("goals", day); }
 // Forget what is not saved yet. Used just before the saved data is replaced or deleted.
 export function drop() { dirty = false; save.off = true; }

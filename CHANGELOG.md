@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Take turns on one screen
+
+- Two to four players can share one device. Everyone drives the same tracks, one after another, against the ghosts of those who went before.
+- Each player has a colour, so nobody types a name. The quickest gets the most points, and the last screen is a podium.
+- Nothing from a shared game changes your own best times, medals or goals.
+
 ## 2026-12-31: Better jumps and fairer crashes in the open maps
 
 - Ramp jumps in the open maps no longer come out long or short by luck. The same run-up now always gives the same jump.
