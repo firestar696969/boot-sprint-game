@@ -56,7 +56,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { $, clamp, lerp, turnTo, store } from "./util.js";
-import { blades, buildTrack, routeOf, grain, steel, tilt, ROAD, STEP } from "./track.js";
+import { blades, buildTrack, routeOf, grain, steel, tilt, PAD, ROAD, STEP } from "./track.js";
 import { BIOMES, TOUR, describe, lookOf, STORM_AIR } from "./places.js";
 import { carLights } from "./night.js";
 import { makeTach, revs } from "./tach.js";
@@ -423,6 +423,11 @@ function hitCar(c, nx, nz, deep, glance) {
   track.traffic.bump(c, sx, sz);
 }
 
+// Driving over a blue pad gives a free boost, on the tracks and in the open maps.
+const rollPads = () => {
+  for (const pad of track.pads) if (!P.air && Math.hypot(pad.x - P.x, pad.z - P.z) < PAD && P.boost < .9) boost(1.1, "BOOST PAD");
+};
+
 // Free roam's part of each step: bumping into things, the edge of the map, ramps and finds.
 function roamStep(dt, gas) {
   // Push the car out of something and glance off it. (nx, nz) points away from the thing.
@@ -448,6 +453,7 @@ function roamStep(dt, gas) {
   const far = Math.hypot(P.x, P.z);
   if (far > track.edge) glance(-P.x / far, -P.z / far, far - track.edge);
   fall(dt, track.heightAt(P.x, P.z), Math.atan2(P.vx, P.vz));
+  rollPads();
   suspend(dt);
   const news = track.update(P, dt, tag.on), fell = track.fallen();
   if (fell) { add("smash", fell); crunch(fell); shake = Math.max(shake, .12); if (gfx.settings.particles) for (let k = 0; k < 4; k++) fx.spark(P.x + Math.sin(P.h) * 2, P.y + .8, P.z + Math.cos(P.h) * 2, P.vx * .7, P.vz * .7); }
@@ -634,8 +640,7 @@ function step(dt) {
   suspend(dt);
 
   // Boost pads, obstacles and rival cars.
-  // Driving over a blue pad gives a free boost.
-  for (const pad of track.pads) if (!P.air && Math.hypot(pad.x - P.x, pad.z - P.z) < 3 && P.boost < .9) boost(1.1, "BOOST PAD");
+  rollPads();
   for (const hz of track.hazards) {
     for (const r of rivalsNow()) if (!hz.hit && Math.abs(r.i - hz.i) < 3 && r.y - hz.y < 1.6 && Math.hypot(hz.x - r.x, hz.z - r.z) < 2) {       // a rival gets one wrong too
       const h = r.car.rotation.y; hz.hit = true; hz.fly = { x: Math.sin(h) * r.v * .7, y: 9, z: Math.cos(h) * r.v * .7 }; hits.push({ at: clock, hz, fly: { ...hz.fly } }); clip(r, barge(CARS[r.body])); if (Math.abs(r.i - P.i) < 45) crunch(2);

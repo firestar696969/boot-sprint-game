@@ -7,7 +7,7 @@
 //
 // They live in road coordinates: how far along the road (at, in road samples), and how far across it (off, metres from the
 // middle, positive to the right). So they can never get lost or stuck, whatever the track looks like.
-import { STEP } from "./track.js";
+import { PAD, STEP } from "./track.js";
 import { clamp, lerp, turnTo } from "./util.js";
 
 const EDGE = 6.5;                 // how far from the middle of the road they go at most, in metres
@@ -156,7 +156,7 @@ export function raceStep(r, cars, track, dt) {
   if (r.nitro > 0) r.nitro -= dt;
   else if (r.tank > .5 && r.v > 25 && r.at < track.finish && !r.oops && lag > -.6 && [.2, .7, 1.2, 1.7].every(t => Math.abs(bendAt(t)) < .005) && (lag > .25 || (me && Math.abs(behindMe) < 40)) && chance(dt * 1.6)) { r.nitro = 1.1; r.tank -= .5; }
   r.chasing = r.nitro > 0; if (r.chasing) want = want * 1.03 + 5; if (r.tow) want += 2.5;
-  for (const pad of track.pads) if (Math.abs(pad.i - r.at) < 1.2 && Math.hypot(pad.x - r.x, pad.z - r.z) < 3 && r.nitro < .5) r.nitro = .6;
+  for (const pad of track.pads) if (Math.abs(pad.i - r.at) < 1.2 && Math.hypot(pad.x - r.x, pad.z - r.z) < PAD && r.nitro < .5) r.nitro = .6;
 
   /* Room for the others. Whoever is beside them keeps their space, so the line has to give way. */
   let to = clamp(line + aim, -EDGE, EDGE);

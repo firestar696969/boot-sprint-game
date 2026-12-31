@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Better boosts on every map
+
+- Every boost on every track has a better place: on firm road, on a straight or at the way out of a bend, and never next to a barrier or on loose ground.
+- The four open maps have boosts too, 42 in all, in both lanes of the ring roads.
+- Boosts are bigger, lie on a dark strip so you see them sooner, and show as blue dots on the little map.
+- Roads, medal times and your saved times stay the same.
+
 ## 2026-12-31: A shorter start screen, and phones
 
 - The start screen has half as many choices and fits on every normal screen. Cups, challenges, the track builder and a surprise track are now under More races, and Controls is in Settings, so you can also open it from the pause screen.

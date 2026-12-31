@@ -33,6 +33,8 @@ export function makeMap(canvas) {
       if (e.kind === "trial" && x > -5 && x < W + 5 && y > -5 && y < H + 5) { g.strokeStyle = "#35d6ff"; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.stroke(); }
       if (e.kind === "drift") { g.lineWidth = 4; g.strokeStyle = "#b56bff"; g.beginPath(); for (let i = 0; i <= 8; i++) { const a = e.from + (e.to - e.from) * i / 8; g.lineTo(X(Math.sin(a) * e.r), Y(Math.cos(a) * e.r)); } g.stroke(); }
     }
+    // Boost pads: small bright blue squares.
+    g.fillStyle = "#35d6ff"; for (const p of open.pads) { const x = X(p.x), y = Y(p.z); if (x > 0 && x < W && y > 0 && y < H) g.fillRect(x - 2, y - 2, 4, 4); }
     // Things to knock over: little white squares.
     g.fillStyle = "#ffffff"; for (const s of open.smash.sites) { const x = X(s.x), y = Y(s.z); if (x > 0 && x < W && y > 0 && y < H) g.fillRect(x - 2, y - 2, 4, 4); }
     const aim = open.events.target;
@@ -68,6 +70,7 @@ export function makeMap(canvas) {
         r.lineWidth = width; r.strokeStyle = colour; r.beginPath();
         pts.forEach((p, i) => i ? r.lineTo(toX(p), toY(p)) : r.moveTo(toX(p), toY(p))); r.stroke();
       }
+      r.fillStyle = "#0a84c6"; for (const p of track.pads) { r.beginPath(); r.arc(toX(p), toY(p), 2.6, 0, Math.PI * 2); r.fill(); }      // boost pads
       const end = pts.at(-1); r.fillStyle = "#ffd21f"; r.fillRect(toX(end) - 5, toY(end) - 3, 10, 6);     // finish line
     },
     draw(player, rivals, paint) {

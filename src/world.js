@@ -5,7 +5,7 @@
 // The ground is flat. x and z are across the ground, the middle of the map is (0, 0).
 // Three roads run out from the middle to a ring road; everything off the road is loose ground.
 import * as THREE from "three";
-import { clearTrack, makeSky, solid, steel, grain, blades, tinted } from "./track.js";
+import { padMeshes, clearTrack, makeSky, solid, steel, grain, blades, tinted } from "./track.js";
 import { shape, shaded, grass, cube, glowing, BIOMES, nightOf, PLANTS, LANDMARKS, STORM_AIR, makeTowers } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot, bothSides } from "./util.js";
 import { makeEvents } from "./events.js";
@@ -313,6 +313,15 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     return { k, a, far };
   });
 
+  // Boost pads on the ring roads, one in each lane, pointing the way that lane goes. They keep to the stretch between a
+  // drift zone's crossroads and the next zone, and away from the speed traps, so they never spoil an event's score.
+  const pads = [], arrows = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(0x35d6ff).multiplyScalar(2.4), side: THREE.DoubleSide })), plate = own(new THREE.MeshLambertMaterial({ color: 0x10182a, side: THREE.DoubleSide }));
+  for (const r of map.rings) if (r > 130) for (let k = 0; k < 3; k++) for (const [turn, way] of [[1.42, 1], [1.8, -1]]) {
+    const a = k * Math.PI * 2 / 3 + turn, h = a + way * Math.PI / 2, off = 3, cx = Math.sin(a) * r - Math.cos(h) * off, cz = Math.cos(a) * r + Math.sin(h) * off; if (nearRamp(cx, cz) || wet(cx, cz)) continue;
+    const spot = (side, ahead) => [cx + Math.sin(h) * ahead - Math.cos(h) * side, .04, cz + Math.cos(h) * ahead + Math.sin(h) * side];
+    for (const m of padMeshes(spot, arrows, plate)) world.add(m); pads.push({ i: 0, x: cx, z: cz });
+  }
+
   // Gold wheels to find: some on the roads, more out in the open, one high above each region's ramp.
   const found = new Set((store.get("wheels" + save) || []).filter(n => Number.isInteger(n)));
   const spots = [];
@@ -382,7 +391,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   let region = 0, was = null, jump = null, spin = 0, floating = null;
 
   return {
-    id: MAPS[id] ? id : "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
+    id: MAPS[id] ? id : "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads, hazards: [], slices: [],
     biome, biomeName: NAMES[0], placeAt: p => NAMES[regionOf(p.x, p.z)], world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
     heightAt,
     events, traffic, smash, lamps, night, weather, fallen: () => smash.count() + lamps.count(), count: () => `${found.size}/${wheels.length} wheels, ${events.won()}/${events.events.length} events`,

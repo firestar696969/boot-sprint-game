@@ -14,7 +14,7 @@ import { makeWater } from "./water.js";
 import { paintSky, cloudy } from "./clouds.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
-import { clamp, mat, box, signSheet, rng, hash, turnTo, softDot, softGlow } from "./util.js";
+import { clamp, lerp, mat, box, signSheet, rng, hash, turnTo, softDot, softGlow } from "./util.js";
 import { PIECES, pointsOf } from "./pieces.js";
 import { pool, makeHeadlights } from "./night.js";
 import { shaded, grass, BIOMES, shapeOf, PLANTS, LANDMARKS, describe, lookOf, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
@@ -289,6 +289,16 @@ export function routeOf(id) {
   const { base, layout, mirror, pieces } = describe(id), R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R();
   const pts = lay(pieces ? plotPieces(pieces) : flip(plot(R, shapeOf(layout)), mirror), shapeOf(layout)).filter((_, i) => i % 8 === 0).map(s => s.pos);
   drawn.set(id, pts); return pts;
+}
+
+// What a boost pad looks like, here and in the open maps: three arrows on a dark strip. spot(side, ahead) says where a point of the pad is.
+export const PAD = 3.6;                                  // how close to its middle a car has to come, in metres
+export function padMeshes(spot, bright, dark) {
+  const mid = spot(0, 0), arrow = k => new THREE.Shape([[0, 2.4], [2.2, -1.2], [2.2, -2.8], [0, .8], [-2.2, -2.8], [-2.2, -1.2]].map(([x, y]) => new THREE.Vector2(x, y + k * 3.1 - 2.9)));
+  return [[new THREE.PlaneGeometry(5.2, 12, 2, 8), dark, .05], [new THREE.ShapeGeometry([0, 1, 2].map(arrow)), bright, .1]].map(([g, material, up]) => {
+    const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const [x, y, z] = spot(p.getX(i), p.getY(i)); p.setXYZ(i, x - mid[0], y + up - mid[1], z - mid[2]); }
+    g.computeVertexNormals(); g.computeBoundingSphere(); const m = new THREE.Mesh(g, material); m.position.set(...mid); return m;      // it stands where it lies, so it is filed with the scenery around it
+  });
 }
 
 // Build the whole track for one id. The numbered steps below go in order.
@@ -671,29 +681,8 @@ export function buildTrack(scene, id, old) {
   cps.forEach((i, k) => gantry(i, "CHECKPOINT " + (k + 1), "#ff7a1a"));
   gantry(finish, "FINISH", "#3d8bff");
 
-  // A tilted holder for things lying on the road, so they follow the banking.
-  const lie = (object, i, off, lift) => {
-    const s = S[i];
-    object.position.copy(s.pos).addScaledVector(s.r, off); object.position.y = Math.max(s.y, S[i + 2].y) + tilt(s, off) + lift;
-    object.rotation.order = "YXZ"; object.rotation.set(0, Math.atan2(s.t.x, s.t.z), Math.atan(s.bank));
-    world.add(object);
-  };
-
-  // 6. Boost pads: bright arrows on the road that give a burst of speed.
-  const chevron = new THREE.Shape([[0, 1.2], [1.8, -.6], [1.8, -1.4], [0, .4], [-1.8, -1.4], [-1.8, -.6]].map(a => new THREE.Vector2(...a)));
-  const pads = [], padMat = Object.assign(new THREE.MeshBasicMaterial({ color: new THREE.Color(0x35d6ff).multiplyScalar(2.4), side: THREE.DoubleSide }), { userData: { own: true } });
-  for (let k = 0; k < 9; k++) {
-    const i = along(.05 + k * .105 + R() * .03), s = S[i]; if (s.lift || S[i + 6].lift) continue;
-    const off = clamp(s.curve * 260, -4, 4), g = new THREE.Group();
-    for (let a = 0; a < 3; a++) {
-      const m = new THREE.Mesh(new THREE.ShapeGeometry(chevron), padMat);
-      m.rotation.x = Math.PI / 2; m.position.z = a * 2 - 2; g.add(m);
-    }
-    lie(g, i, off, .12);
-    pads.push({ i, x: g.position.x, z: g.position.z });
-  }
-
-  // 7. Obstacles: striped road barriers. Steer around them. They keep out of the sharpest part of a bend too.
+  const usual = Array.from({ length: 9 }, (_, k) => along(.05 + k * .105 + R() * .03));       // the usual places of the boost pads, chosen before the barriers' (see 7)
+  // 6. Obstacles: striped road barriers. Steer around them. They keep out of the sharpest part of a bend too.
   const stripes = [.65, 1.3].flatMap(y => [0, 1, 2, 3, 4, 5].map(n => [cube(.4, .42, .2), n % 2 ? 0xf7f4ee : 0xe0262c, -1 + n * .4, y, 0]));
   const legs = [-1, 1].flatMap(x => [[cube(.14, 1.55, .14), 0x2a2f38, x, .78, .14], [cube(.3, .1, .8), 0x2a2f38, x, .05, .14], [cube(.22, .22, .22), 0xffb21f, x, 1.66, .14]]);
   const hazards = [], barrier = shape([...stripes, ...legs]);
@@ -705,7 +694,32 @@ export function buildTrack(scene, id, old) {
     hazards.push({ i, x: g.position.x, z: g.position.z, y: g.position.y, off, mesh: g });
   }
 
+  // 7. Boost pads: a dark strip with bright arrows that gives a burst of speed. A burst is only worth something with open
+  // road ahead of it, so each one looks for a good spot up to 110 m from its usual place: at the way out of a bend or on a straight, on
+  // firm road, clear of jumps, landings, checkpoints, barriers and the other pads.
+  const pads = [], padMat = Object.assign(new THREE.MeshBasicMaterial({ color: new THREE.Color(0x35d6ff).multiplyScalar(2.4), side: THREE.DoubleSide }), { userData: { own: true } }), plate = Object.assign(new THREE.MeshLambertMaterial({ color: 0x10182a, side: THREE.DoubleSide }), { userData: { own: true } });
+  // How many samples a car on a boost (about 62 m/s) can stay flat out from sample i, before it must brake for a bend. 65 is as far as it looks.
+  const open = i => { for (let j = i + 4; j < i + 65; j++) if (62 * 62 > 26 / Math.max(1e-4, Math.abs(S[Math.min(n, j)].curve)) + 34 * (j - i) * STEP) return j - i; return 65; };
+  usual.forEach((at, k) => {
+    let best = null;
+    for (let i = Math.max(start + 22, at - 55); i <= Math.min(finish - 22, at + 55); i++) {
+      if (S.slice(i - 4, i + 6).some(q => q.patch) || S.slice(Math.max(0, i - 32), i + 20).some(q => q.lift) || cps.some(c => Math.abs(c - i) < 8) || pads.some(p => Math.abs(p.i - i) < 42)) continue;
+      // Which side: where a car drifts to on the way out of a bend, or else left, right and middle in turn, so there is something to steer for.
+      let turned = 0; for (let j = i - 26; j < i - 2; j++) turned += S[Math.max(0, j)].curve * STEP;
+      const out = Math.abs(turned) > .35, want = out ? -Math.sign(turned) * 2.9 : [-3, 3, 0][k % 3];
+      const off = [want, 0, 3, -3].find(o => !hazards.some(h => h.i > i - 8 && h.i < i + 34 && Math.abs(h.off - o) < 3.9)); if (off === undefined) continue;
+      const score = open(i) + (out ? 14 : 0) - Math.abs(S[i].curve) * 1400 - Math.abs(i - at) * .12;
+      if (!best || score > best.score) best = { i, off, score };
+    }
+    if (!best) return;
+    const { i, off } = best, s = S[i];
+    // The strip follows the road over hills and through banking. side = metres across from the middle of the pad, ahead = metres along it.
+    const spot = (side, ahead) => { const j = i + ahead / STEP, a = S[Math.floor(j)], b = S[Math.floor(j) + 1], f = j - Math.floor(j), o = off + side; return [lerp(a.pos.x + a.r.x * o, b.pos.x + b.r.x * o, f), lerp(a.y + tilt(a, o), b.y + tilt(b, o), f), lerp(a.pos.z + a.r.z * o, b.pos.z + b.r.z * o, f)]; };
+    for (const m of padMeshes(spot, padMat, plate)) world.add(m);
+    pads.push({ i, off, x: s.pos.x + s.r.x * off, z: s.pos.z + s.r.z * off });
+  });
+
   signs.paint();
-  bake(world, slice, [padMat, signs.surface]);
+  bake(world, slice, [padMat, plate, signs.surface]);
   return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, mirror, wet, night: !!biome.night, lights: biome.night ? makeHeadlights(world) : null, beside, world, sky, extra, slices: [...slices.values()] };
 }
