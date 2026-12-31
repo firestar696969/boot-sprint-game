@@ -1,0 +1,82 @@
+// All sound is made in code with the Web Audio API, so there are no audio files.
+//   engine   two buzzing tones whose pitch follows the revs and gear on the dial
+//   screech  narrow bands of noise while the tyres slide
+//   scrape   hissy noise while rubbing along a guardrail
+//   whoosh   a rising rush of noise when a boost starts
+// Browsers only allow sound after a press or tap, so main.js calls audioInit() on the first one.
+import { revs } from "./tach.js";
+import { store, clamp } from "./util.js";
+
+let ac, master, noise, engine, engine2, tone, engineGain, screech1, screech2, screechGain, scrapeGain, windGain, windFilter;
+// Mute and volume are remembered in this browser.
+export const sound = { muted: !!store.get("muted"), volume: clamp(store.get("volume") ?? .7, 0, 1) };
+export function setSound(changes) {
+  Object.assign(sound, changes);
+  store.set("muted", sound.muted); store.set("volume", sound.volume);
+  if (master) master.gain.value = sound.muted ? 0 : sound.volume * 1.4;
+}
+
+// Small helpers: make a volume or filter node, and a sound of looping noise.
+const node = (type, props, ...chain) => {
+  const n = type === "gain" ? ac.createGain() : ac.createBiquadFilter();
+  if (type !== "gain") n.type = type;
+  for (const [k, v] of Object.entries(props)) n[k].value = v;
+  return n;
+};
+const loop = () => { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; s.start(); return s; };
+
+// Build every sound once. They all stay running and are turned up and down as needed.
+export function audioInit() {
+  if (ac) return void (ac.state === "suspended" && ac.resume());
+  const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  ac = new C();
+  master = node("gain", {}); master.connect(ac.destination); setSound({});
+
+  // The engine.
+  tone = node("lowpass", { frequency: 600 }); engineGain = node("gain", { gain: 0 });
+  tone.connect(engineGain).connect(master);
+  engine = ac.createOscillator(); engine.type = "sawtooth"; engine.connect(tone); engine.start();
+  engine2 = ac.createOscillator(); engine2.type = "square"; const soft = node("gain", { gain: .35 }); engine2.connect(soft).connect(tone); engine2.start();
+
+  // A second of random noise, used for screeching, scraping and wind.
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  screech1 = node("bandpass", { frequency: 1250, Q: 14 }); screech2 = node("bandpass", { frequency: 2100, Q: 18 }); screechGain = node("gain", { gain: 0 });
+  loop().connect(screech1).connect(screechGain); loop().connect(screech2).connect(screechGain); screechGain.connect(master);
+  scrapeGain = node("gain", { gain: 0 }); loop().connect(node("highpass", { frequency: 2600 })).connect(scrapeGain).connect(master);
+  windFilter = node("bandpass", { frequency: 500, Q: .7 }); windGain = node("gain", { gain: 0 }); loop().connect(windFilter).connect(windGain).connect(master);
+}
+
+// A short tone for countdowns, call-outs, pickups and bumps.
+export function beep(f, d = .15, v = .08) {
+  if (!ac || sound.muted) return;
+  const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f;
+  g.gain.setValueAtTime(v, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d);
+  o.connect(g).connect(master); o.start(); o.stop(ac.currentTime + d);
+}
+
+// The rush when nitro or a boost kicks in: noise swept upwards, fading out.
+export function whoosh() {
+  if (!ac || sound.muted) return;
+  const t = ac.currentTime, s = ac.createBufferSource(), f = node("bandpass", { Q: 1.3 }), g = ac.createGain();
+  s.buffer = noise;
+  f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(3200, t + .45);
+  g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.3, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + .9);
+  s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + .95);
+}
+
+// Called every frame. speed is in metres per second; slide is how sideways the tyres are (0 to 1).
+export function engineSound(on, speed = 0, slide = 0, boosting = false, scraping = false) {
+  if (!ac) return;
+  const t = ac.currentTime, set = (param, v, ease = .04) => param.setTargetAtTime(v, t, ease);
+  const { gear, rpm } = revs(speed * 3.6);
+  const f = 42 + rpm * 118 + gear * 6 + (boosting ? 22 : 0);
+  set(engine.frequency, f); set(engine2.frequency, f * .5); set(tone.frequency, 380 + rpm * 900);
+  set(engineGain.gain, on ? .04 + rpm * .02 : 0);
+  // A little wobble stops the squeal sounding like a whistle.
+  set(screech1.frequency, 1150 + slide * 250 + Math.random() * 120); set(screech2.frequency, 2000 + Math.random() * 220);
+  set(screechGain.gain, on ? slide * .5 : 0, .05);
+  set(scrapeGain.gain, on && scraping ? .07 : 0, .02);
+  set(windFilter.frequency, 400 + speed * 10); set(windGain.gain, on ? (boosting ? .09 : speed * .0006) : 0, .08);
+}

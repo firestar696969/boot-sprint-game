@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Security: the game only loads its own files. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' wss://*.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- Search engines and link previews read the next few lines. -->
+<title>Boot Sprint: Free Daily 3D Racing Game</title>
+<meta name="description" content="Play Boot Sprint, a free daily 3D racing game in your browser. Race three rivals on a new track every day, drift for boosts and beat your own ghost. No account needed.">
+<meta name="keywords" content="daily racing game, free browser racing game, 3D driving game, drift game, time trial game">
+<meta name="theme-color" content="#1f6feb">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Boot Sprint: free daily 3D racing game">
+<meta property="og:description" content="A new 3D track every day. Race three rivals, drift for boosts and beat your ghost.">
+<meta property="og:image" content="https://firestar696969.github.io/boot-sprint-game/og.png">
+<meta property="og:url" content="https://firestar696969.github.io/boot-sprint-game/">
+<!-- The one true address of the game. Change it (and og:url, og:image, sitemap.xml) if the site moves. -->
+<link rel="canonical" href="https://firestar696969.github.io/boot-sprint-game/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<!-- Describes the game to search engines. -->
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"Boot Sprint","description":"A free daily 3D racing game played in the browser, against three computer rivals.","genre":"Racing","gamePlatform":"Web browser","applicationCategory":"Game","playMode":["SinglePlayer","MultiPlayer"],"typicalAgeRange":"13-","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+</head>
+<body>
+<!-- The 3D picture, then the on-screen numbers shown while racing. -->
+<div id="hud">
+  <div id="rush"></div>
+  <div id="bar"><div id="progress"></div></div>
+  <div class="chip" id="partsChip"><span id="place">1st</span> <span id="gap"></span></div>
+  <div id="meter" aria-label="Nitro"><div id="charge"></div></div>
+  <div id="meterName" aria-hidden="true">NITRO</div>
+  <div class="chip" id="clockChip"><span id="time">0:00.00</span></div>
+  <div id="speedChip"><canvas id="tach" width="150" height="150" aria-hidden="true"></canvas><div class="read"><span id="gear" aria-hidden="true">N</span><span id="speed">0</span><small>km/h</small></div></div>
+  <div class="chip" id="fps" hidden></div>
+  <canvas id="map" width="120" height="260" aria-hidden="true"></canvas>
+  <div id="turn"></div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="tip" aria-live="polite"></div>
+  <button id="pauseBtn">Pause</button>
+</div>
+<button id="mute">Sound on</button>
+
+<!-- Menu screens. Only the one with class "on" is visible. -->
+<main>
+<canvas id="game" role="img" aria-label="3D racing game view"></canvas>
+<!-- The title screen: ways to play, your car, colour and best times. -->
+<section class="screen on" id="title"><div class="panel">
+  <h1 data-name>Boot Sprint</h1>
+  <p>A free daily 3D racing game. Race three rivals on a new track every day. Drift to fill your nitro and beat your own ghost.</p>
+  <p id="challenge" class="callout" hidden></p>
+  <div class="row"><button class="primary" id="daily">Race today's track</button><button id="roam">Free roam</button><button id="mpOpen">Play with friends</button><button id="random">Practice track</button><button id="toToday" hidden>Today's track</button><button data-go="help">Controls</button><button data-gfx>Graphics</button></div>
+  <p id="carLabel">Your car</p>
+  <div class="row" id="cars" role="group" aria-labelledby="carLabel"></div>
+  <p class="fine" id="carNote" role="status"></p>
+  <p id="paintLabel">Your car colour</p>
+  <div class="row swatches" id="paints" role="group" aria-labelledby="paintLabel"></div>
+  <label class="check" id="autoRow"><input type="checkbox" id="auto"> Accelerate for me</label>
+  <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
+  <p id="bestLine"></p>
+  <ul id="titleMedals" class="medals" aria-label="Rivals and medal times on this track"></ul>
+  <p id="streakLine"></p>
+  <p>For ages 13 and up. No account needed.</p>
+  <noscript><p>Turn on JavaScript to play.</p></noscript>
+  <p id="nogl" hidden>This browser can't show 3D graphics (WebGL), so the game can't start.</p>
+</div></section>
+
+<!-- Private rooms for friends. The networking is in src/net.js. -->
+<section class="screen" id="mp"><div class="panel">
+  <h2>Play with friends</h2>
+  <p id="mpNote" role="status"></p>
+  <!-- Said before anyone can join: who handles the messages. -->
+  <p class="fine" id="mpWho">Playing together uses <strong>Supabase</strong>, another company, to pass messages between players. It receives your <strong>internet (IP) address</strong>, basic details about your browser, a random number for this visit, your car and its colour, and where your car is. Other players see only your car. There is no chat and no names. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p>
+  <!-- A plain age question, asked once. Only a yes or no is kept, on this device. -->
+  <div id="mpAge" hidden>
+    <p id="ageAsk">Before playing together: when were you born?</p>
+    <div class="row" role="group" aria-labelledby="ageAsk"><label class="check">Month <select id="ageMonth"><option value="">Choose</option></select></label><label class="check">Year <input type="text" inputmode="numeric" id="ageYear" maxlength="4" autocomplete="off"></label><button id="ageGo">Continue</button></div>
+  </div>
+  <div id="mpOut" hidden>
+    <div class="row"><button class="primary" id="mpCreate">Create a room</button></div>
+    <div class="row"><label class="check">Room code <input type="text" id="mpCode" maxlength="120" autocomplete="off" spellcheck="false"></label><button id="mpJoin">Join</button></div>
+  </div>
+  <div id="mpIn" hidden>
+    <p class="big" id="mpRoom"></p>
+    <ul id="mpList" aria-label="Players in the room"></ul>
+    <div class="row"><button class="primary" id="mpRace">Race together</button><button id="mpRoam">Free roam together</button></div>
+    <div class="row"><button id="mpCopy">Copy invite link</button><button id="mpLeave">Leave room</button></div>
+    <p class="fine">Up to 4 players. Cars pass through each other.</p>
+  </div>
+  <div class="row"><button data-go="title">Back</button></div>
+</div></section>
+
+<!-- The controls help screen. -->
+<section class="screen" id="help"><div class="panel">
+  <h2>Controls</h2>
+  <ul>
+    <li>W or ↑: accelerate. S or ↓: brake and reverse.</li>
+    <li>A D or ← →: steer.</li>
+    <li>Drift: tap Space, S or ↓ while turning. Keep steering to stay sideways. Drifting fills your NITRO tank.</li>
+    <li>Shift: use a third of the tank for a boost.</li>
+    <li>Hold a long drift, then let go for a free boost (blue smoke, then orange, then pink, gets bigger).</li>
+    <li>Press accelerate just before GO for a flying start.</li>
+    <li>Drive over the blue arrows for speed. Dodge the barriers.</li>
+    <li>Follow close behind a rival to slipstream, then slingshot past.</li>
+    <li>Passing just beside a barrier gives a near-miss boost.</li>
+    <li>Land straight after a jump for a bonus boost.</li>
+    <li>R: back to last checkpoint. F: restart. C: change camera. Esc: pause.</li>
+    <li>On a phone, use the on-screen buttons. "Accelerate for me" holds the gas so you only steer, drift, brake and use nitro.</li>
+    <li>Choppy or too shaky? Open Graphics on the start screen or pause menu.</li>
+    <li>Game controller: right trigger or A to go, left trigger or B to brake, X to drift, LB or RB for nitro, Y to reset, Start to pause.</li>
+    <li>Enter: start, or race again.</li>
+    <li>Free roam: no clock. Find 24 gold wheels, try the ramps and speed traps. R puts you back on a road.</li>
+  </ul>
+  <p>The game has no accounts, ads or tracking. Your best times, streak and settings are saved in your own browser. Nothing is sent anywhere unless you join a room to play with friends.</p>
+  <p><a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a> and <a href="THIRD-PARTY-LICENSES.txt">software licences</a></p>
+  <div class="row"><button data-go="title">Back</button></div>
+</div></section>
+
+<!-- Graphics settings. The presets and what they do are in src/graphics.js. -->
+<section class="screen" id="gfx"><div class="panel">
+  <h2>Graphics</h2>
+  <div class="row presets" role="group" aria-label="Quality preset"><button data-preset="low">Low</button><button data-preset="medium">Medium</button><button data-preset="high">High</button></div>
+  <label class="check"><input type="checkbox" id="gfx-shadows"> Shadows</label>
+  <label class="check"><input type="checkbox" id="gfx-glow"> Glow on lights and sun</label>
+  <label class="check"><input type="checkbox" id="gfx-shake"> Camera shake</label>
+  <label class="check"><input type="checkbox" id="gfx-particles"> Smoke and sparks</label>
+  <label class="check"><input type="checkbox" id="gfx-fps"> Show frame rate</label>
+  <p id="gfxNote" role="status"></p>
+  <div class="row"><button class="primary" id="gfxBack">Back</button><button id="gfxAuto" hidden>Pick for me</button></div>
+</div></section>
+
+<!-- The results screen after a race. -->
+<section class="screen" id="results"><div class="panel">
+  <h2 id="resTitle">Finished</h2>
+  <p class="big" id="resTime"></p>
+  <p id="resNote"></p>
+  <p id="resGoal"></p>
+  <p id="resChallenge" class="callout"></p>
+  <ul id="resSplits" class="splits" aria-label="Time against your best, part by part" hidden></ul>
+  <p id="resStreak"></p>
+  <ul id="resFriends" class="splits" aria-label="Friends' times" hidden></ul>
+  <ul id="resMedals" class="medals" aria-label="Medal times"></ul>
+  <div class="row"><button class="primary" id="again">Race again</button><button id="share">Copy result</button><button data-go="title">Menu</button></div>
+</div></section>
+
+<!-- The pause screen. -->
+<section class="screen" id="pause"><div class="panel">
+  <h2>Paused</h2>
+  <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
+  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button data-gfx>Graphics</button><button data-go="title">Menu</button></div>
+</div></section>
+</main>
+
+<!-- Buttons for phones and tablets. -->
+<div id="touch">
+  <div><button data-k="left" aria-label="Steer left">◀</button><button data-k="right" aria-label="Steer right">▶</button><button id="tReset" aria-label="Back to checkpoint">↺</button></div>
+  <div><button data-k="drift" aria-label="Drift">Drift</button><button data-k="gas" aria-label="Accelerate">Gas</button><button data-k="brake" aria-label="Brake">Brake</button><button id="tNitro" aria-label="Nitro boost">Nitro</button></div>
+</div>
+<!-- game.js is built from src/. Edit the files there, not game.js. -->
+<script src="game.js"></script>
+</body>
+</html>

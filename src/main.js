@@ -1,0 +1,994 @@
+/*
+ * Boot Sprint: a daily 3D racing game. This file runs the race itself.
+ *
+ * The rest of the game is split up so it is easier to read:
+ *   config.js   game name and the play-with-friends address   (start here to change things)
+ *   track.js    builds the road and scenery
+ *   car.js      the shapes of the cars
+ *   garage.js   how each car handles and how to unlock it
+ *   tach.js     the speedometer dial
+ *   rivals.js   the three rival drivers and medal times
+ *   effects.js  smoke, dust, flames, tyre marks, speed lines
+ *   graphics.js Low/Medium/High settings, shadows, glow, reflections
+ *   minimap.js  the little map in the corner
+ *   audio.js    engine and sound effects
+ *   coach.js    tips for new players
+ *   progress.js daily streak, times per stretch, "race my time" links
+ *   pad.js      game controllers
+ *   util.js     small helpers
+ *
+ * In 3D space x and z are flat on the ground and y is up. Speeds are metres per second.
+ */
+// The 3D library, then the game's own files (listed above).
+import * as THREE from "three";
+import { CONFIG } from "./config.js";
+import { $, clamp, lerp, turnTo, store } from "./util.js";
+import { buildTrack, grain, steel, tilt, ROAD, STEP } from "./track.js";
+import { makeTach } from "./tach.js";
+import { buildWorld } from "./world.js";
+import { joinRoom, newCode, readCode, MAX_PLAYERS } from "./net.js";
+import { makeCar } from "./car.js";
+import { CARS, winMedal, unlocked, howToUnlock } from "./garage.js";
+import { makeRivals, planRivals, driveRivals } from "./rivals.js";
+import { makeEffects } from "./effects.js";
+import { makeMap } from "./minimap.js";
+import { audioInit, beep, whoosh, engineSound, sound, setSound } from "./audio.js";
+import { makeCoach } from "./coach.js";
+import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink } from "./progress.js";
+import { makePad } from "./pad.js";
+import { makeGraphics, SWITCHES } from "./graphics.js";
+
+/* ---------- the driving "feel": change these numbers to tune the car ---------- */
+const TUNE = {
+  top: 53,          // normal top speed (53 m/s is about 190 km/h)
+  accel: 24,        // how quickly it speeds up
+  brake: 44,
+  grip: 7.5,        // sideways grip on asphalt: higher = less sliding (dirt, sand and ice are in track.js)
+  driftGrip: 2.3,
+  turn: 2.0,        // steering speed
+  driftTurn: 2.3,
+  assist: .35,      // how much a drift follows the bend by itself (0 = not at all)
+  driftFrom: 22,    // slowest speed a drift can start at (about 80 km/h)
+  kick: 1.5,        // how sharply the tail steps out as a drift starts
+  slip: .55,        // widest slide angle in radians, so the car can never spin
+  longDrift: 1,     // drift charge (about seconds) needed to earn a boost on letting go
+  fill: .3,         // how much of the nitro tank one second of drifting fills
+  boostExtra: 16,   // extra top speed while boosting
+  turnInSlow: 16,   // how quickly the nose answers the steering when slow...
+  turnInFast: 11,      // ...and at top speed, where the car's weight resists a little first
+  steady: 1.6       // how firmly a big slide is caught by counter-steering
+};
+
+/* ---------- suspension: the body sits on springs. [stiffness, damping] ---------- */
+const SPRING = { roll: [95, 11], pitch: [120, 13], heave: [190, 13] };
+
+/* ---------- 3D setup ---------- */
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas: $("#game"), antialias: true }); }
+catch (e) { $("#nogl").hidden = false; throw e; }
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;           // soft-edged shadows
+renderer.toneMapping = THREE.ACESFilmicToneMapping;    // film-like colour: bright lights roll off softly
+renderer.toneMappingExposure = 1;
+grain.anisotropy = renderer.capabilities.getMaxAnisotropy();   // keeps the road sharp into the distance
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, 1, .5, 1600);
+const sky = new THREE.HemisphereLight(0xdcecff, 0x55503f, 2.3);      // soft light from the sky and the ground
+scene.add(sky);
+scene.add(new THREE.AmbientLight(0xffd2a0, .35));       // a little warm fill in the shadows
+// The sun follows the car so shadows stay sharp nearby.
+const sun = new THREE.DirectionalLight(0xffc890, 3.3); // low, golden evening sun
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 10, far: 220 });
+sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 1.5;
+scene.add(sun, sun.target);
+const gfx = makeGraphics({ renderer, scene, camera, sun });
+// People who ask their device for less motion get a steady camera.
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- what is happening right now ---------- */
+const map = makeMap($("#map")), tach = makeTach($("#tach"));
+// The car you drive. A car that is not unlocked yet cannot be picked.
+let model = CARS[store.get("car")] && unlocked(store.get("car")) ? store.get("car") : "Comet";
+let car = makeCar(0xffffff, false, model); const ghost = makeCar(0xffffff, true); scene.add(car, ghost);
+const rivals = makeRivals(scene), fx = makeEffects(scene, camera);
+// The colour of your car. Picked on the title screen and remembered on this device.
+const PAINTS = { White: 0xeef1f5, Blue: 0x2f7cf6, Red: 0xe5453b, Green: 0x2fbf71, Black: 0x2a2f38 };
+let paint = PAINTS[store.get("paint")] ? store.get("paint") : "White";
+car.userData.skin.color.set(PAINTS[paint]);
+// Which controls are held down right now. Keyboard, touch and controller all set these.
+const keys = { gas: false, brake: false, left: false, right: false, drift: false };
+const SHOT = 1 / 3;          // one press of nitro uses a third of the tank
+const touch = matchMedia("(pointer: coarse)").matches;
+const coach = makeCoach(touch);
+// "Accelerate for me": on by default on phones, where two thumbs are already busy.
+let auto = store.get("auto") ?? touch;
+let challenge = readChallenge(location.hash);   // a friend's time to beat, if the link had one
+let track = null;
+let state = "menu";          // "menu", "race", "paused" or "done"
+// P is the player: position, heading (h), velocity (vx, vz, vy), i = nearest road sample,
+// plus drift charge and boost time left.
+// rec = this run's path, splits = checkpoint times, best = saved best run, clock = race time,
+// count = countdown, cpNext/lastCp = checkpoints, msgT = how long the message stays up.
+let P, rec, splits, best, clock = 0, count = 0, cpNext = 0, lastCp = 0, msgT = 0, shake = 0, gasAt = null;
+const camPos = new THREE.Vector3();
+// How the car body and the camera are sitting on their springs right now.
+const sus = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, y: 0, yV: 0 };
+let camH = 0, camHV = 0, camSide = 0, camSideV = 0;
+// lean = camera tilt, gapWait = timer for the gap text, camYaw/camSpin = which way the camera
+// faces and how fast it is swinging, roll = road banking, called = last bend called out.
+let lean = 0, gapWait = 0, camYaw = 0, camSpin = 0, roll = 0, called = 0, padOn = false;
+
+/* ---------- friends in a private room (the networking is in net.js) ---------- */
+let room = null, shownEnv = null;
+const friendCars = new Map();                            // one car on screen for each friend
+const rivalsNow = () => room ? [] : rivals;              // computer cars stay home when friends play
+// Friends who are on the same track as you, and whose position has arrived.
+// say() puts a big message in the middle of the screen for a moment.
+const friendsHere = () => room ? [...room.peers.values()].filter(p => p.p && p.k === track.id) : [];
+const say = (t, s = 1.4) => { $("#msg").textContent = t; msgT = s; };
+// Best times and ghosts are saved under a new name whenever the driving rules change, because
+// times set under the old rules would not be a fair race. The old ones are cleared away.
+const bestKey = id => "best4." + id;
+store.drop(k => /^best[23]?\./.test(k));
+const rearWheels = [-1.05, 1.05];   // how far each rear wheel sits to the side of the car
+
+// Build a track (a date, a practice code or "roam") unless it is the one already loaded.
+function load(id) {
+  if (track?.id === id) return;
+  track = id === "roam" ? buildWorld(scene, track) : buildTrack(scene, id, track);
+  if (!track.roam) planRivals(rivals, track);
+  for (const r of rivals) r.car.visible = !track.roam && !room;
+  document.body.classList.toggle("roam", !!track.roam);
+  map.load(track);
+  // Each place has its own evening light.
+  sun.color.set(track.biome.light); sky.color.set(track.biome.fill[0]); sky.groundColor.set(track.biome.fill[1]);
+  // Point the shiny parts of the cars and guardrails at this track's sky.
+  const env = shownEnv = gfx.reflections(track.biome);
+  for (const c of friendCars.values()) shine(c, env);
+  for (const c of [car, ...rivals.map(r => r.car)]) for (const m of c.userData.shiny) { m.envMap = env; m.envMapIntensity = .95; m.needsUpdate = true; }
+  steel.envMap = env; steel.needsUpdate = true;
+  dress(gfx.settings);
+}
+// The extras that follow the graphics setting.
+function dress({ detail }) {
+  if (track) track.extra.visible = detail;
+  for (const c of [car, ...rivals.map(r => r.car)]) c.userData.skin.clearcoat = detail ? 1 : 0;
+}
+gfx.watch(dress);
+
+// Put the car on the road at sample i, standing still.
+function place(i) {
+  const s = track.S[i];
+  P = { x: s.pos.x, y: s.y, z: s.pos.z, h: Math.atan2(s.t.x, s.t.z), vx: 0, vz: 0, vy: 0, i, air: false, airTime: 0, steer: 0, boost: 0, hurt: 0, wrong: 0, draft: 0,
+    // drifting: nitro = the tank (0 to 1), charge = how long this drift has lasted,
+    // latch = which way it goes, loose = time since you stopped steering that way
+    nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, scrape: 0, punch: 0,
+    // yaw = how fast the nose is turning; latG / longG = the sideways and forward forces felt
+    yaw: 0, latG: 0, longG: 0, lead: 0 };
+  for (const k in sus) sus[k] = 0;
+  camPos.set(P.x - s.t.x * 9, P.y + 4.2, P.z - s.t.z * 9);
+  camYaw = P.h; camSpin = 0; camH = P.y; camHV = camSide = camSideV = 0;
+}
+
+// Begin a race: load the track, reset everything and count down from 3.
+function start(id) {
+  audioInit(); load(id);
+  best = track.roam ? null : store.get(bestKey(id)); rec = []; splits = []; clock = 0; count = track.roam ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
+  place(track.roam ? 0 : track.start - 3); fx.clear(); if (!track.roam) driveRivals(rivals, track, 0); resetHazards(); confetti = 0;
+  for (const r of rivals) r.car.visible = !track.roam && !room;
+  for (const r of rivals) r.ahead = false;
+  state = "race"; show(null);
+  if (track.roam) { track.moved(); say("Find the gold wheels", 2.2); } else say("3", 1);
+  beep(440);
+}
+// Put the car back after a crash or a wrong turn (the R key). Your nitro is kept.
+function respawn() {
+  const { nitro, x, z } = P;
+  if (track.roam) {                                        // back to the closest road
+    const q = track.nearestRoad(x, z); place(0); Object.assign(P, { x: q.x, z: q.z, h: q.h });
+    camYaw = q.h; camPos.set(q.x - Math.sin(q.h) * 9, 4.2, q.z - Math.cos(q.h) * 9); track.moved();
+  } else place(lastCp);
+  P.nitro = nitro; beep(220); say(track.roam ? "Back on the road" : "Back to checkpoint");
+}
+// Every boost, however it was earned, gets the whoosh and a punch of extra view width.
+const boost = (secs, text) => { P.boost = Math.max(P.boost, secs); P.punch = 1; if (text) say(text, .9); whoosh(); };
+// Nitro on demand (Shift, the Nitro button, or a controller's shoulder buttons).
+function fireNitro() {
+  if (state !== "race" || count > 0) return;
+  if (P.nitro < SHOT - .001) { say("DRIFT TO FILL NITRO", .7); beep(150, .08); return; }
+  P.nitro = Math.max(0, P.nitro - SHOT); coach.learn("nitro");
+  boost(Math.min(2.6, Math.max(0, P.boost) + 1.3), "NITRO");   // pressing again adds more time
+}
+// A drift is over. A long one pays out a boost, the longer the bigger.
+function endDrift(reward) {
+  const c = P.charge; P.drifting = false; P.charge = 0; P.latch = 0;
+  if (!reward || c < TUNE.longDrift) return;
+  coach.learn("drift");
+  if (c > 2.4) boost(1.7, "MEGA BOOST"); else if (c > 1.7) boost(1.2, "SUPER BOOST"); else boost(.8, "BOOST");
+}
+// Put knocked-over barriers back up.
+function resetHazards() {
+  for (const hz of track.hazards) {
+    hz.hit = false; hz.passed = false;
+    hz.mesh.position.set(hz.x, hz.y, hz.z); hz.mesh.rotation.set(0, Math.atan2(track.S[hz.i].t.x, track.S[hz.i].t.z), 0);
+  }
+}
+// Seconds of finish-line confetti left, then your place in the race and the word for it (1st, 2nd).
+let confetti = 0;
+const position = () => 1 + (room ? friendsHere().filter(f => f.p[6] > P.i).length : rivals.filter(r => r.i > P.i).length);
+const ordinal = n => n + (["th", "st", "nd", "rd"][n] || "th");
+// The closest rival ahead of you, or if you are leading, the closest one behind.
+function gapText() {
+  if (room) return "";
+  const ahead = rivals.filter(r => r.i > P.i).sort((a, b) => a.i - b.i)[0];
+  const r = ahead || [...rivals].sort((a, b) => b.i - a.i)[0];
+  const secs = Math.abs(r.clock - r.times[P.i]).toFixed(1);
+  return ahead ? `${secs} s behind ${r.name}` : `${secs} s ahead of ${r.name}`;
+}
+
+// Move one part of the suspension a step along its spring. "value" and "speed" name it in sus.
+// With reduced motion on, it is fully damped, so nothing bounces.
+function settle(value, speed, target, [stiff, damp], dt) {
+  sus[speed] += ((target - sus[value]) * stiff - sus[speed] * (calm ? 2 * Math.sqrt(stiff) : damp)) * dt;
+  sus[value] += sus[speed] * dt;
+}
+
+// Gravity: stay on the ground, or fly off a ramp and land. "aim" is the way the car should
+// be pointing on landing to earn the clean landing boost.
+function fall(dt, ground, aim) {
+  if (P.y > ground + .25 || (P.air && P.y + P.vy * dt > ground)) {
+    P.air = true; P.airTime += dt; P.vy -= 30 * dt; P.y = Math.max(ground, P.y + P.vy * dt);
+    return;
+  }
+  if (P.air && P.airTime > .25) {
+    if (gfx.settings.particles) for (let k = 0; k < 10; k++) fx.spark(P.x, P.y + .2, P.z, P.vx * .6, P.vz * .6);
+    beep(90, .2); shake = .35;
+    sus.yV -= Math.min(3.4, -P.vy * .22); sus.pitchV += Math.min(.7, -P.vy * .05);     // the springs take the landing
+    if (Math.abs(turnTo(P.h, aim)) < .25 && P.airTime > .45) boost(.6, "CLEAN LANDING");
+  }
+  P.air = false; P.airTime = 0; P.vy = clamp((ground - P.y) / dt, -20, 15); P.y = ground;
+}
+
+// Suspension. Each part is a weight on a spring, pushed towards where the forces put it:
+// the body rolls out of a corner, squats when launching and dives under braking.
+function suspend(dt) {
+  settle("roll", "rollV", clamp(P.latG / 42, -1, 1) * .085, SPRING.roll, dt);
+  settle("pitch", "pitchV", -clamp(P.longG / 36, -1, 1) * .065, SPRING.pitch, dt);
+  settle("y", "yV", P.air ? .06 : -Math.min(.05, Math.abs(P.longG) * .0012), SPRING.heave, dt);
+}
+
+// Free roam's part of each step: bumping into things, the edge of the map, ramps and finds.
+function roamStep(dt, gas) {
+  // Push the car out of something and glance off it. (nx, nz) points away from the thing.
+  const glance = (nx, nz, over) => {
+    P.x += nx * over; P.z += nz * over;
+    const into = P.vx * nx + P.vz * nz; if (into >= 0) return;
+    const speed = Math.hypot(P.vx, P.vz);
+    P.vx -= nx * into; P.vz -= nz * into;
+    const left = Math.hypot(P.vx, P.vz), keep = speed * (1 - clamp((-into - 4) / 80, 0, .35));
+    if (left > 1 && left < keep) { P.vx *= keep / left; P.vz *= keep / left; }
+    // Swing the nose clear, so the car can never stay pinned.
+    if (gas || speed > 8) P.h += Math.sign(turnTo(P.h, Math.atan2(left > 1 ? P.vx : nz, left > 1 ? P.vz : -nx))) * 3 * dt;
+    if (-into > 9 && P.scrape <= 0) { beep(110, .12); shake = Math.min(.5, -into / 40); P.scrape = .25; }
+  };
+  for (const s of track.near(P.x, P.z)) {
+    const dx = P.x - s.x, dz = P.z - s.z, d = Math.hypot(dx, dz), room = s.r + 1.1;
+    if (d < room && d > .01 && P.y < 2.5) glance(dx / d, dz / d, room - d);
+  }
+  const far = Math.hypot(P.x, P.z);
+  if (far > track.edge) glance(-P.x / far, -P.z / far, far - track.edge);
+  fall(dt, track.heightAt(P.x, P.z), Math.atan2(P.vx, P.vz));
+  suspend(dt);
+  const news = track.update(P, dt);
+  if (news) { say(news.text, news.secs); beep(news.tone, .2); }
+  P.wrong = 0;
+}
+
+/* ---------- physics and race rules (runs 120 times a second) ---------- */
+// Counting down: nothing moves yet.
+function step(dt) {
+  if (count > 0) {
+    // Pressing the gas just before "GO" gives a flying start.
+    if (keys.gas && gasAt === null) gasAt = count; if (!keys.gas) gasAt = null;
+    const b = Math.ceil(count); count -= dt;
+    if (Math.ceil(count) < b) {
+      say(count > 0 ? String(Math.ceil(count)) : "GO", .8); beep(count > 0 ? 440 : 880, .25);
+      if (count <= 0 && gasAt !== null && gasAt < .7) { boost(1.1, "PERFECT START"); coach.learn("start"); }
+    }
+    return;
+  }
+  // Run the timers down and read the controls.
+  clock += dt; P.hurt -= dt; P.boost -= dt; P.scrape -= dt; P.tap -= dt; P.punch = Math.max(0, P.punch - dt * 2.5);
+  const gas = keys.gas || (auto && !keys.brake);
+  if (track.roam) track.surface(P);
+  const { S, biome, roam } = track, s = S[P.i];
+  const sin = Math.sin(P.h), cos = Math.cos(P.h);
+  // Split the velocity into "forward" and "sideways". Grip removes sideways speed,
+  // so less grip (or the handbrake) means drifting.
+  let fwd = P.vx * sin + P.vz * cos, lat = P.vx * cos - P.vz * sin;
+  const speedWas = Math.hypot(P.vx, P.vz), courseWas = Math.atan2(P.vx, P.vz);
+  const boosting = P.boost > 0;
+  const drafting = P.draft > .3;
+  const mine = CARS[model], top = TUNE.top + mine.top + (boosting ? TUNE.boostExtra : 0) + (drafting ? 6 : 0);
+  const want = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+  P.steer += (want - P.steer) * Math.min(1, dt * 10);
+
+  if (!P.air) {
+    // Snap drift: tap Space or brake while steering and the tail steps out. It then holds
+    // itself for as long as you keep steering that way (or keep Space held).
+    if (!P.drifting && (keys.drift || keys.brake || P.tap > 0) && want !== 0 && fwd > TUNE.driftFrom) {
+      P.drifting = true; P.latch = want; P.kick = .16; P.loose = 0; P.charge = 0;
+    }
+    if (P.drifting) {
+      if (keys.drift && want !== 0) P.latch = want;          // held: swing it from side to side
+      P.loose = want === P.latch || keys.drift ? 0 : P.loose + dt;
+      // A short grace period, so tapping the arrows to adjust your line does not end it.
+      if (fwd < 14) endDrift(false);
+      else if (P.loose > (want === -P.latch ? .12 : .25)) endDrift(true);
+    }
+    if (P.drifting && Math.abs(P.steer) > .3) {             // only real sliding counts
+      const rate = dt * (.6 + .4 * Math.abs(P.steer));
+      const was = P.charge; P.charge += rate; P.nitro = Math.min(1, P.nitro + rate * TUNE.fill);
+      if (was < TUNE.longDrift && P.charge >= TUNE.longDrift) beep(990, .09, .05);   // boost is ready
+    }
+    const drifting = P.drifting;
+
+    // Speed up, brake, coast and feel the hills.
+    if (gas) {
+      if (fwd < -.5) fwd += TUNE.brake * dt;               // rolling backwards: stop quickly, then go
+      else fwd += (TUNE.accel * mine.accel * (1 - clamp(fwd / top, 0, 1) ** 2.2) + 1) * dt;
+    }
+    if (boosting && fwd < top) fwd = Math.min(top, fwd + 30 * dt);   // a fast push, up to about 250 km/h
+    if (drafting && gas) fwd += 7 * dt;
+    if (keys.brake) fwd -= (fwd > 1 ? (drifting ? 9 : TUNE.brake) : fwd > -12 ? 14 : 0) * dt;
+    if (!gas && !keys.brake) fwd -= fwd * .45 * dt;
+    if (fwd > top) fwd -= (fwd - top) * 1.6 * dt;           // ease back down after a boost
+    if (s.patch && biome.patchName !== "ice" && !boosting) fwd -= fwd * .22 * dt;
+    if (!roam) fwd -= (S[Math.min(track.n, P.i + 2)].pos.y - s.pos.y) * 2.2 * dt * Math.sign(S[P.i].t.x * sin + S[P.i].t.z * cos); // hills
+
+    // Grip: how much of the sideways speed the tyres remove each step. Cars differ here.
+    let grip = s.patch ? biome.grip * mine.loose : TUNE.grip * mine.grip;
+    if (drifting) grip = Math.min(grip, TUNE.driftGrip);
+    let slid = lat * (1 - Math.exp(-grip * dt));
+    lat -= slid;
+    if (drifting) {
+      const widest = Math.max(0, fwd) * Math.tan(TUNE.slip), over = Math.abs(lat) - widest;
+      if (over > 0) { lat = Math.sign(lat) * widest; slid += Math.sign(slid) * over; }
+      fwd += Math.abs(slid) * .55;                          // a drift keeps most of its speed
+    }
+
+    // Steering. It still works a little at walking pace, so you can always turn out of trouble.
+    let bite = clamp(fwd / 12, -1, 1);
+    if (gas && fwd >= -.5 && bite < .4) bite = .4;
+    // rate = how fast the steering asks the nose to turn (radians a second).
+    let rate = P.steer * (drifting ? TUNE.driftTurn : TUNE.turn) * bite / (1 + Math.max(0, fwd - 24) * .013);
+    P.lead = Math.abs(fwd) > 5 ? -Math.atan2(lat, Math.abs(fwd)) : 0;   // how far the nose leads the movement
+    if (drifting) {
+      // A helping hand: a drift leans towards the curve of the road just ahead,
+      if (!roam) rate += (S[Math.min(track.n, P.i + 6)].curve * Math.max(0, fwd) - rate) * TUNE.assist;
+      // and once the slide gets big, counter-steering holds it there so it cannot spin.
+      rate -= Math.sign(P.lead) * Math.max(0, Math.abs(P.lead) - .3) * TUNE.steady;
+    }
+    // The car has weight: the nose takes a moment to answer, longer at speed.
+    const answer = lerp(TUNE.turnInSlow, TUNE.turnInFast, clamp(Math.abs(fwd) / TUNE.top, 0, 1));
+    P.yaw += (rate - P.yaw) * (1 - Math.exp(-answer * dt));
+    let turn = P.yaw;
+    if (drifting && P.kick > 0) { turn += P.latch * TUNE.kick; P.kick -= dt; }
+    // Never let a drift swing the nose more than about 60 degrees off the road.
+    const askew = turnTo(Math.atan2(s.t.x, s.t.z), P.h);
+    if (!roam && drifting && Math.abs(askew) > 1.05 && Math.sign(turn) === Math.sign(askew)) turn = P.yaw = 0;
+    P.h += turn * dt;
+  } else {
+    P.yaw = P.steer * .7; P.lead = 0;
+    P.h += P.yaw * dt;                                     // a little control in the air
+  }
+  // Turn forward and sideways speed back into movement across the map.
+  P.vx = sin * fwd + cos * lat; P.vz = cos * fwd - sin * lat;
+  P.x += P.vx * dt; P.z += P.vz * dt;
+  // The forces the body feels: forward = change in speed, sideways = speed x how fast the
+  // direction of travel is turning (so it is only large when the tyres are really gripping).
+  // Measured here, before walls and crashes, and nothing is felt in the air.
+  const speedNow = Math.hypot(P.vx, P.vz);
+  const long = P.air || count > 0 ? 0 : clamp((speedNow - speedWas) / dt, -45, 45);
+  const side = P.air || speedWas < 3 ? 0 : clamp(speedNow * turnTo(courseWas, Math.atan2(P.vx, P.vz)) / dt, -45, 45);
+  P.longG += (long - P.longG) * Math.min(1, dt * 14); P.latG += (side - P.latG) * Math.min(1, dt * 14);
+
+  if (roam) return roamStep(dt, gas);
+
+  // Find the road sample closest to the car (only searching near the last one).
+  let bi = P.i, bd = Infinity;
+  for (let i = Math.max(0, P.i - 8); i <= Math.min(track.n, P.i + 12); i++) {
+    const d = (S[i].pos.x - P.x) ** 2 + (S[i].pos.z - P.z) ** 2; if (d < bd) { bd = d; bi = i; }
+  }
+  P.i = bi;
+  const q = S[bi], roadAngle = Math.atan2(q.t.x, q.t.z);
+  let off = (P.x - q.pos.x) * q.r.x + (P.z - q.pos.z) * q.r.z;
+  const along = (P.x - q.pos.x) * q.t.x + (P.z - q.pos.z) * q.t.z;
+
+  // Guardrails: glance off and slide along. A hit costs some speed but never stops the car.
+  const limit = ROAD - .55;
+  if (Math.abs(off) > limit) {
+    const side = Math.sign(off), over = off - side * limit; P.x -= q.r.x * over; P.z -= q.r.z * over;
+    const vn = P.vx * q.r.x + P.vz * q.r.z;                 // speed straight into the rail
+    if (vn * side > 0) {
+      const speed = Math.hypot(P.vx, P.vz), hit = Math.abs(vn);
+      let vt = P.vx * q.t.x + P.vz * q.t.z;                 // speed along the rail
+      const way = Math.sign(vt) || (Math.cos(turnTo(P.h, roadAngle)) < 0 ? -1 : 1);
+      // Turn the speed along the rail, keeping at least 78% of it even on a square hit.
+      vt = way * Math.max(Math.abs(vt), speed * (1 - clamp((hit - 4) / 110, 0, .22))) * (1 - .12 * dt);
+      P.vx = q.t.x * vt; P.vz = q.t.z * vt;
+      // Swing the nose along the rail too. A slow car is turned to face the right way, so it
+      // can never get stuck crawling against the rail after reversing.
+      const aim = roadAngle + (way < 0 && speed > 12 ? Math.PI : 0), diff = turnTo(P.h, aim);
+      const noseIn = side * (Math.sin(P.h) * q.r.x + Math.cos(P.h) * q.r.z) > .05;
+      if (hit > 7 && noseIn) P.h += diff * .7;              // a real impact knocks the car straight
+      else if ((noseIn || speed < 8) && (gas || speed > 8)) P.h += Math.sign(diff) * Math.min(Math.abs(diff), 2.8 * dt);
+      if (hit > 9 && P.scrape <= 0) { beep(110, .12); shake = Math.min(.5, hit / 40); }
+      if (hit > 22 && P.drifting) endDrift(false);
+    }
+    if (Math.hypot(P.vx, P.vz) > 8) {                       // sparks while scraping
+      P.scrape = .12;
+      if (gfx.settings.particles && Math.random() < dt * 90) fx.spark(P.x + q.r.x * side * .9, P.y + .5, P.z + q.r.z * side * .9, P.vx * .5, P.vz * .5);
+    }
+    off = side * limit;
+  }
+  // The start line has a wall behind it. Holding the gas against it turns the car back round.
+  if (bi === 0 && along < 0) {
+    P.x -= q.t.x * along; P.z -= q.t.z * along; P.vx = P.vz = 0;
+    const diff = turnTo(P.h, roadAngle);
+    if (gas) P.h += Math.sign(diff) * Math.min(Math.abs(diff), 2.8 * dt);
+  }
+
+  // Height: follow the road, or fall with gravity after leaving a ramp.
+  const o = S[clamp(bi + (along >= 0 ? 1 : -1), 0, track.n)], f = clamp(Math.abs(along) / STEP, 0, 1);
+  const ground = (Math.abs(o.lift - q.lift) > 1 ? q.y : q.y + (o.y - q.y) * f) + tilt({ bank: q.bank + (o.bank - q.bank) * f }, off);
+  fall(dt, ground, roadAngle);
+  suspend(dt);
+
+  // Boost pads, obstacles and rival cars.
+  // Driving over a blue pad gives a free boost.
+  for (const pad of track.pads) if (!P.air && Math.hypot(pad.x - P.x, pad.z - P.z) < 3 && P.boost < .9) boost(1.1, "BOOST PAD");
+  for (const hz of track.hazards) {
+    const d = Math.hypot(hz.x - P.x, hz.z - P.z), level = P.y - hz.y < 1.6;
+    if (!hz.hit && level && d < 2.3) {                       // a crash costs speed, but not the race
+      hz.hit = true; hz.fly = { x: P.vx * .7, y: 9, z: P.vz * .7 };
+      P.vx *= .55; P.vz *= .55; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; say("CRASH!"); beep(70, .35, .14);
+    } else if (!hz.hit && !hz.passed && P.i > hz.i) {
+      hz.passed = true;
+      if (level && d < 4.2 && Math.hypot(P.vx, P.vz) > 30) boost(.45, "NEAR MISS");
+    }
+  }
+  // Move the computer cars, and cheer when you overtake one.
+  driveRivals(rivals, track, dt, P.i);
+  for (const r of rivalsNow()) {
+    if (r.i > P.i + 2) r.ahead = true;
+    else if (r.ahead && P.i > r.i + 2) { r.ahead = false; say(`Passed ${r.name}!`, .9); beep(600, .12); }
+  }
+  // Slipstream: tuck in behind a rival to be pulled along, then slingshot past.
+  let tucked = false;
+  for (const r of rivalsNow()) {
+    const ahead = (r.x - P.x) * sin + (r.z - P.z) * cos, beside = Math.abs((r.x - P.x) * cos - (r.z - P.z) * sin);
+    if (ahead > 3 && ahead < 18 && beside < 2.2 && fwd > 30) tucked = true;
+  }
+  const before = P.draft;
+  P.draft = tucked ? P.draft + dt : Math.max(0, P.draft - dt * 2);
+  if (before <= .3 && P.draft > .3) say("SLIPSTREAM", .8);
+  if (P.draft > 1.6) { boost(.9, "SLINGSHOT"); P.draft = 0; }
+  // Bumping a rival pushes you apart.
+  for (const r of rivalsNow()) {
+    const dx = P.x - r.x, dz = P.z - r.z, d = Math.hypot(dx, dz);
+    if (d < 2.5 && d > .01 && Math.abs(P.y - r.car.position.y) < 2) { const push = (2.5 - d) * .5; P.x += dx / d * push; P.z += dz / d * push; shake = Math.max(shake, .12); }
+  }
+
+  // Checkpoints, with the time difference against your best.
+  if (cpNext < track.cps.length && bi >= track.cps[cpNext]) {
+    lastCp = track.cps[cpNext]; const g = best?.splits?.[cpNext]; splits.push(clock); cpNext++;
+    say(`Checkpoint ${cpNext} · ${ordinal(position())}` + (g ? `  ${clock < g ? "−" : "+"}${Math.abs(clock - g).toFixed(2)}` : "")); beep(660);
+  }
+  // Tell the player if they are heading the wrong way.
+  P.wrong = Math.abs(turnTo(P.h, roadAngle)) > 2 && Math.hypot(P.vx, P.vz) > 3 ? P.wrong + dt : 0;
+  if (P.wrong > 1) { say("WRONG WAY  (R to reset)", .3); }
+
+  // Record the car 20 times a second so it can be replayed as the ghost.
+  const k = Math.floor(clock * 20); while (rec.length <= k) rec.push([+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +heading().toFixed(3)]);
+  if (bi >= track.finish) finish();
+}
+
+// Show the result and save it if it is your best.
+let lastShare = "";
+// The race is over: work out place and medal, save the run and fill in the results screen.
+function finish() {
+  state = "done";
+  const record = !best || clock < best.time, pl = 1 + (room ? friendsHere().filter(f => f.time && f.timeOn === track.id && f.time < clock).length : rivals.filter(r => r.i >= track.finish).length);
+  if (record) store.set(bestKey(track.id), { time: clock, splits, path: rec });
+  const medal = rivals.find(r => clock <= r.finishTime)?.medal;
+  winMedal(medal);
+  const next = [...rivals].reverse().find(r => r.finishTime < clock);   // the next medal to chase
+  confetti = 1.6;
+  $("#resTitle").textContent = medal ? `${medal} medal, ${ordinal(pl)} place` : `${ordinal(pl)} place`;
+  $("#resTime").textContent = fmt(clock);
+  const same = best && Math.abs(clock - best.time) < .005;
+  $("#resNote").textContent = same ? `Exactly your best (${fmt(best.time)})` : record ? (best ? `New best, ${(best.time - clock).toFixed(2)} s faster` : "First finish on this track") : `+${(clock - best.time).toFixed(2)} s off your best (${fmt(best.time)})`;
+  $("#resGoal").textContent = next ? `Only ${(clock - next.finishTime).toFixed(2)} s off the ${next.medal.toLowerCase()} time` : "You beat the gold time";
+  $("#resMedals").replaceChildren(...rivals.map(r => medalBox(r, clock <= r.finishTime, `${r.medal}\n${fmt(r.finishTime)}`)));
+  lastShare = `${CONFIG.gameName} ${track.id}: ${fmt(clock)}, ${medal ? medal + " medal, " : ""}${ordinal(pl)} place`;
+  // Time won or lost on each stretch, against your best.
+  const diff = sectors(splits, clock, best);
+  $("#resSplits").replaceChildren(...diff.map((d, i) => {
+    const li = document.createElement("li");
+    const even = Math.abs(d) < .005;
+    li.className = even ? "" : d < 0 ? "gain" : "loss";
+    li.textContent = `Part ${i + 1}\n${even ? "even" : (d < 0 ? "−" : "+") + Math.abs(d).toFixed(2)}`;
+    return li;
+  }));
+  $("#resSplits").hidden = !diff.length;
+  // Daily streak, the challenge result and the text that "Challenge a friend" copies.
+  const days = track.id === today() ? countToday() : 0;
+  $("#resStreak").textContent = days > 1 ? `${days} days in a row on the daily track` : "";
+  const theirs = challenge?.id === track.id ? clock - challenge.time : null;
+  $("#resChallenge").textContent = theirs === null ? "" : theirs < 0 ? `You beat their time by ${(-theirs).toFixed(2)} s. Send it back!` : `${theirs.toFixed(2)} s behind the time you were sent`;
+  const link = challengeLink(track.id, clock);
+  if (link) lastShare += `. Beat my time: ${link}`;
+  $("#share").textContent = link ? "Challenge a friend" : "Copy result"; if (room) room.done(track.id, +clock.toFixed(2));
+  friendTimes(); show("results"); [523, 659, 784].forEach((n, i) => setTimeout(() => beep(n, .2), i * 130));
+}
+
+// One gold, silver or bronze box. It lights up, with a tick, once you have beaten that time.
+function medalBox(r, won, text) {
+  const li = document.createElement("li");
+  li.className = won ? "won " + r.medal.toLowerCase() : "";
+  li.textContent = (won ? "✓ " : "") + text;
+  return li;
+}
+
+// Where the car's nose is drawn: a touch further round than it is really heading when drifting.
+const heading = () => P.h + (P.drifting ? P.steer * .2 : 0);
+
+/* ---------- friends ---------- */
+// Cars made after a track has loaded still need its sky reflected in their paint.
+function shine(c, env) { for (const mat of c.userData.shiny) { mat.envMap = env; mat.envMapIntensity = .95; mat.needsUpdate = true; } c.userData.skin.clearcoat = gfx.settings.detail ? 1 : 0; }
+// Move friends' cars smoothly, guessing a little ahead to cover the delay through the relay.
+function drawFriends(dt, now) {
+  const here = new Set();
+  for (const f of friendsHere()) {
+    let c = friendCars.get(f.id);
+    if (c && c.userData.paint !== f.paint) { c.userData.skin.color.set(PAINTS[f.paint]); c.userData.paint = f.paint; }
+    if (c && c.userData.kind !== f.car) { scene.remove(c); c = null; }   // they swapped cars
+    if (!c) { c = makeCar(PAINTS[f.paint], false, f.car); c.userData.kind = f.car; c.userData.paint = f.paint; scene.add(c); friendCars.set(f.id, c); if (shownEnv) shine(c, shownEnv); c.position.set(f.p[0], f.p[1], f.p[2]); }
+    const [x, y, z, h, vx, vz] = f.p, age = Math.min(.4, (now - f.seen) / 1000), tx = x + vx * age, tz = z + vz * age;
+    const k = Math.hypot(tx - c.position.x, tz - c.position.z) > 20 ? 1 : 1 - Math.exp(-12 * dt);
+    c.position.set(lerp(c.position.x, tx, k), lerp(c.position.y, y, k), lerp(c.position.z, tz, k));
+    c.rotation.y += turnTo(c.rotation.y, h) * k;
+    for (const w of c.userData.wheels) w.spin.rotation.x += Math.hypot(vx, vz) * dt / .52;
+    here.add(f.id);
+  }
+  for (const [key, c] of friendCars) { c.visible = here.has(key) && state !== "menu"; if (room && !room.peers.has(key) || !room) { scene.remove(c); friendCars.delete(key); } }
+}
+// The list of who is in the room, and their times on the results screen.
+function listFriends() {
+  const me = document.createElement("li"); me.textContent = `You: ${paint} ${model}`;
+  $("#mpList").replaceChildren(me, ...(room ? [...room.peers.values()].map(f => { const li = document.createElement("li"); li.textContent = `Friend: ${f.paint} ${f.car}`; return li; }) : []));
+}
+// Friends' finishing times on the results screen.
+function friendTimes() {
+  const list = room && !track.roam ? [...room.peers.values()].filter(f => f.time && f.timeOn === track.id) : [];
+  $("#resFriends").hidden = !list.length;
+  $("#resFriends").replaceChildren(...list.map(f => { const li = document.createElement("li"); li.textContent = `${f.paint} ${f.car}: ${fmt(f.time)}`; return li; }));
+}
+// What friends are told about your car.
+const myState = () => ({ k: state === "menu" || !P ? "" : track.id, p: P ? [P.x, P.y, P.z, heading(), P.vx, P.vz, P.i].map(v => +v.toFixed(2)) : [0, 0, 0, 0, 0, 0, 0] });
+
+// Show the right parts of the friends screen: age question, create or join, or the room.
+// "note" replaces the message at the bottom.
+function roomScreen(note) {
+  const ready = !!(CONFIG.multiplayer.url && CONFIG.multiplayer.key), old = store.get("mpAge");   // true, false or not asked
+  $("#mpWho").hidden = !ready;
+  $("#mpAge").hidden = !ready || old !== null;
+  $("#mpOut").hidden = !ready || !!room || old !== true; $("#mpIn").hidden = !room;
+  $("#mpRoom").textContent = room ? room.code : "";
+  if (note !== undefined) $("#mpNote").textContent = note;
+  else if (!ready) $("#mpNote").textContent = "Playing with friends isn't switched on yet.";
+  else if (old === false) $("#mpNote").textContent = "Playing with friends isn't available on this device. You can still race and free roam.";
+  listFriends();
+}
+// Join a room, and say what to do when friends arrive, start a race or finish.
+function enterRoom(code) {
+  if (store.get("mpAge") !== true) return;               // the age question comes first
+  leaveRoom();
+  room = joinRoom(CONFIG.multiplayer, code, { paint, car: model }, { paint: Object.keys(PAINTS), car: Object.keys(CARS) }, myState, {
+    players() { listFriends(); },
+    go(id) { if (!(state === "race" && track.id === id && !track.roam)) start(id); },
+    done() { if (state === "done") friendTimes(); },
+    status(word) {
+      if (word === "full") { room = null; roomScreen(`That room is full (${MAX_PLAYERS} players).`); }
+      else roomScreen(word === "in" ? "Send your friends the code or the invite link." : "Can't reach the room. Check your connection and try again.");
+    }
+  });
+  roomScreen("Joining…");
+}
+function leaveRoom() { const old = room; room = null; old?.leave(); roomScreen(""); }
+
+/* ---------- drawing each frame ---------- */
+// Move everything on screen to match the physics. dt = seconds since the last picture.
+function draw(dt, now) {
+  const speed = Math.hypot(P.vx, P.vz), boosting = P.boost > 0 && state === "race";
+  const sin = Math.sin(P.h), cos = Math.cos(P.h), ud = car.userData;
+  car.position.set(P.x, P.y, P.z); car.rotation.y = heading();
+  // The body sits on its springs; the wheels stay on the road.
+  const soft = calm ? .5 : 1;
+  ud.body.rotation.z = clamp(sus.roll, -.12, .12) * soft;
+  ud.body.rotation.x = clamp(sus.pitch + (P.air ? -.06 : 0), -.11, .11) * soft;
+  ud.body.position.y = clamp(sus.y, -.22, .1) * soft;
+  // Barriers you hit tumble away.
+  for (const hz of track.hazards) if (hz.fly && hz.hit && state !== "paused") {
+    hz.mesh.position.x += hz.fly.x * dt; hz.mesh.position.y += hz.fly.y * dt; hz.mesh.position.z += hz.fly.z * dt;
+    hz.fly.y -= 24 * dt; hz.mesh.rotation.x += 9 * dt;
+    if (hz.mesh.position.y < -60) hz.fly = null;
+  }
+  const braking = keys.brake && state === "race";
+  // The tail light brightens under braking.
+  ud.brake.emissiveIntensity = braking ? 3.4 : 2; ud.halo.material.opacity = .75; ud.halo.visible = braking;
+  // Tilt with the banked road (level while in the air).
+  roll = lerp(roll, P.air ? 0 : Math.atan(track.S[P.i].bank), Math.min(1, dt * 10));
+  car.rotation.z = roll;
+  // Flames from the twin exhausts while boosting, flickering.
+  for (const f of ud.flames) { f.visible = boosting; if (boosting) f.scale.set(.85 + Math.random() * .3, .85 + Math.random() * .3, calm ? 1 : .75 + Math.random() * .6); }
+  // Effects the player switched on, and the wheels turning and steering.
+  const { particles, shake: shakes } = gfx.settings;
+  for (const w of ud.wheels) { w.spin.rotation.x += speed * dt / .52; if (w.front) w.hub.rotation.y = clamp(P.steer * .42 - (P.drifting ? P.lead * .9 : 0), -.5, .5); }
+
+  // Skid marks, smoke and sparks while drifting (smoke turns blue, then orange, then pink as
+  // the boost charges), dust on loose ground and a thin haze from the exhausts.
+  if (state === "race" && !P.air && count <= 0) {
+    const sharp = !P.drifting && Math.abs(P.steer) > .8 && speed > 32;       // hard cornering
+    rearWheels.forEach((side, wheel) => {
+      const wx = P.x - sin * 1.32 + cos * side, wz = P.z - cos * 1.32 - sin * side, wy = P.y + Math.sin(roll) * side;
+      if (P.drifting) fx.mark(wheel, wx, wy, wz);
+      if (!particles) return;
+      if (P.drifting) {
+        if (Math.random() < dt * 40) fx.puff(wx, wy + .35, wz, P.charge > 2.4 ? 0xff7ab4 : P.charge > 1.7 ? 0xffac55 : P.charge >= TUNE.longDrift ? 0x86d8ff : 0xf4f5f8, -P.vx * .1, 1.4, -P.vz * .1, .7, 2.5, .7, .42);
+        if (P.charge >= TUNE.longDrift && Math.random() < dt * 14) fx.spark(wx, wy + .1, wz, P.vx * .55, P.vz * .55);
+      } else if (track.S[P.i].patch && speed > 10) {
+        if (Math.random() < dt * 25) fx.puff(wx, wy + .3, wz, track.biome.dust, -P.vx * .08, 1, -P.vz * .08);
+      } else if (sharp && Math.random() < dt * 40) fx.puff(wx, wy + .25, wz, 0xdfe3ea, P.vx * .6, .7, P.vz * .6, .35, 2.6, .28, .34);
+    });
+    if (particles && !boosting && (keys.gas || auto) && !keys.brake) for (const side of [-.55, .55]) if (Math.random() < dt * 10)
+      fx.puff(P.x - sin * 2.45 + cos * side, P.y + .47, P.z - cos * 2.45 - sin * side, 0xaeb5c0, P.vx * .86, .4, P.vz * .86, .24, 1.2, .2, .3);
+  }
+  if (!P.drifting || P.air || state !== "race") fx.lift();
+  // Fast-driving streaks at the screen edges, and confetti after a finish.
+  fx.streak(dt, speed, calm || state !== "race" ? 0 : clamp((speed - 38) / 30, 0, 1) * .55);
+  if (confetti > 0 && !calm && particles) {
+    confetti -= dt;
+    for (let i = 0; i < 3; i++) fx.puff(P.x + sin * 12 + (Math.random() - .5) * 14, P.y + 6 + Math.random() * 3, P.z + cos * 12 + (Math.random() - .5) * 14,
+      [0xe5453b, 0x3d8bff, 0xf2b824, 0x2fbf71][Math.floor(Math.random() * 4)], (Math.random() - .5) * 4, -3, (Math.random() - .5) * 4, 1.6, -.2);
+  }
+  fx.update(dt);
+
+  // The ghost: your best run on this track, blended smoothly between the saved points.
+  const at = clock * 20, k = Math.floor(at), a = best?.path?.[k], b = best?.path?.[k + 1];
+  ghost.visible = state === "race" && count <= 0 && !!b;
+  if (ghost.visible) {
+    const f = at - k;
+    ghost.position.set(lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f));
+    ghost.rotation.y = a[3] + turnTo(a[3], b[3]) * f;
+  }
+
+  // Chase camera: swings round bends a moment after the car does (a spring), widens its view
+  // with speed, and shakes on hits.
+  const tall = camera.aspect < 1 ? 1.3 : 1, far = view === "Far" ? 1.6 : 1, dist = (8.4 + (boosting && !calm ? 1.2 : 0)) * tall * far;
+  // In a drift the camera looks halfway between where the nose and the movement point.
+  const look = P.drifting ? P.h + turnTo(P.h, Math.atan2(P.vx, P.vz)) * .5 : P.h;
+  if (calm || state !== "race") { camYaw = look; camSpin = 0; }
+  else for (let left = dt; left > 0; left -= .01) {          // small steps keep the spring steady
+    const t = Math.min(.01, left);
+    camSpin += (turnTo(camYaw, look) * 200 - camSpin * 24) * t; camYaw += camSpin * t;
+  }
+  const target = new THREE.Vector3(P.x - Math.sin(camYaw) * dist, P.y + 3.35 * tall * far, P.z - Math.cos(camYaw) * dist);
+  camPos.lerp(target, 1 - Math.exp(-11 * dt)); camera.position.copy(camPos);
+  // Weighted camera: on springs, it trails behind a slide and follows bumps and landings late.
+  const lat = P.vx * cos - P.vz * sin, moving = !calm && state === "race";
+  for (let left = dt; left > 0; left -= .01) {
+    const t = Math.min(.01, left);
+    camSideV += (((moving ? clamp(-lat * .09, -1.7, 1.7) : 0) - camSide) * 55 - camSideV * 11) * t; camSide += camSideV * t;
+    camHV += ((P.y + (moving ? sus.y * 2.2 : 0) - camH) * 110 - camHV * 15) * t; camH += camHV * t;
+  }
+  if (!moving) { camH = P.y; camHV = 0; }
+  camera.position.x += Math.cos(camYaw) * camSide; camera.position.z -= Math.sin(camYaw) * camSide;
+  camera.position.y = camH + 3.35 * tall * far;
+  shake = Math.max(0, shake - dt * 1.6);
+  // Shake: bumps and crashes, boosting, and a rumble that builds near top speed.
+  const jitter = shakes ? shake + (boosting ? .06 : 0) + clamp((speed - 42) / 12, 0, 1) * .055 : 0;
+  camera.position.x += (Math.random() - .5) * jitter; camera.position.y += (Math.random() - .5) * jitter;
+  camera.lookAt(P.x + sin * 6, lerp(P.y, camH, .5) + 1.5, P.z + cos * 6);
+  if (view === "Bonnet" && state !== "menu") {             // sit just ahead of the windscreen
+    const fx = Math.sin(look), fz = Math.cos(look);
+    camera.position.set(P.x + fx * .8, P.y + 1.62, P.z + fz * .8);
+    camera.position.x += (Math.random() - .5) * jitter * .4; camera.position.y += (Math.random() - .5) * jitter * .4;
+    camera.lookAt(P.x + fx * 14, P.y + 1.1, P.z + fz * 14);
+  }
+  // Lean a touch into corners, which makes them feel faster.
+  lean = lerp(lean, calm || state !== "race" ? 0 : clamp(sus.roll, -.1, .1) * .45, Math.min(1, dt * 6));
+  camera.rotateZ(-lean);
+  // The view widens as you speed up, which makes it feel faster.
+  const fov = calm ? 64 : 62 + clamp(speed / TUNE.top, 0, 1.2) ** 1.5 * 17 + (boosting ? 7 + P.punch * 9 : 0);
+  camera.fov = lerp(camera.fov, fov, Math.min(1, dt * (boosting && P.punch > .5 ? 10 : 5))); camera.updateProjectionMatrix();
+
+  drawFriends(dt, performance.now());
+  track.sky.position.set(camera.position.x, 0, camera.position.z);
+  if (track.roam) track.frame(P, state === "paused" ? 0 : dt);
+  // Only draw nearby scenery, and keep the sun (and its shadows) over the car.
+  // Scenery far behind, or lost in the haze ahead, is not drawn.
+  for (const s of track.slices) s.visible = s.userData.z - P.z > -350 && s.userData.z - P.z < 750;
+  sun.position.set(P.x - 38, P.y + 44, P.z - 28); sun.target.position.set(P.x, P.y, P.z);
+
+  // Numbers on screen.
+  // Time, speed, gear, place and the progress bar.
+  $("#time").textContent = fmt(clock);
+  const kmh = Math.round(speed * 3.6);
+  $("#speed").textContent = kmh;
+  $("#gear").textContent = tach.draw(kmh, boosting, dt);
+  $("#place").textContent = track.roam ? track.count() : ordinal(position());
+  if ((gapWait -= dt) <= 0) { gapWait = .2; $("#gap").textContent = state === "race" && count <= 0 && !track.roam ? gapText() : ""; }
+  $("#progress").style.width = clamp((P.i - track.start) / (track.finish - track.start), 0, 1) * 100 + "%";
+  // The NITRO tank, and how to use it once there is enough for a press.
+  const ready = P.nitro >= SHOT - .001 && state === "race" && count <= 0;
+  $("#charge").style.width = P.nitro * 100 + "%";
+  $("#meter").classList.toggle("ready", ready); $("#tNitro").classList.toggle("ready", ready);
+  const hint = ready ? (touch ? "NITRO READY" : padOn ? "NITRO · PRESS RB" : "NITRO · PRESS SHIFT") : "NITRO";
+  if ($("#meterName").textContent !== hint) $("#meterName").textContent = hint;
+  $("#rush").classList.toggle("on", boosting && !calm);
+  // Pace notes: read the bends coming up (further ahead the faster you go) and call them out.
+  let bend = 0;
+  const reach = clamp(Math.round(speed * 1.8 / STEP), 25, 70);
+  for (let i = P.i + 8; i < Math.min(track.n, P.i + reach); i++) if (Math.abs(track.S[i].curve) > .016) { bend = Math.sign(track.S[i].curve); break; }
+  if (state !== "race" || count > 0) bend = 0;
+  if (bend !== called) {
+    called = bend; $("#turn").textContent = bend ? (bend > 0 ? "◀ SHARP LEFT" : "SHARP RIGHT ▶") : "";
+    if (bend) beep(bend > 0 ? 700 : 760, .07, .045);
+  }
+  if (state === "race") coach.update({ counting: count > 0, bend, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
+  map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], paint: PAINTS[f.paint] })) : rivals, PAINTS[paint]);
+  // How loud the tyres squeal: more the further sideways the car is.
+  const slide = P.drifting && !P.air ? clamp(.35 + Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz))) * 1.2, 0, 1) : 0;
+  engineSound(state === "race", speed, slide, boosting, P.scrape > 0);
+}
+
+/* ---------- menus and buttons ---------- */
+// Open one menu screen (or none, for driving).
+function show(id) {
+  document.querySelectorAll(".screen").forEach(e => e.classList.toggle("on", e.id === id));
+  // Move keyboard and screen-reader focus to the screen that just opened.
+  const heading = id && $(`#${id} h1, #${id} h2`);
+  if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+  document.body.classList.toggle("racing", id === null);
+  if (id === "title" && track) titleLines();
+}
+// The title screen's best time, medals, streak and challenge message.
+function titleLines() {
+  const b = store.get(bestKey(track.id)), theirs = challenge?.id === track.id;
+  const medal = b && rivals.find(r => b.time <= r.finishTime)?.medal;
+  $("#bestLine").textContent = b ? `Your best on this track: ${fmt(b.time)}${medal ? `, ${medal.toLowerCase()} medal` : ""}` : "Can you beat all three?";
+  $("#titleMedals").replaceChildren(...rivals.map(r => medalBox(r, b && b.time <= r.finishTime, `${r.name}\n${r.medal} ${fmt(r.finishTime)}`)));
+  showCars();
+  const days = streak();
+  $("#streakLine").textContent = days > 1 ? `${days} days in a row on the daily track` : "";
+  $("#challenge").hidden = !theirs;
+  if (theirs) $("#challenge").textContent = `You've been challenged: beat ${fmt(challenge.time)} on this track.`;
+  $("#daily").textContent = theirs ? "Race the challenge" : "Race today's track";
+  $("#toToday").hidden = !theirs || track.id === today();
+}
+// Back to the title screen, with the track sitting behind the menu. Pause and resume below.
+function goMenu() { state = "menu"; load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
+const pause = () => { if (state !== "race") return; state = "paused"; for (const k in keys) keys[k] = false; show("pause"); };
+const resume = () => { if (state === "paused") { state = "race"; show(null); } };
+
+// Put the game's name in the browser tab and on screen.
+document.title = `${CONFIG.gameName}: Free Daily 3D Racing Game`;
+document.querySelectorAll("[data-name]").forEach(e => e.textContent = CONFIG.gameName);
+// Car colour buttons on the title screen.
+$("#paints").replaceChildren(...Object.entries(PAINTS).map(([name, colour]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "swatch"; b.ariaLabel = name + " car"; b.title = name;
+  b.ariaPressed = String(name === paint); b.style.background = "#" + colour.toString(16).padStart(6, "0");
+  b.onclick = () => {
+    paint = name; store.set("paint", name); car.userData.skin.color.set(colour); room?.change({ paint: name });
+    for (const s of $("#paints").children) s.ariaPressed = String(s === b);
+  };
+  return b;
+}));
+// The car buttons. Locked ones can still be pressed, to say how to get them.
+function showCars() {
+  $("#cars").replaceChildren(...Object.entries(CARS).map(([name, spec]) => {
+    const b = document.createElement("button"), open = unlocked(name);
+    b.type = "button"; b.className = "carpick" + (open ? "" : " locked");
+    b.textContent = open ? name : `${name} (locked)`; b.ariaPressed = String(name === model);
+    b.onclick = () => {
+      if (!open) { $("#carNote").textContent = howToUnlock(name); return; }
+      useCar(name); showCars(); $("#cars [aria-pressed=true]").focus();
+    };
+    return b;
+  }));
+  $("#carNote").textContent = CARS[model].about;
+}
+// Swap the car on screen for another body, keeping its place and colour.
+function useCar(name) {
+  if (name === model) return;
+  model = name; store.set("car", name);
+  const old = car;
+  car = makeCar(PAINTS[paint], false, name); car.position.copy(old.position); car.rotation.copy(old.rotation);
+  scene.remove(old); scene.add(car); if (shownEnv) shine(car, shownEnv);
+  old.userData.skin.dispose(); old.userData.brake.dispose();
+  room?.change({ car: name });
+}
+// Camera views: behind the car, further back, or from the bonnet.
+const VIEWS = ["Chase", "Far", "Bonnet"];
+let view = VIEWS.includes(store.get("view")) ? store.get("view") : "Chase";
+const viewLabel = () => { $("#view").textContent = `Camera: ${view}`; };
+function nextView() { view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]; store.set("view", view); viewLabel(); if (state === "race") say(`${view} camera`, .8); }
+$("#view").onclick = nextView; viewLabel();
+// What each menu button does.
+$("#daily").onclick = () => start(challenge?.id || today());
+$("#roam").onclick = () => start("roam");
+$("#mpOpen").onclick = () => { show("mp"); roomScreen(""); roomScreen(); };
+// The age question for playing with friends.
+$("#ageMonth").append(...["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((name, i) => new Option(name, i + 1)));
+$("#ageGo").onclick = () => {
+  const month = +$("#ageMonth").value, year = +$("#ageYear").value, now = new Date();
+  if (!month || !Number.isInteger(year) || year < 1900 || year > now.getFullYear()) { $("#mpNote").textContent = "Choose a month and type a four-digit year."; return; }
+  // Whole years old, counting a birthday as reached only once its month is over (the careful way).
+  const age = now.getFullYear() - year - (now.getMonth() + 1 > month ? 0 : 1);
+  store.set("mpAge", age >= 13);                          // the date itself is not kept or sent
+  $("#ageYear").value = ""; $("#ageMonth").value = "";
+  $("#mpNote").textContent = ""; roomScreen();
+  $("#mp h2").focus();
+};
+// Room buttons: create, join, leave, copy the invite, and start for everyone.
+$("#mpCreate").onclick = () => enterRoom(newCode());
+const joinTyped = () => { const code = readCode($("#mpCode").value); if (code) enterRoom(code); else $("#mpNote").textContent = "That code doesn't look right. It has 6 letters and numbers."; };
+$("#mpJoin").onclick = joinTyped;
+$("#mpCode").onkeydown = e => { if (e.key === "Enter") joinTyped(); };
+$("#mpLeave").onclick = leaveRoom;
+$("#mpCopy").onclick = async () => {
+  // Opened from a folder on your computer there is no web address to share, and the file's
+  // path could give away your user name, so only the code is copied.
+  const web = location.protocol.startsWith("http"), link = web ? `${location.origin}${location.pathname}#room=${room.code}` : room.code;
+  try { await navigator.clipboard.writeText(link); $("#mpNote").textContent = web ? "Invite link copied." : "Room code copied."; } catch { $("#mpNote").textContent = link; }
+};
+for (const [button, id] of [["#mpRace", () => today()], ["#mpRoam", () => "roam"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
+addEventListener("pagehide", () => room?.leave());
+// Race buttons: today's track, a random practice track, again, resume and share.
+$("#toToday").onclick = () => { challenge = null; goMenu(); };
+$("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 7));
+$("#again").onclick = () => start(track.id);
+$("#restart").onclick = () => start(track.id);
+$("#resume").onclick = resume;
+$("#share").onclick = async e => {
+  const btn = e.currentTarget;
+  // Phones have their own share menu; elsewhere the text is copied.
+  if (touch && navigator.share) { try { await navigator.share({ text: lastShare }); } catch { /* closed without sharing */ } return; }
+  try { await navigator.clipboard.writeText(lastShare); btn.textContent = "Copied"; }
+  catch { $("#resNote").textContent = lastShare; }
+};
+// Any button with data-go opens that screen.
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => b.dataset.go === "title" ? goMenu() : show(b.dataset.go));
+// Sound: the mute button, the volume sliders and the auto-accelerate choice are all remembered.
+$("#mute").textContent = sound.muted ? "Sound off" : "Sound on";
+$("#mute").onclick = e => { setSound({ muted: !sound.muted }); e.currentTarget.textContent = sound.muted ? "Sound off" : "Sound on"; e.currentTarget.blur(); };
+const sliders = document.querySelectorAll("input.vol");
+for (const v of sliders) {
+  v.value = Math.round(sound.volume * 100);
+  v.oninput = () => { setSound({ volume: v.value / 100 }); for (const o of sliders) o.value = v.value; };
+  v.onchange = () => beep(660, .12);
+}
+// Browsers block sound until the player does something, so switch it on at the first press.
+for (const type of ["pointerdown", "keydown", "touchend"]) addEventListener(type, audioInit, { capture: true });
+$("#auto").checked = auto;
+$("#auto").onchange = e => { auto = e.target.checked; store.set("auto", auto); };
+$("#pauseBtn").onclick = e => { e.currentTarget.blur(); pause(); };
+
+/* ---------- graphics settings screen (reached from the title screen and the pause menu) ---------- */
+function gfxShow() {
+  for (const b of document.querySelectorAll("[data-preset]")) b.ariaPressed = String(b.dataset.preset === gfx.match);
+  for (const k of SWITCHES) $("#gfx-" + k).checked = gfx.settings[k];
+  $("#gfxAuto").hidden = !gfx.chosen;
+  $("#gfxNote").textContent = gfx.chosen ? "Your choice. It's saved on this device." : `Picked for this device: ${gfx.settings.level[0].toUpperCase() + gfx.settings.level.slice(1)}. It steps down if the race runs slowly.`;
+}
+const gfxOpen = () => { gfxShow(); show("gfx"); };
+const gfxClose = () => show(state === "paused" ? "pause" : "title");
+for (const b of document.querySelectorAll("[data-gfx]")) b.onclick = gfxOpen;
+$("#gfxBack").onclick = gfxClose;
+for (const b of document.querySelectorAll("[data-preset]")) b.onclick = () => { gfx.pick(b.dataset.preset); gfxShow(); };
+for (const k of SWITCHES) $("#gfx-" + k).onchange = e => { gfx.toggle(k, e.target.checked); gfxShow(); };
+$("#gfxAuto").onclick = () => { gfx.automatic(); gfxShow(); $("#gfxBack").focus(); };
+
+/* ---------- controls: keyboard and touch both just flip the switches in "keys" ---------- */
+// Which keys do what.
+const MAP = { KeyW: "gas", ArrowUp: "gas", KeyS: "brake", ArrowDown: "brake", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "drift" };
+addEventListener("keydown", e => {
+  if (e.code === "Escape") {
+    if ($("#gfx").classList.contains("on")) return gfxClose();
+    return void (state === "paused" ? resume() : pause());
+  }
+  // Enter starts a race from the title or results screen (unless a button or link has focus).
+  if (e.code === "Enter" && !e.repeat && !e.target.closest?.("button, a, input, summary")) {
+    if (state === "done") return start(track.id);
+    if (state === "menu" && $("#title").classList.contains("on")) return start(challenge?.id || today());
+  }
+  if (state !== "race" && state !== "done") return;
+  if (e.code === "KeyF") return start(track.id);
+  if (state !== "race") return;
+  if (e.code === "KeyC") return nextView();
+  if (e.code === "KeyR" && count <= 0) return respawn();
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") { e.preventDefault(); if (!e.repeat) fireNitro(); return; }
+  if (MAP[e.code]) {
+    keys[MAP[e.code]] = true; e.preventDefault();
+    if (!e.repeat && (MAP[e.code] === "drift" || MAP[e.code] === "brake")) P.tap = .2;   // a quick tap counts
+  }
+});
+addEventListener("keyup", e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
+addEventListener("blur", pause);
+// Phones: show the on-screen buttons. Game controllers are read by pad.js.
+if (touch) document.body.classList.add("touch");
+const pollPad = makePad(keys, name => {
+  if (name === "pause") { if ($("#gfx").classList.contains("on")) gfxClose(); else state === "paused" ? resume() : pause(); }
+  else if (name === "reset" && state === "race" && count <= 0) respawn();
+  else if (name === "nitro") fireNitro();
+  else if (name === "ok" && (state === "done" || (state === "menu" && $("#title").classList.contains("on")))) start(state === "done" ? track.id : challenge?.id || today());
+});
+// On-screen buttons: held down while a finger is on them.
+document.querySelectorAll("#touch button[data-k]").forEach(b => {
+  const set = v => e => { e.preventDefault(); keys[b.dataset.k] = v; if (v && P && (b.dataset.k === "drift" || b.dataset.k === "brake")) P.tap = .2; };
+  b.addEventListener("pointerdown", set(true));
+  for (const t of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(t, set(false));
+  b.addEventListener("contextmenu", e => e.preventDefault());
+});
+$("#tNitro").addEventListener("pointerdown", e => { e.preventDefault(); fireNitro(); });
+$("#tNitro").addEventListener("contextmenu", e => e.preventDefault());
+$("#tNitro").onclick = e => { if (e.detail === 0) fireNitro(); };     // keyboard and screen readers
+$("#tReset").onclick = () => { if (state === "race" && count <= 0) respawn(); };
+
+/* ---------- slower computers and phones ---------- */
+// If racing stays under about 35 frames a second, step the graphics down. graphics.js
+// ignores this once the player has chosen their own settings.
+let frames = 0, spent = 0;
+// Check the frame rate every 120 frames while racing.
+function keepSmooth(dt) {
+  if (state !== "race") return;
+  frames++; spent += dt;
+  if (frames < 120) return;
+  if (spent / frames > 1 / 35) gfx.slow();
+  frames = spent = 0;
+}
+
+/* ---------- optional frame rate readout (switched on in the Graphics screen) ---------- */
+let showFps = !!store.get("fps"), shown = 0, since = performance.now();
+$("#fps").hidden = !showFps; $("#gfx-fps").checked = showFps;
+$("#gfx-fps").onchange = e => { showFps = e.target.checked; store.set("fps", showFps); $("#fps").hidden = !showFps; };
+function countFrames(now) {
+  shown++;
+  if (now - since < 500) return;
+  if (showFps) $("#fps").textContent = `${Math.round(shown * 1000 / (now - since))} fps`;
+  shown = 0; since = now;
+}
+
+/* ---------- main loop: physics in fixed steps, then draw the picture ---------- */
+let last = performance.now(), acc = 0;
+// One trip round the loop: read the controller, run the physics, draw, then ask for the next frame.
+function frame(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
+  padOn = pollPad(); keepSmooth(dt); countFrames(now);
+  while (acc >= 1 / 120) { if (state === "race") step(1 / 120); acc -= 1 / 120; }
+  if (state !== "paused") draw(dt, now); else engineSound(false, 0);
+  if (msgT > 0 && (msgT -= dt) <= 0) $("#msg").textContent = "";
+  gfx.render();
+  requestAnimationFrame(frame);
+}
+goMenu();                       // start on the title screen with today's track behind it
+// Opened from an invite link: show the room screen with the code filled in. Joining still takes a press.
+const invited = location.hash.startsWith("#room=") && readCode(location.hash);
+if (invited) { $("#mpCode").value = invited; show("mp"); roomScreen(CONFIG.multiplayer.url ? "You've been invited. Press Join." : undefined); }
+requestAnimationFrame(frame);
+
+// Used by the automated play-test (only when the address ends in #test).
+if (location.hash === "#test") window.__bs = { keys, step, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn };

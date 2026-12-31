@@ -1,0 +1,232 @@
+/* Colours used across the page. */
+:root { --ink:#10141c; --card:#ffffff; --line:#dde2ea; --dim:#5b6472; --blue:#1f6feb; }
+* { box-sizing:border-box; margin:0; padding:0; }
+[hidden] { display:none !important; }
+html,body { height:100%; overflow:hidden; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:#bfe3f5; }
+/* The 3D picture fills the whole window. */
+#game { position:fixed; inset:0; width:100%; height:100%; display:block; }
+/* Menu screens and the white panel inside them. */
+.screen { position:fixed; inset:0; display:none; overflow:auto; padding:56px 16px 24px; }
+.screen.on { display:flex; }
+.panel { margin:auto; width:100%; max-width:520px; background:rgba(255,255,255,.95); border:1px solid var(--line); border-radius:18px; padding:26px; box-shadow:0 18px 50px rgba(16,20,28,.18); }
+/* Headings, text, buttons and form boxes. */
+h1 { font-size:clamp(34px,9vw,52px); letter-spacing:-1.5px; line-height:1; }
+h2 { font-size:22px; margin-bottom:6px; }
+h3 { font-size:16px; }
+p,li { color:var(--dim); line-height:1.55; font-size:15px; margin-top:8px; }
+ul { padding-left:18px; }
+.kicker { font-weight:700; color:var(--blue); font-size:13px; text-transform:uppercase; letter-spacing:1px; margin:0 0 6px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+button,.btn { font:inherit; font-size:15px; font-weight:600; padding:11px 18px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; text-decoration:none; }
+button:hover,.btn:hover { border-color:var(--blue); }
+:focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
+label { display:block; font-weight:600; font-size:14px; margin-top:12px; }
+input,select,textarea { font:inherit; width:100%; margin-top:4px; padding:10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+article { border:1px solid var(--line); border-radius:10px; padding:12px; margin-top:10px; }
+.big { font-size:48px; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums; }
+/* Timer, speed and parts counter shown during a race. */
+#hud { position:fixed; inset:0; pointer-events:none; display:none; }
+body.racing #hud { display:block; }
+.chip { position:absolute; background:rgba(16,20,28,.82); color:#fff; border-radius:10px; padding:8px 14px; font-weight:700; font-variant-numeric:tabular-nums; }
+#clockChip { top:10px; left:50%; transform:translateX(-50%); font-size:26px; }
+#partsChip { top:10px; left:10px; }
+#msg { position:absolute; top:22%; width:100%; text-align:center; color:#fff; font-weight:800; font-size:clamp(26px,6vw,46px); text-shadow:0 2px 12px rgba(0,0,0,.55); }
+#mute { position:fixed; top:10px; right:10px; z-index:5; padding:6px 12px; font-size:13px; }
+/* On-screen buttons for phones. */
+#touch { position:fixed; left:0; right:0; bottom:12px; display:none; justify-content:space-between; align-items:flex-end; padding:0 10px; pointer-events:none; }
+body.racing.touch #touch { display:flex; }
+#touch div { display:grid; grid-template-columns:1fr 1fr; gap:8px; pointer-events:auto; }
+#touch button { width:66px; height:66px; padding:0; border-radius:50%; background:rgba(255,255,255,.75); touch-action:none; user-select:none; -webkit-user-select:none; font-size:14px; }
+fieldset { border:0; }
+summary { cursor:pointer; margin-top:8px; font-size:14px; font-weight:600; }
+li { font-size:14px; margin-top:4px; }
+.trap { position:absolute; left:-9999px; }
+/* Race progress line, boost meter and the blue edge glow while boosting. */
+#bar { position:absolute; top:0; left:0; right:0; height:5px; background:rgba(16,20,28,.35); }
+#progress { height:100%; width:0; background:#35d6ff; }
+#meter { position:absolute; bottom:62px; left:50%; transform:translateX(-50%); width:190px; height:10px; border-radius:6px; background:rgba(16,20,28,.6); overflow:hidden; }
+#charge { height:100%; width:0; }
+body.touch #meter { bottom:auto; top:112px; }
+#rush { position:absolute; inset:0; opacity:0; transition:opacity .2s; background:radial-gradient(ellipse at center, transparent 52%, rgba(70,200,255,.38) 100%); }
+#rush.on { opacity:1; }
+/* Links, the age checkbox and small screens. */
+a { color:#1559c7; }
+a.btn { color:var(--ink); }
+.check { display:flex; gap:8px; align-items:center; }
+.check input { width:auto; margin:0; }
+@media (max-width:480px) { #partsChip { font-size:13px; padding:6px 8px; } #clockChip { font-size:20px; top:48px; } body.touch #meter { top:142px; } }
+/* Minimap, bend warning and the car colour buttons. */
+#map { position:absolute; right:8px; top:52px; width:104px; height:225px; }
+#turn { position:absolute; top:74px; width:100%; text-align:center; color:#ffd84d; font-weight:800; font-size:20px; text-shadow:0 2px 8px rgba(0,0,0,.6); }
+.swatches { margin-top:6px; }
+.swatch { width:34px; height:34px; padding:0; border-radius:50%; border:3px solid #c8ced8; }
+.swatch[aria-pressed="true"] { border-color:var(--blue); box-shadow:0 0 0 3px var(--blue); }
+@media (max-width:480px) { #map { width:64px; height:139px; top:52px; } #turn { top:172px; font-size:16px; } }
+/* The on-screen numbers must sit above the 3D picture. */
+#hud { z-index:2; }
+.screen { z-index:3; }
+#touch { z-index:4; }
+/* Headings receive focus only so screen readers announce a new screen; no box around them. */
+h1:focus, h2:focus { outline:none; }
+
+/* Pause button, tips, sector times and challenge notes. */
+#pauseBtn { position:absolute; top:10px; right:110px; padding:6px 12px; font-size:13px; pointer-events:auto; }
+#tip { position:absolute; bottom:92px; left:50%; transform:translateX(-50%); width:max-content; max-width:92%; background:rgba(16,20,28,.88); color:#fff; border-radius:999px; padding:8px 18px; font-weight:700; font-size:15px; text-align:center; }
+#tip:empty { display:none; }
+body.touch #tip { bottom:172px; }
+@media (max-width:480px) { #pauseBtn { top:auto; right:8px; bottom:172px; } body.touch #tip { bottom:216px; } }
+/* Marks on the boost meter where the drift boost gets bigger. */
+#meter::before, #meter::after { content:""; position:absolute; top:0; bottom:0; width:2px; background:#fff; z-index:1; }
+#meter::before { left:25%; }
+#meter::after { left:59%; }
+.callout:not(:empty) { margin-top:12px; padding:10px 14px; border-radius:10px; background:#eaf2ff; color:var(--ink); font-weight:600; }
+.splits { list-style:none; display:flex; flex-wrap:wrap; gap:6px; padding:0; margin-top:12px; }
+.splits li { padding:4px 10px; border-radius:8px; font-weight:700; font-variant-numeric:tabular-nums; white-space:pre; margin:0; }
+.splits .gain { background:#dcf3e4; color:#14532d; }
+.splits .loss { background:#fde2e1; color:#8a1c1c; }
+#resStreak:empty, #resChallenge:empty, #streakLine:empty { display:none; }
+#autoRow { display:none; }
+body.touch #autoRow { display:flex; }
+
+/* Gap to the nearest rival, sector times and medal boxes. */
+#gap { font-size:13px; font-weight:600; margin-left:6px; }
+#gap:empty { display:none; }
+/* Small boxes in a row. */
+.splits, .medals { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px; }
+.splits li, .medals li { white-space:pre-line; text-align:center; font-size:13px; line-height:1.35; padding:6px 2px; margin:0; border-radius:8px; }
+.splits li { background:#edf0f5; color:var(--ink); }
+.splits .gain { background:#dcf3e4; color:#14532d; }
+.splits .loss { background:#fde2e1; color:#8a1c1c; }
+.medals { list-style:none; padding:0; margin-top:12px; font-variant-numeric:tabular-nums; }
+.medals li { border:1px solid var(--line); color:var(--dim); font-weight:600; }
+.medals .won { color:var(--ink); border-width:2px; }
+.medals .gold { background:#fdf0c3; border-color:#b98a0b; }
+.medals .silver { background:#e8ecf2; border-color:#7b8797; }
+.medals .bronze { background:#f6e0d1; border-color:#a5602f; }
+@media (max-width:480px) { #gap { display:block; margin:0; font-size:12px; } }
+
+/* A light edge so the boost meter stands out against dark scenery. */
+#meter { border:1px solid rgba(255,255,255,.55); }
+#titleMedals li { font-size:12px; }
+
+/* ---- racing theme: dark see-through panels, slanted shapes, bold italic headings ---- */
+:root { --panel:rgba(11,14,22,.9); --text:#f3f6fb; --soft:#c5cddd; --hot:#ffd21f; --edge:rgba(255,255,255,.22); }
+.panel { background:var(--panel); color:var(--text); border:0; border-radius:0; box-shadow:none; border-top:5px solid var(--hot);
+  clip-path:polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px); }
+.panel p, .panel li { color:var(--soft); }
+.panel h1, .panel h2 { font-style:italic; font-weight:900; text-transform:uppercase; }
+.panel h1 { letter-spacing:-.02em; }
+.panel h2 { font-size:28px; }
+.panel a { color:#9cc9ff; }
+.panel .big { color:var(--text); font-style:italic; font-weight:900; }
+.panel label { color:var(--text); }
+/* slanted buttons; the text leans with them */
+.panel button, #mute, #pauseBtn { transform:skewX(-10deg); border-radius:3px; border:1px solid var(--edge); background:rgba(255,255,255,.1); color:var(--text); font-weight:800; }
+.panel button:hover, #mute:hover, #pauseBtn:hover { border-color:var(--hot); }
+.panel .primary, .presets button[aria-pressed="true"] { background:var(--hot); border-color:var(--hot); color:#10131a; }
+.panel :focus-visible, #mute:focus-visible, #pauseBtn:focus-visible { outline:3px solid var(--hot); outline-offset:3px; }
+.presets button { flex:1; }
+#gfx .check { min-height:44px; margin-top:4px; }
+.check input { width:22px; height:22px; accent-color:var(--hot); }
+.panel .swatch { transform:none; border-radius:50%; border:3px solid #69748a; }
+.panel .swatch[aria-pressed="true"] { border-color:var(--hot); box-shadow:0 0 0 3px var(--hot); }
+.panel .callout:not(:empty) { background:rgba(255,210,31,.16); color:var(--text); border-left:4px solid var(--hot); border-radius:0; }
+.panel .splits li { background:rgba(255,255,255,.12); color:var(--text); border-radius:2px; }
+.panel .splits .gain { background:#dcf3e4; color:#14532d; }
+.panel .splits .loss { background:#fde2e1; color:#8a1c1c; }
+.panel .medals li { border-color:var(--edge); border-radius:2px; color:var(--soft); }
+.panel .medals .won { color:#10131a; }
+/* on-screen numbers: each sits on its own slanted plate */
+.chip { background:none; border-radius:0; isolation:isolate; font-style:italic; font-weight:900; letter-spacing:.01em; }
+.chip::before, #tip::before { content:""; position:absolute; inset:0; z-index:-1; background:var(--panel); transform:skewX(-12deg); border-left:4px solid var(--hot); }
+#tip { background:none; border-radius:0; isolation:isolate; font-style:italic; }
+
+#msg, #turn { font-style:italic; font-weight:900; text-transform:uppercase; }
+#meter { border-radius:0; transform:translateX(-50%) skewX(-18deg); background:rgba(11,14,22,.75); }
+#bar { background:rgba(11,14,22,.55); }
+#progress { background:var(--hot); }
+.panel h1:focus, .panel h2:focus { outline:none; }   /* focused only so screen readers announce the screen */
+#touch button { background:rgba(11,14,22,.62); border:2px solid rgba(255,255,255,.55); color:#fff; font-weight:800; font-style:italic; }
+#mute, #pauseBtn, #mute:hover, #pauseBtn:hover { background:rgba(11,14,22,.82); }   /* dark, so the words show over a bright sky */
+.presets { flex-wrap:nowrap; }
+.presets button { padding-left:6px; padding-right:6px; }
+@media (max-width:480px) { body.touch #meter { top:146px; } #turn { top:178px; } }
+
+/* ---- arcade HUD: frosted, slanted glass with a glowing edge ---- */
+.chip::before, #tip::before { transform:skewX(-12deg); border-left:4px solid var(--hot); border-top:1px solid rgba(255,255,255,.28); background:linear-gradient(160deg, rgba(34,44,74,.82), rgba(9,12,22,.82)); box-shadow:0 0 16px rgba(53,214,255,.18); }
+body.frosted .chip::before, body.frosted #tip::before { -webkit-backdrop-filter:blur(8px) saturate(1.4); backdrop-filter:blur(8px) saturate(1.4); background:linear-gradient(160deg, rgba(40,52,88,.66), rgba(9,12,22,.7)); }
+#map { box-sizing:content-box; border-radius:4px; background:rgba(11,14,22,.58); border:1px solid rgba(255,255,255,.22); transform:skewY(0); box-shadow:0 0 16px rgba(53,214,255,.16); }
+body.frosted #map { -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+#fps { left:12px; top:56px; font-size:13px; padding:4px 10px; }
+#fps[hidden] { display:none; }
+
+/* speedometer: round dial behind, big numbers in front */
+#speedChip { position:absolute; left:50%; bottom:8px; width:150px; height:150px; transform:translateX(-50%); color:#fff; font-style:italic; font-weight:900; font-variant-numeric:tabular-nums; }
+body.frosted #speedChip::before { content:""; position:absolute; inset:2px; border-radius:50%; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+#tach { position:absolute; inset:0; width:100%; height:100%; }
+#speedChip .read { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1; }
+#speed { font-size:34px; }
+#speedChip small { font-size:11px; color:#c5cddd; }
+#gear { font-size:18px; color:var(--hot); margin-bottom:3px; }
+
+/* nitro / drift boost bar */
+#meter { bottom:128px; width:230px; height:12px; border:1px solid rgba(255,255,255,.6); box-shadow:0 0 14px rgba(53,214,255,.35); overflow:hidden; }
+#charge { box-shadow:0 0 14px 2px currentColor; }
+#meterName { position:absolute; bottom:143px; left:50%; transform:translateX(-50%) skewX(-12deg); color:#fff; font-size:11px; font-weight:900; font-style:italic; letter-spacing:.18em; text-shadow:0 1px 4px rgba(0,0,0,.8); }
+#tip { bottom:164px; }
+
+/* screen-edge speed lines while boosting */
+#rush { overflow:hidden; }
+#rush::after { content:""; position:absolute; inset:-30%; background:repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,0) 0deg 4.2deg, rgba(255,255,255,.34) 4.6deg 5deg, rgba(255,255,255,0) 5.4deg 9deg);
+  -webkit-mask-image:radial-gradient(closest-side, transparent 46%, #000 80%); mask-image:radial-gradient(closest-side, transparent 46%, #000 80%); }
+#rush.on::after { animation:rush .24s steps(3) infinite; }
+@keyframes rush { to { transform:rotate(9deg); } }
+
+/* on phones the speedometer and boost bar move to the top, away from the thumbs */
+body.touch #speedChip { bottom:auto; top:52px; width:108px; height:108px; }
+body.touch #speed { font-size:24px; }
+body.touch #gear { font-size:13px; margin-bottom:1px; }
+body.touch #meter { bottom:auto; top:178px; width:170px; }
+body.touch #meterName { bottom:auto; top:163px; }
+body.touch #tip { bottom:172px; }
+@media (max-width:480px) {
+  body.touch #speedChip { top:88px; width:100px; height:100px; }
+  body.touch #meter { top:207px; width:150px; }
+  body.touch #meterName { top:192px; }
+  #turn { top:226px; }
+  body.touch #tip { bottom:216px; }
+  #fps { top:58px; }
+  body.touch #msg { top:37%; }
+}
+
+/* desktop: speedometer and nitro bar in the bottom right, clear of your car */
+body:not(.touch) #speedChip { left:auto; right:14px; transform:none; }
+body:not(.touch) #meter { left:auto; right:14px; bottom:166px; width:190px; transform:skewX(-18deg); }
+body:not(.touch) #meterName { left:auto; right:174px; bottom:181px; transform:skewX(-12deg); }
+body:not(.touch) #tip { bottom:14px; }
+
+/* ---------- nitro ready cues and the volume slider ---------- */
+#charge { background:#35d6ff; color:#35d6ff; }
+#meter.ready { border-color:#35d6ff; box-shadow:0 0 18px #35d6ff; }
+#touch button.ready { border-color:#35d6ff; background:rgba(12,92,120,.85); box-shadow:0 0 18px #35d6ff; }
+#tip.go { color:#ffd1e8; }
+#tip.go::before { border-left-color:#ff5fa2; box-shadow:0 0 18px #ff5fa2; }
+input.vol { width:150px; accent-color:var(--hot); }
+
+/* Free roam has no clock or progress bar. */
+body.roam #clockChip, body.roam #bar { display:none; }
+
+/* Play with friends. */
+#mpCode { width:9em; padding:6px 8px; font:inherit; text-transform:uppercase; letter-spacing:.1em; border-radius:3px; border:1px solid var(--edge); background:rgba(255,255,255,.12); color:var(--text); }
+#mpRoom { letter-spacing:.25em; user-select:all; }
+#mpList { list-style:none; padding:0; }
+.panel p.fine { font-size:12px; opacity:.85; }
+#ageYear { width:5em; }
+#ageYear, #ageMonth { padding:6px 8px; font:inherit; border-radius:3px; border:1px solid var(--edge); background:#1a2036; color:#fff; }
+#mp a { color:inherit; text-decoration:underline; }
+
+/* The car buttons on the title screen. */
+#cars { margin-top:6px; }
+.carpick[aria-pressed="true"] { outline:3px solid var(--hot); outline-offset:1px; }
+.carpick.locked { opacity:.7; border-style:dashed; }

@@ -1,0 +1,1 @@
+{"private":true,"devDependencies":{"esbuild":"0.28.2","three":"0.188.0"},"dependencies":{"@supabase/realtime-js":"^2.121.0"}}

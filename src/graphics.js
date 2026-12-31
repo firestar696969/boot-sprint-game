@@ -1,0 +1,116 @@
+// Graphics settings: the Low / Medium / High presets, the on/off switches, the glow ("bloom")
+// effect and the reflections on the cars.
+//
+// Until the player touches a setting, the game picks one for the device and steps it down if
+// the race runs slowly. Once the player chooses, the game never changes it again.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { store } from "./util.js";
+
+// sharp = the most screen pixels drawn per point, shadowSize = shadow detail.
+// detail = the extras that cost the most on small devices: the second row of trees, the full
+// crowd, the glossy top coat on car paint and the frosted glass behind the speed display.
+export const PRESETS = {
+  low:    { sharp: 1,    shadowSize: 1024, detail: false, shadows: false, glow: false, particles: false },
+  medium: { sharp: 1.25, shadowSize: 1024, detail: true,  shadows: true,  glow: false, particles: true },
+  high:   { sharp: 1.75, shadowSize: 1024, detail: true,  shadows: true,  glow: true,  particles: true }
+};
+export const SWITCHES = ["shadows", "glow", "shake", "particles"];
+
+// A first guess for this device. Phones and small computers start lower.
+function guess() {
+  const cores = navigator.hardwareConcurrency || 4, memory = navigator.deviceMemory || 8;
+  if (cores <= 2 || memory <= 2) return "low";
+  if (matchMedia("(pointer: coarse)").matches || cores <= 4 || memory <= 4) return "medium";
+  return "high";
+}
+
+export function makeGraphics({ renderer, scene, camera, sun }) {
+  // People who ask their device for less motion start with camera shake off.
+  const shakeDefault = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const preset = level => ({ level, ...PRESETS[level], shake: shakeDefault });
+  const saved = store.get("gfx");
+  const valid = saved && PRESETS[saved.level] && SWITCHES.every(k => typeof saved[k] === "boolean");
+  let chosen = !!valid;                       // true once the player has picked something
+  const settings = valid ? { ...preset(saved.level), ...Object.fromEntries(SWITCHES.map(k => [k, saved[k]])) } : preset(guess());
+  let watcher = null;
+
+  let composer = null, env = null;
+  function makeComposer() {
+    // samples: 4 keeps edges smooth while the picture goes through the glow effect.
+    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 1.75);
+    // Glow anything with one very bright colour channel. The stock version weighs overall
+    // brightness, which would leave red brake lights and blue trim dark.
+    const high = bloom.materialHighPassFilter;
+    high.fragmentShader = high.fragmentShader.replace("luminance( texel.xyz )", "max( max( texel.r, texel.g ), texel.b )");
+    // Cap how bright one spot can glow, or the sun on a shiny bonnet swallows the whole car.
+    high.fragmentShader = high.fragmentShader.replace("mix( outputColor, texel, alpha )", "mix( outputColor, min( texel, vec4( 2.2 ) ), alpha )");
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());      // does the colour correction after the glow
+  }
+
+  function apply() {
+    const ratio = Math.min(devicePixelRatio || 1, settings.sharp);
+    renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    sun.castShadow = settings.shadows;
+    if (sun.shadow.mapSize.x !== settings.shadowSize) {
+      sun.shadow.mapSize.set(settings.shadowSize, settings.shadowSize);
+      sun.shadow.map?.dispose(); sun.shadow.map = null;     // rebuilt at the new size
+    }
+    if (settings.glow && !composer) makeComposer();
+    if (composer) { composer.setPixelRatio(ratio); composer.setSize(innerWidth, innerHeight); }
+    document.body.classList.toggle("frosted", settings.detail);
+    watcher?.(settings);
+  }
+  addEventListener("resize", apply);
+  apply();
+
+  const save = () => { chosen = true; store.set("gfx", Object.fromEntries(["level", ...SWITCHES].map(k => [k, settings[k]]))); };
+
+  return {
+    settings,
+    // fn(settings) is called now and every time the settings change.
+    watch(fn) { watcher = fn; fn(settings); },
+    get chosen() { return chosen; },
+    // The preset the switches currently match, or "" if the player has mixed their own.
+    get match() { return SWITCHES.every(k => k === "shake" || settings[k] === PRESETS[settings.level][k]) ? settings.level : ""; },
+    pick(level) { Object.assign(settings, PRESETS[level], { level }); save(); apply(); },
+    toggle(key, on) { settings[key] = on; save(); apply(); },
+    automatic() { chosen = false; store.set("gfx", null); Object.assign(settings, preset(guess())); apply(); },
+    // Called when a race is running slowly. Only steps down while the setting is automatic.
+    slow() {
+      const next = { high: "medium", medium: "low" }[settings.level];
+      if (chosen || !next) return;
+      Object.assign(settings, preset(next)); apply();
+    },
+    // What the shiny parts of the cars reflect: this track's sky, ground and sun.
+    // Builds a small imaginary room in the sky's colours and takes a 360 degree picture of it.
+    reflections(biome) {
+      const room = new THREE.Scene(), [top, mid, low] = biome.sky.map(c => new THREE.Color(c)), ground = new THREE.Color(biome.ground), c = new THREE.Color();
+      const geo = new THREE.SphereGeometry(20, 32, 24), p = geo.attributes.position, colors = [];
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i) / 20;
+        if (y < 0) c.copy(ground).multiplyScalar(.45); else if (y < .25) c.lerpColors(low, mid, y * 4); else c.lerpColors(mid, top, Math.min(1, (y - .25) * 2));
+        colors.push(c.r, c.g, c.b);
+      }
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      room.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+      const glow = (color, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), glow(biome.sun, 6));
+      lamp.position.set(8, 6, 16); room.add(lamp);
+      // Two soft strips of light, which show as long highlights along the car's paint.
+      for (const x of [-12, 12]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(.5, 1.6, 22), glow(0xffffff, 2)); bar.position.set(x, 9, 0); room.add(bar); }
+      const maker = new THREE.PMREMGenerator(renderer), next = maker.fromScene(room, .02);
+      maker.dispose(); room.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+      env?.dispose(); env = next;
+      return env.texture;
+    },
+    render() { if (settings.glow) composer.render(); else renderer.render(scene, camera); }
+  };
+}

@@ -1,0 +1,269 @@
+// Free roam: one open map where the woods, desert and highlands meet. There is no clock and
+// there are no rivals. Drive where you like, find the hidden gold wheels, fly off the ramps and
+// see how fast you can go through the speed traps.
+//
+// The ground is flat. x and z are across the ground, the middle of the map is (0, 0).
+// Three roads run out from the middle to a ring road; everything off the road is loose ground.
+import * as THREE from "three";
+import { clearTrack, makeSky, shape, cyl, cube, BIOMES, PLANTS, solid, steel, grain } from "./track.js";
+import { clamp, label, rng, hash, store, turnTo, softDot } from "./util.js";
+
+const EDGE = 520;            // you can drive this far from the middle
+const RING = 300;            // how far out the ring road runs
+const HALF = 7;              // half the width of a road
+const CHUNK = 160;           // scenery is filed in squares this big, so far ones can be skipped
+const NAMES = ["woods", "desert", "highlands"];
+const SPOKES = [0, 1, 2].map(k => (k + .5) * Math.PI * 2 / 3);     // the road through each region
+const LAKE = { x: Math.sin(SPOKES[2] + .42) * 190, z: Math.cos(SPOKES[2] + .42) * 190, r: 62 };   // frozen: very slippery
+const GOLD = 0xffc21f;
+
+// Which region a spot is in (0, 1 or 2), from its direction as seen from the middle.
+const angleOf = (x, z) => (Math.atan2(x, z) + Math.PI * 2) % (Math.PI * 2);
+const regionOf = (x, z) => Math.floor(angleOf(x, z) / (Math.PI * 2 / 3)) % 3;
+
+// How far a spot is from the nearest road, and the closest point on that road.
+function road(x, z) {
+  const r = Math.hypot(x, z) || 1;
+  let best = { d: Math.abs(r - RING), x: x / r * RING, z: z / r * RING, h: Math.atan2(x, z) + Math.PI / 2 };
+  for (const a of SPOKES) {
+    const along = clamp(x * Math.sin(a) + z * Math.cos(a), 0, RING), px = Math.sin(a) * along, pz = Math.cos(a) * along;
+    const d = Math.hypot(x - px, z - pz); if (d < best.d) best = { d, x: px, z: pz, h: a };
+  }
+  return best;
+}
+
+// Ramps: [distance out, direction out, extra sideways, which way the ramp points]
+const RAMPS = [0, 1, 2].flatMap(k => {
+  const a = SPOKES[k], at = (far, side, dir) => ({ x: Math.sin(a) * far + Math.cos(a) * side, z: Math.cos(a) * far - Math.sin(a) * side, dir });
+  return [at(120, 34, a), at(225, -40, a + Math.PI / 2)];
+});
+const RAMP = { len: 16, width: 10, high: 3, soft: 2.5 };     // soft = how wide the sloping sides are
+// How high the ground is at a spot: zero everywhere except on a ramp.
+function heightAt(x, z) {
+  for (const p of RAMPS) {
+    const dx = x - p.x, dz = z - p.z, u = dx * Math.sin(p.dir) + dz * Math.cos(p.dir), v = Math.abs(dx * Math.cos(p.dir) - dz * Math.sin(p.dir));
+    if (u < 0 || u > RAMP.len + RAMP.soft || v > RAMP.width / 2 + RAMP.soft) continue;
+    const up = u <= RAMP.len ? u / RAMP.len : 1 - (u - RAMP.len) / RAMP.soft;
+    return RAMP.high * up * clamp((RAMP.width / 2 + RAMP.soft - v) / RAMP.soft, 0, 1);
+  }
+  return 0;
+}
+
+// Build the open map. The result has the same parts as a race track, plus its own rules.
+export function buildWorld(scene, old) {
+  clearTrack(scene, old);
+  const world = new THREE.Group(), extra = new THREE.Group(); world.add(extra); scene.add(world);
+  const R = rng(hash("free-roam"));                        // the same map every time
+  const sunset = BIOMES.desert;
+  const sky = makeSky(sunset, rng(5)); scene.add(sky);
+  scene.fog = new THREE.FogExp2(sunset.fog, .0023);
+  // Small helpers: add a shape to the map, and build a coloured shape from a list of corners.
+  const own = m => Object.assign(m, { userData: { own: true } });
+  const add = (geo, material, shadows = false) => { const m = new THREE.Mesh(geo, material); m.receiveShadow = shadows; world.add(m); return m; };
+  const painted = (positions, colors, uv, map) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return add(g, own(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: map || null })), true);
+  };
+
+  // The ground: a big disc, coloured by region, blending where two regions meet.
+  {
+    const pos = [], col = [], tones = NAMES.map(n => new THREE.Color(BIOMES[n].ground)), c = new THREE.Color();
+    const AROUND = 180, OUT = [0, 40, 90, 150, 220, 290, 360, 440, 530, 720];
+    // The ground colour for a direction, fading from one region into the next.
+    const colourAt = a => {
+      const t = ((a / (Math.PI * 2 / 3)) % 3 + 3) % 3, k = Math.floor(t), f = t - k;
+      c.copy(tones[k]);
+      if (f < .06) c.lerp(tones[(k + 2) % 3], .5 - f / .12); else if (f > .94) c.lerp(tones[(k + 1) % 3], .5 - (1 - f) / .12);
+      return [c.r, c.g, c.b];
+    };
+    const at = (a, r) => [Math.sin(a) * r, -.02, Math.cos(a) * r];
+    for (let i = 0; i < AROUND; i++) {
+      const a = i / AROUND * Math.PI * 2, b = (i + 1) / AROUND * Math.PI * 2;
+      for (let j = 0; j < OUT.length - 1; j++) for (const [an, r] of [[a, OUT[j]], [b, OUT[j + 1]], [b, OUT[j]], [a, OUT[j]], [a, OUT[j + 1]], [b, OUT[j + 1]]]) { pos.push(...at(an, r)); col.push(...colourAt(an)); }
+    }
+    painted(pos, col);
+  }
+
+  // Roads: a strip through a list of points, with the same asphalt as the race tracks.
+  const strip = (points, half, y, colour, map) => {
+    const pos = [], col = [], uv = [], c = new THREE.Color(colour); let run = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const [ax, az] = points[i], [bx, bz] = points[i + 1], len = Math.hypot(bx - ax, bz - az), nx = (bz - az) / len * half, nz = -(bx - ax) / len * half;
+      for (const [x, z, u, v] of [[ax + nx, az + nz, 0, run], [ax - nx, az - nz, 1, run], [bx - nx, bz - nz, 1, run + len], [ax + nx, az + nz, 0, run], [bx - nx, bz - nz, 1, run + len], [bx + nx, bz + nz, 0, run + len]]) { pos.push(x, y, z); col.push(c.r, c.g, c.b); uv.push(u, v / 16); }
+      run += len;
+    }
+    painted(pos, col, uv, map);
+  };
+  const ringPoints = Array.from({ length: 145 }, (_, i) => [Math.sin(i / 144 * Math.PI * 2) * RING, Math.cos(i / 144 * Math.PI * 2) * RING]);
+  const roads = [ringPoints, ...SPOKES.map(a => [[0, 0], [Math.sin(a) * RING, Math.cos(a) * RING]])];
+  roads.forEach((pts, k) => {
+    strip(pts, HALF, .02 + k * .002, 0x596480, grain);
+    if (k) for (let d = 14; d < RING - 14; d += 9) {               // dashed middle line
+      const [bx, bz] = pts[1], s = d / RING, t = (d + 4) / RING;
+      strip([[bx * s, bz * s], [bx * t, bz * t]], .16, .05, 0xfff6d8);
+    }
+  });
+  strip(ringPoints, .16, .05, 0xfff6d8);
+  const lake = add(new THREE.CircleGeometry(LAKE.r, 48), own(new THREE.MeshStandardMaterial({ color: BIOMES.highlands.patch, roughness: .15, metalness: .4 })), true);
+  lake.rotation.x = -Math.PI / 2; lake.position.set(LAKE.x, .04, LAKE.z);
+
+  // Scenery, filed in squares so only the ones near you are drawn.
+  const chunks = new Map(), solids = new Map(), dummy = new THREE.Object3D();
+  const cell = (x, z, size) => Math.floor(x / size) + "," + Math.floor(z / size);
+  const chunk = (x, z, parent) => {
+    const key = (parent === extra ? "x" : "w") + cell(x, z, CHUNK);
+    if (!chunks.has(key)) { const g = new THREE.Group(); g.userData = { x: (Math.floor(x / CHUNK) + .5) * CHUNK, z: (Math.floor(z / CHUNK) + .5) * CHUNK }; parent.add(g); chunks.set(key, g); }
+    return chunks.get(key);
+  };
+  const scatter = (geo, list, { parent = world, shadow = false, material = solid } = {}) => {
+    const groups = new Map();
+    for (const s of list) { const g = chunk(s.x, s.z, parent); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }
+    for (const [g, items] of groups) {
+      const m = new THREE.InstancedMesh(geo, material, items.length);
+      items.forEach((s, i) => { dummy.position.set(s.x, 0, s.z); dummy.rotation.set(0, s.rot || 0, 0); dummy.scale.setScalar(s.sc || 1); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
+      m.castShadow = shadow; m.computeBoundingSphere(); g.add(m);
+    }
+  };
+  const lists = NAMES.map(() => [[], [], [], []]);        // per region: tree, second tree, rock, extra trees
+  const thick = [[.6, .75, 1.5], [.6, 2.2, 1.6], [.6, 2.2, 1.7]];   // how solid each plant is, per metre of size
+  const nearRamp = (x, z) => RAMPS.some(p => Math.hypot(x - p.x - Math.sin(p.dir) * 24, z - p.z - Math.cos(p.dir) * 24) < 52);
+  // Plant the map on a loose grid, keeping roads, ramps, the lake and the middle clear.
+  // "solids" remembers which trees and rocks you can bump into.
+  for (let gx = -EDGE; gx < EDGE; gx += 21) for (let gz = -EDGE; gz < EDGE; gz += 21) {
+    const x = gx + R() * 17, z = gz + R() * 17, far = Math.hypot(x, z), pick = R(), sc = .7 + R() * .7, rot = R() * 7;
+    if (far > EDGE - 8 || far < 36 || road(x, z).d < HALF + 7 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 5 || nearRamp(x, z) || pick < .3) continue;
+    const k = regionOf(x, z), kind = pick < .55 ? 3 : pick < .72 ? 0 : pick < .88 ? 1 : 2;
+    lists[k][kind].push({ x, z, sc, rot });
+    if (kind === 3) continue;                              // the far-off extras are only for looks
+    const key = cell(x, z, 20); if (!solids.has(key)) solids.set(key, []);
+    solids.get(key).push({ x, z, r: thick[k][kind] * sc });
+  }
+  // Extra trees are hidden on Low, so they sit outside the ring where you rarely drive into them.
+  NAMES.forEach((name, k) => {
+    const [a, b, rock] = PLANTS[name]();
+    const inner = lists[k][3].filter(s => Math.hypot(s.x, s.z) < RING), outer = lists[k][3].filter(s => Math.hypot(s.x, s.z) >= RING);
+    for (const s of inner) { const key = cell(s.x, s.z, 20); if (!solids.has(key)) solids.set(key, []); solids.get(key).push({ x: s.x, z: s.z, r: thick[k][0] * s.sc }); }
+    scatter(a, [...lists[k][0], ...inner], { shadow: true }); scatter(a, outer, { parent: extra });
+    scatter(b, lists[k][1], { shadow: true }); scatter(rock, lists[k][2]);
+  });
+  // A red and white fence marks the edge of the map.
+  const posts = Array.from({ length: 360 }, (_, i) => ({ x: Math.sin(i / 360 * Math.PI * 2) * (EDGE + 2), z: Math.cos(i / 360 * Math.PI * 2) * (EDGE + 2), rot: i / 360 * Math.PI * 2 }));
+  scatter(shape([[cube(.4, 1.4, .4), 0xe0262c, 0, .7], [cube(9, .2, .1), 0xf7f4ee, 0, 1]]), posts);
+
+  // Ramps, drawn from the same height rule the car drives on.
+  for (const p of RAMPS) {
+    const wide = RAMP.width + RAMP.soft * 2, long = RAMP.len + RAMP.soft;
+    const g = new THREE.PlaneGeometry(wide, long, Math.round(wide / 1.25), Math.round(long / 1.25)).toNonIndexed(), at = g.attributes.position, col = [];
+    for (let i = 0; i < at.count; i++) {
+      const v = at.getX(i), u = at.getY(i) + long / 2;
+      const x = p.x + Math.sin(p.dir) * u + Math.cos(p.dir) * v, z = p.z + Math.cos(p.dir) * u - Math.sin(p.dir) * v;
+      at.setXYZ(i, x, heightAt(x, z) + .06, z);
+      const c = new THREE.Color(Math.abs(v) > RAMP.width / 2 || u > RAMP.len ? 0xff7a1a : 0x3d8bff); col.push(c.r, c.g, c.b);
+    }
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    add(g, own(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), true);
+  }
+
+  // Speed traps: an arch over each road out of the middle. Your best speed is remembered.
+  const traps = SPOKES.map((a, k) => {
+    const g = new THREE.Group(), far = 185;
+    for (const x of [-HALF - 1.2, HALF + 1.2]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(.6, 8, .6), steel); leg.position.set(x, 4, 0); g.add(leg); }
+    const face = label("SPEED TRAP", HALF * 2 + 3, 2.2, "#11141d", "#ffd21f"); face.position.y = 8; face.material.side = THREE.DoubleSide; g.add(face);
+    g.position.set(Math.sin(a) * far, 0, Math.cos(a) * far); g.rotation.y = a + Math.PI; world.add(g);
+    return { k, a, far };
+  });
+
+  // Gold wheels to find: some on the roads, more out in the open, one high above each region's ramp.
+  const found = new Set((store.get("wheels") || []).filter(n => Number.isInteger(n)));
+  const spots = [];
+  for (const [k, a] of SPOKES.entries()) {
+    spots.push([Math.sin(a) * 80, Math.cos(a) * 80, 1.3], [Math.sin(a) * 265, Math.cos(a) * 265, 1.3]);
+    const b = a + Math.PI / 3; spots.push([Math.sin(b) * RING, Math.cos(b) * RING, 1.3]);
+    const p = RAMPS[k * 2]; spots.push([p.x + Math.sin(p.dir) * 30, p.z + Math.cos(p.dir) * 30, 3.6]);
+  }
+  spots.push([LAKE.x, LAKE.z, 1.3]);
+  while (spots.length < 24) {                               // the rest hide in the open country
+    const a = R() * Math.PI * 2, far = 90 + R() * (EDGE - 140), x = Math.sin(a) * far, z = Math.cos(a) * far;
+    if (road(x, z).d > 25 && !nearRamp(x, z) && !(solids.get(cell(x, z, 20)) || []).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 4)) spots.push([x, z, 1.3]);
+  }
+  // A tall beam of light above each wheel, so you can spot it from far away.
+  const beamGeo = new THREE.CylinderGeometry(.35, .35, 30, 8, 1, true);
+  // A wheel: a tyre-shaped ring with a hub and five spokes, all in gold.
+  const wheelGeo = shape([[new THREE.TorusGeometry(.8, .22, 8, 20), GOLD], [new THREE.SphereGeometry(.22, 8, 6), GOLD],
+    ...[0, 1, 2, 3, 4].map(k => { const a = k / 5 * Math.PI * 2, spoke = cube(.14, .75, .14); spoke.rotateZ(a); return [spoke, GOLD, -Math.sin(a) * .38, Math.cos(a) * .38]; })]);
+  const shine = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.8, 1.8), vertexColors: true }));
+  const glowBeam = own(new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const wheels = spots.map(([x, z, y], n) => {
+    const g = new THREE.Group(), spinner = new THREE.Mesh(wheelGeo.clone(), shine), beam = new THREE.Mesh(beamGeo, glowBeam);
+    spinner.position.y = y; beam.position.y = y + 17; g.add(spinner, beam); g.position.set(x, 0, z); g.visible = !found.has(n); world.add(g);
+    return { n, x, y, z, group: g, spinner };
+  });
+  wheelGeo.dispose();
+
+  // One stand-in road sample. main.js reads it where a race track would have its road.
+  const sample = { pos: new THREE.Vector3(), t: new THREE.Vector3(0, 0, 1), r: new THREE.Vector3(1, 0, 0), y: 0, lift: 0, bank: 0, curve: 0, patch: false };
+  const biome = { ...sunset }, fog = new THREE.Color();
+  // Jumping and speed trap bookkeeping.
+  let region = 0, was = null, jump = null, spin = 0;
+
+  return {
+    id: "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
+    biome, biomeName: "desert", world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
+    heightAt,
+    count: () => `${found.size}/${wheels.length} wheels`,
+    // What main.js reads: the map's size, its features and the functions below.
+    // What the tyres are on: sets the grip and dust for this spot.
+    surface(P) {
+      region = regionOf(P.x, P.z);
+      const onLake = Math.hypot(P.x - LAKE.x, P.z - LAKE.z) < LAKE.r, b = BIOMES[NAMES[region]];
+      sample.patch = onLake || (road(P.x, P.z).d > HALF + .5 && Math.hypot(P.x, P.z) > 18);
+      biome.grip = onLake ? BIOMES.highlands.grip : region === 2 ? 4.2 : b.grip;       // snow grips better than the ice
+      biome.patchName = onLake ? "ice" : b.patchName === "ice" ? "snow" : b.patchName;
+      biome.dust = b.dust;
+    },
+    // Trees and rocks close enough to touch.
+    near(x, z) {
+      const list = [], gx = Math.floor(x / 20), gz = Math.floor(z / 20);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const c = solids.get(`${gx + i},${gz + j}`); if (c) list.push(...c); }
+      return list;
+    },
+    nearestRoad: (x, z) => road(x, z),
+    // Gold wheels, speed traps and jumps. Returns a message to show, or nothing.
+    update(P, dt) {
+      let news = null;
+      for (const p of wheels) if (!found.has(p.n) && Math.hypot(p.x - P.x, p.z - P.z) < 3.2 && Math.abs(P.y + 1 - p.y) < 3) {
+        found.add(p.n); store.set("wheels", [...found]); p.group.visible = false;
+        news = { text: found.size === wheels.length ? "ALL GOLD WHEELS FOUND!" : `GOLD WHEEL  ${found.size}/${wheels.length}`, secs: 2, tone: 880 };
+      }
+      const speed = Math.round(Math.hypot(P.vx, P.vz) * 3.6);
+      for (const t of traps) {
+        const along = P.x * Math.sin(t.a) + P.z * Math.cos(t.a), across = Math.abs(P.x * Math.cos(t.a) - P.z * Math.sin(t.a));
+        if (was && across < HALF + 1 && (was[t.k] - t.far) * (along - t.far) < 0 && speed > 40) {
+          const best = store.get("trap" + t.k) || 0; if (speed > best) store.set("trap" + t.k, speed);
+          news = { text: `SPEED TRAP ${speed} km/h` + (speed > best ? "  NEW BEST" : `  best ${best}`), secs: 1.8, tone: 700 };
+        }
+      }
+      was = traps.map(t => P.x * Math.sin(t.a) + P.z * Math.cos(t.a));
+      if (P.air && !jump) jump = { x: P.x, z: P.z, t: 0 };
+      if (jump && P.air) jump.t += dt;
+      if (jump && !P.air) {
+        const far = Math.round(Math.hypot(P.x - jump.x, P.z - jump.z));
+        if (jump.t > .45) { const best = store.get("jump") || 0; if (far > best) store.set("jump", far); news = { text: `JUMP ${far} m` + (far > best ? "  NEW BEST" : `  best ${best}`), secs: 1.6, tone: 620 }; }
+        jump = null;
+      }
+      return news;
+    },
+    // Call after jumping the car somewhere else, so nothing counts as crossed or flown.
+    moved() { was = null; jump = null; },
+    // Each frame: spin the wheels, skip far scenery and tint the haze to match the region.
+    frame(P, dt) {
+      spin += dt;
+      for (const p of wheels) p.spinner.rotation.y = spin * 2 + p.n;
+      for (const c of chunks.values()) c.visible = Math.hypot(c.userData.x - P.x, c.userData.z - P.z) < 430;
+      scene.fog.color.lerp(fog.set(BIOMES[NAMES[regionOf(P.x, P.z)]].fog), Math.min(1, dt * 1.5));
+    }
+  };
+}

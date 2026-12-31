@@ -1,0 +1,7 @@
+/* The privacy page: plain, readable text. */
+body { margin:0; background:#10141c; color:#eef1f7; font:16px/1.6 system-ui, sans-serif; }
+main { max-width:68ch; margin:0 auto; padding:32px 20px 64px; }
+h1 { font-size:28px; line-height:1.2; }
+h2 { font-size:19px; margin-top:32px; }
+a { color:#7fd8ff; }
+a:focus-visible { outline:3px solid #ffd21f; outline-offset:2px; }
