@@ -71,7 +71,8 @@ const BADGES = [
   ["⛈️", "Storm Chaser", "Win medals on 7 storm tracks", () => versions("s$"), 7], ["🪞", "Other Way Round", "Win medals on 7 mirrored tracks", () => versions("m"), 7],
   ["🏆", "Cup Holder", "Win a cup", cupsWon, 1], ["👑", "Clean Sweep", `Win all ${CUPS.length} cups`, cupsWon, CUPS.length],
   ["🛞", "Explorer", "Find all 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win a medal in all 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30],
-  ["🤝", "Duellist", "Win 10 duels in the open maps", () => total("duels"), 10]
+  ["🤝", "Duellist", "Win 10 duels in the open maps", () => total("duels"), 10],
+  ["🎳", "Strike", "Knock over all 10 pins in one go in an open map", () => total("strike"), 1], ["🔨", "Wrecking Ball", "Knock over 300 things in the open maps", () => total("smash"), 300]
 ];
 export const badges = () => BADGES.map(([icon, name, how, have, n]) => ({ icon, name, how, n, have: Math.min(n, have()), won: have() >= n }));
 // Badges won since the last time this was asked.

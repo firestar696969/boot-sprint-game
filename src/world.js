@@ -10,6 +10,7 @@ import { shape, cube, glowing, BIOMES, PLANTS, LANDMARKS } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot } from "./util.js";
 import { makeEvents } from "./events.js";
 import { makeTraffic } from "./traffic.js";
+import { makeSmash } from "./smash.js";
 
 const EDGE = 520;            // you can drive this far from the middle
 const RING = 300;            // how far out the ring road runs
@@ -268,6 +269,10 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   };
   const events = makeEvents(world, { ...EVENTS[MAPS[id] ? id : "roam"], id: MAPS[id] ? id : "roam", ring: RING, half: HALF, spokes: SPOKES, free, pave: strip, steel, save, random: rng(hash(map.seed + " events")), traps, ramp: RAMPS[0], driftMedals: [120, 260, 400], jumpMedals: [35, 50, 65] });
 
+  // Things to knock over, off the road and away from the gold wheels, the lake and the start pads.
+  const smash = makeSmash(world, { spokes: SPOKES, near: road, free, random: rng(hash(map.seed + " smash")),
+    clear: (x, z) => Math.hypot(x, z) < EDGE - 40 && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 12 && !spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 16) && !events.events.some(e => Math.hypot(e.x - x, e.z - z) < 22 || e.px !== undefined && Math.hypot(e.px - x, e.pz - z) < 22) });
+
   const traffic = makeTraffic(world, { rings: map.rings, ring: RING, spokes: SPOKES, random: rng(hash(map.seed + " traffic")) }, rivals);
 
   // One stand-in road sample. main.js reads it where a race track would have its road.
@@ -280,7 +285,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     id: MAPS[id] ? id : "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
     biome, biomeName: NAMES[0], placeAt: p => NAMES[regionOf(p.x, p.z)], world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
     heightAt,
-    events, traffic, count: () => `${found.size}/${wheels.length} wheels, ${events.won()}/${events.events.length} events`,
+    events, traffic, smash, count: () => `${found.size}/${wheels.length} wheels, ${events.won()}/${events.events.length} events`,
     // What main.js reads: the map's size, its features and the functions below.
     // What the tyres are on: sets the grip and dust for this spot.
     surface(P) {
@@ -301,6 +306,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     // Gold wheels, speed traps and jumps. Returns a message to show, or nothing.
     update(P, dt) {
       let news = events.update(P, dt, traffic.busy); const other = traffic.update(P, dt, !events.line); news = news || other;
+      const bang = smash.update(P, dt); if (bang && !news) news = events.line ? { nitro: bang.nitro, strike: bang.strike } : bang;       // no words over a time trial
       for (const p of wheels) if (!found.has(p.n) && Math.hypot(p.x - P.x, p.z - P.z) < 3.2 && Math.abs(P.y + 1 - p.y) < 3) {
         found.add(p.n); store.set("wheels" + save, [...found]); p.group.visible = false;
         news = { text: found.size === wheels.length ? "ALL GOLD WHEELS FOUND!" : `GOLD WHEEL  ${found.size}/${wheels.length}`, secs: 2, tone: 880 };
@@ -329,7 +335,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     // friends = are there friends in the room, few = fewer cars (Low graphics), honk = play a horn.
     frame(P, dt, friends, few, honk) {
       traffic.frame(P, dt, () => !friends && !(events.target), few, honk);
-      spin += dt; const air = BIOMES[NAMES[regionOf(P.x, P.z)]].air; if (air !== floating) { floating = air; onAir(air); }
+      smash.frame(P); spin += dt; const air = BIOMES[NAMES[regionOf(P.x, P.z)]].air; if (air !== floating) { floating = air; onAir(air); }
       for (const p of wheels) p.spinner.rotation.y = spin * 2 + p.n;
       for (const c of chunks.values()) c.visible = Math.hypot(c.userData.x - P.x, c.userData.z - P.z) < 430;
       scene.fog.color.lerp(fog.set(BIOMES[NAMES[regionOf(P.x, P.z)]].fog), Math.min(1, dt * 1.5));

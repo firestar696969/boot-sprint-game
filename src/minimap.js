@@ -32,6 +32,8 @@ export function makeMap(canvas) {
       if (e.kind === "trial" && x > -5 && x < W + 5 && y > -5 && y < H + 5) { g.strokeStyle = "#35d6ff"; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.stroke(); }
       if (e.kind === "drift") { g.lineWidth = 4; g.strokeStyle = "#b56bff"; g.beginPath(); for (let i = 0; i <= 8; i++) { const a = e.from + (e.to - e.from) * i / 8; g.lineTo(X(Math.sin(a) * e.r), Y(Math.cos(a) * e.r)); } g.stroke(); }
     }
+    // Things to knock over: little white squares.
+    g.fillStyle = "#ffffff"; for (const s of open.smash.sites) { const x = X(s.x), y = Y(s.z); if (x > 0 && x < W && y > 0 && y < H) g.fillRect(x - 2, y - 2, 4, 4); }
     const aim = open.events.target;
     if (aim) { g.fillStyle = "#35d6ff"; g.strokeStyle = "#0b0e16"; g.lineWidth = 2; g.beginPath(); g.arc(clamp(X(aim.x), 7, W - 7), clamp(Y(aim.z), 7, H - 7), 5.5, 0, Math.PI * 2); g.fill(); g.stroke(); }
     for (const p of open.wheels) if (!open.found.has(p.n)) {

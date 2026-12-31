@@ -76,6 +76,15 @@ export function whoosh() {
   s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + .95);
 }
 
+// Things being knocked over: a short, dull burst of noise. many = how many fell at once.
+export function crunch(many = 1) {
+  if (!ac || sound.muted) return;
+  const t = ac.currentTime, s = ac.createBufferSource(), f = node("lowpass", { frequency: 700 + Math.random() * 900 }), g = node("gain", { gain: 0 });
+  s.buffer = noise; s.playbackRate.value = .6 + Math.random() * .5;
+  g.gain.setValueAtTime(Math.min(.5, .16 + many * .05), t); g.gain.exponentialRampToValueAtTime(.001, t + .22);
+  s.connect(f).connect(g).connect(master); s.start(t, Math.random() * .5); s.stop(t + .25);
+}
+
 // The closest other car. far = metres away, side = -1 (left) to 1 (right), closing = how fast it is
 // coming nearer, which raises the note, and lowers it again once it has gone past.
 export function otherEngine(on, far = 99, side = 0, speed = 0, closing = 0) {

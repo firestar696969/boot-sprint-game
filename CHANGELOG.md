@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Things to smash in the open maps
+
+- Giant bowling pins, walls of crates, stacks of barrels and lines of cones stand near the roads in both open maps, 18 groups in each. The little map shows them as white squares.
+- Knocking them over fills your nitro. All ten pins in one go is a strike. Everything stands up again once you have driven away.
+- Two new badges: Strike and Wrecking Ball.
+
 ## 2026-12-31: Take turns on one screen
 
 - Two to four players can share one device. Everyone drives the same tracks, one after another, against the ghosts of those who went before.

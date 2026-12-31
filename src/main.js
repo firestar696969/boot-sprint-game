@@ -14,6 +14,7 @@
  *   records.js  daily goals, badges and everything that is counted
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
+ *   smash.js    pins, crates, barrels and cones to knock over in the open maps
  *   traffic.js  other cars in the open maps, and duels with the rivals
  *   effects.js  smoke, dust, flames, tyre marks, speed lines
  *   graphics.js Low/Medium/High settings, shadows, glow, reflections
@@ -61,7 +62,7 @@ import { packSave, loadSave } from "./save.js";
 import { add, most, rest, save as saveCounts, drop as dropCounts, total, goals, newlyDone, stars, badges, newBadges, tidy } from "./records.js";
 import { makeEffects } from "./effects.js";
 import { makeMap } from "./minimap.js";
-import { audioInit, beep, whoosh, engineSound, otherEngine, stormSound, sound, setSound } from "./audio.js";
+import { audioInit, beep, whoosh, crunch, engineSound, otherEngine, stormSound, sound, setSound } from "./audio.js";
 import { music, setMusic, playMusic, makeBand } from "./music.js";
 import { makeCoach } from "./coach.js";
 import { makeLesson } from "./lesson.js";
@@ -398,10 +399,13 @@ function roamStep(dt, gas) {
   if (far > track.edge) glance(-P.x / far, -P.z / far, far - track.edge);
   fall(dt, track.heightAt(P.x, P.z), Math.atan2(P.vx, P.vz));
   suspend(dt);
-  const news = track.update(P, dt);
+  const news = track.update(P, dt), fell = track.smash.count();
+  if (fell) { add("smash", fell); crunch(fell); shake = Math.max(shake, .12); if (gfx.settings.particles) for (let k = 0; k < 4; k++) fx.spark(P.x + Math.sin(P.h) * 2, P.y + .8, P.z + Math.cos(P.h) * 2, P.vx * .7, P.vz * .7); }
+  if (news?.nitro) P.nitro = Math.min(1, P.nitro + news.nitro);
+  if (news?.strike) { add("strike"); confetti = 1.2; }
   if (news?.near) boost(.45, "NEAR MISS");
   else if (news) {                                         // an event, a gold wheel, a speed trap or a jump
-    if (news.text) say(news.text, news.secs); if (news.more) toast(news.more); beep(news.tone, .2);
+    if (news.text) say(news.text, news.secs); if (news.more) toast(news.more); if (news.tone) beep(news.tone, .2);
     if (news.medal) add("events"); if (news.won) { add("duels"); confetti = 1.2; boost(1.2); [784, 988, 1175].forEach((n, i) => setTimeout(() => beep(n, .18), 120 + i * 110)); }
     if (news.fresh) { if (news.medal === 3) confetti = 1.2; [784, 988, 1175].forEach((n, i) => setTimeout(() => beep(n, .18), 120 + i * 110)); }
   }
@@ -1362,7 +1366,7 @@ function showRecords() {
   $("#goalList").replaceChildren(...goals().map(g => { const li = el("li", `${g.done ? "⭐" : "☆"} ${g.text} `); li.append(el("small", g.done ? "Done" : `${Math.floor(g.have * 10) / 10} of ${g.n}`), bar(g.have, g.n, g.text)); return li; }));
   const mins = t => t < 60 ? `${t.toFixed(0)} s` : t < 3600 ? `${Math.floor(t / 60)} min` : `${(t / 3600).toFixed(1)} h`;
   $("#totals").replaceChildren(...[["Races", total("races")], ["First places", total("wins")], ["Distance", `${total("km").toFixed(total("km") < 10 ? 1 : 0)} km`], ["Time driving", mins(total("secs"))], ["Top speed", `${Math.floor(total("top"))} km/h`],
-    ["Longest drift", `${total("longDrift").toFixed(1)} s`], ["Longest jump", `${total("longAir").toFixed(1)} s`], ["Near misses", total("near")], ["Rivals passed", total("passed")]].map(([k, v]) => { const li = el("li", ""); li.append(el("b", v), el("small", k)); return li; }));
+    ["Longest drift", `${total("longDrift").toFixed(1)} s`], ["Longest jump", `${total("longAir").toFixed(1)} s`], ["Near misses", total("near")], ["Rivals passed", total("passed")], ["Things knocked over", total("smash")], ["Strikes", total("strike")]].map(([k, v]) => { const li = el("li", ""); li.append(el("b", v), el("small", k)); return li; }));
   const got = badges(); $("#badgeCount").textContent = `Badges: ${got.filter(b => b.won).length} of ${got.length}`;
   $("#badges").replaceChildren(...got.map(b => { const li = el("li", "", b.won ? "won" : ""); li.append(el("i", b.icon), el("b", b.name), el("small", b.how + (b.won || b.n === 1 ? "" : ` (${Math.floor(b.have)} of ${b.n})`)), el("small", b.won ? "Earned" : "Not yet", "sr")); return li; }));
   // Best runs: the permanent tracks in order, then the daily ones, newest first.
