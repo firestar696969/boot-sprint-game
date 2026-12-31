@@ -274,6 +274,13 @@ const flameMat = (color, power) => new THREE.MeshBasicMaterial({ color: new THRE
 const outerFire = flameMat(0xff7a1e, 1.8), innerFire = flameMat(0x3fb4ff, 2.6);
 const glowTail = new THREE.SpriteMaterial({ map: softDot(), color: 0xff2a1e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
 
+// Give one car its own wheel colour. Chrome is what every car starts with.
+export function paintRims(car, color) {
+  const u = car.userData; let own = u.rimSkin;
+  if (!own) { own = u.rimSkin = shiny({ color, metalness: .75, roughness: .24, envMap: chrome.envMap, envMapIntensity: .95 }); u.shiny.push(own); for (const r of u.rims) r.material = own; }
+  own.color.set(color);
+}
+
 export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   const style = BODIES[kind], shapes = shapeCache[kind] ||= buildShapes(kind);
   const car = new THREE.Group(), body = new THREE.Group(); car.add(body);
@@ -289,11 +296,11 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   }
 
   // Four wheels. "hub" turns for steering, "spin" rolls as the car moves.
-  const wheels = [];
+  const wheels = [], rims = [];
   for (const [z, out] of AXLES) for (const s of [-1, 1]) {
     const hub = new THREE.Group(), spin = new THREE.Group(); hub.position.set(s * out, WHEEL * style.wheel, z); hub.scale.setScalar(style.wheel); hub.add(spin);
     const tyre = new THREE.Mesh(shapes.tyre, rubber); tyre.castShadow = true;
-    spin.add(tyre, new THREE.Mesh(shapes.rim, chrome));
+    const rim = new THREE.Mesh(shapes.rim, chrome); rims.push(rim); spin.add(tyre, rim);
     car.add(hub); wheels.push({ hub, spin, front: z > 0 });
   }
 
@@ -311,6 +318,6 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
     const see = new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: .22, depthWrite: false });
     car.traverse(o => { if (o.isMesh) { o.material = see; o.castShadow = o.receiveShadow = false; } });
   }
-  car.userData = { body, wheels, flames, halo, skin, brake, shiny: [skin, glass, chrome] };
+  car.userData = { body, wheels, rims, flames, halo, skin, brake, shiny: [skin, glass, chrome] };
   return car;
 }

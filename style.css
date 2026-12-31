@@ -363,3 +363,29 @@ body.auto #touch [data-k=brake] { justify-self:end; }
   .reel button { padding:7px 12px; font-size:13px; }
   .reel p { position:fixed; top:36px; left:18px; text-shadow:0 1px 4px #000; }
 }
+
+/* ---------- goals, badges and best runs ---------- */
+.goals, .totals, .badges, .runs, .news { list-style:none; padding:0; margin:8px 0 0; }
+.goals li { display:grid; grid-template-columns:1fr auto; gap:0 12px; margin:0 0 10px; font-weight:700; }
+.goals small { color:var(--soft); }
+.goals progress { grid-column:1 / 3; width:100%; height:8px; margin-top:5px; accent-color:#ffd21f; }
+.totals { display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; }
+.totals li, .badges li { margin:0; padding:8px 10px; background:rgba(255,255,255,.07); border:1px solid var(--edge); }
+.totals b { display:block; font-size:18px; font-style:italic; }
+.totals small, .badges small { color:var(--soft); font-size:12px; line-height:1.3; display:block; }
+.badges { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:8px; }
+.badges i { font-style:normal; font-size:24px; display:block; filter:grayscale(1); opacity:.6; }
+.badges .won { border-color:var(--hot); background:rgba(255,210,31,.12); }
+.badges .won i { filter:none; opacity:1; }
+.badges .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.runs li { display:flex; align-items:center; gap:8px; margin:0; padding:6px 0; border-bottom:1px solid var(--edge); font-size:14px; }
+.runs span { flex:1; min-width:0; }
+.runs b { font-variant-numeric:tabular-nums; }
+.panel .runs button { padding:6px 10px; font-size:13px; }
+.news li { margin:0 0 6px; padding:7px 10px; background:rgba(255,210,31,.16); font-weight:700; font-size:14px; }
+.swatch.rim { border-width:7px; border-color:#15181f; outline:2px solid #59637a; }
+.swatch.rim[aria-pressed="true"] { outline-color:var(--hot); box-shadow:none; border-color:#15181f; }
+#toast { position:absolute; top:112px; left:50%; transform:translateX(-50%); padding:8px 16px; background:rgba(11,14,22,.86); border-left:4px solid var(--hot); color:#fff; font-weight:700; font-size:14px; width:max-content; max-width:88%; }
+#toast:empty { display:none; }
+@media (max-width:480px) { #toast { top:238px; font-size:13px; } }
+@media (max-width:480px) { #results .stay button { padding:11px 9px; font-size:13px; } }

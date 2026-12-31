@@ -43,6 +43,7 @@
   <div id="lights" data-n="" aria-hidden="true"><span id="where"></span><div><i></i><i></i><i></i></div></div>
   <div id="turn"></div>
   <div id="msg" aria-live="polite"></div>
+  <div id="toast" aria-live="polite"></div>
   <div id="tip" aria-live="polite"></div>
   <button id="pauseBtn">Pause</button>
 </div>
@@ -69,7 +70,7 @@
     <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>14 roads, mirrors and storms</small></button>
     <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>Private rooms for 4</small></button>
   </div>
-  <div class="row"><button id="garageOpen">Garage</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
+  <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals and records</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
   <p class="fine">For ages 13 and up. No account needed.</p>
   </div>
   <noscript><p>Turn on JavaScript to play.</p></noscript>
@@ -95,6 +96,9 @@
   <p id="paintLabel">Colour</p>
   <div class="row swatches" id="paints" role="group" aria-labelledby="paintLabel"></div>
   <p class="fine" id="paintNote" role="status"></p>
+  <p id="rimLabel">Wheels</p>
+  <div class="row swatches" id="rims" role="group" aria-labelledby="rimLabel"></div>
+  <p class="fine" id="rimNote" role="status"></p>
   <div class="row"><button class="primary" data-go="title">Done</button></div>
 </div></section>
 
@@ -121,6 +125,22 @@
   <h2>Free roam</h2>
   <p>No clock and no rivals. Find 24 gold wheels on each map, fly off the ramps and beat the speed traps. Gold wheels unlock cars.</p>
   <div class="row"><button class="primary" id="roam">🌲 Three Lands</button><button class="primary" id="isles">🌋 Ember Isles</button></div>
+  <div class="row"><button data-go="title">Back</button></div>
+</div></section>
+
+<!-- The record book. What is counted, the goals and the badges are in src/records.js. -->
+<section class="screen" id="records"><div class="panel wide">
+  <h2>Goals and records</h2>
+  <h3>Today's goals</h3>
+  <ul id="goalList" class="goals"></ul>
+  <p class="fine" id="starCount"></p>
+  <h3>So far</h3>
+  <ul id="totals" class="totals"></ul>
+  <h3 id="badgeCount">Badges</h3>
+  <ul id="badges" class="badges"></ul>
+  <h3>Best runs</h3>
+  <p id="bestNone">Finish a race and your best run shows up here, ready to watch again.</p>
+  <ul id="bestRuns" class="runs"></ul>
   <div class="row"><button data-go="title">Back</button></div>
 </div></section>
 
@@ -174,6 +194,7 @@
     <li>Send my ghost: copies a link that lets a friend race the run you just did. The run is inside the link itself.</li>
     <li>Cups: three or four races in a row for points. You can stop after a race and carry on later.</li>
     <li>All tracks: switch on Mirrored to swap left and right, or Storm for rain, snow, sand or ash and a slippery road. Each version keeps its own times. The daily track is stormy now and then.</li>
+    <li>Goals and records: three small goals a day, badges, and your best runs to watch again. Stars from goals unlock wheel colours. All of it stays in your browser.</li>
     <li>Free roam: two open maps, each with 24 gold wheels, ramps and speed traps. R puts you back on a road.</li>
   </ul>
   <p>The game has no accounts, ads or tracking. Your best times, streak and settings are saved in your own browser. Nothing is sent anywhere unless you join a room to play with friends.</p>
@@ -212,6 +233,7 @@
   <p id="resPace" role="img"></p>
   <p id="resChallenge" class="callout"></p>
   <ul id="resSplits" class="splits" aria-label="Time against your best, part by part" hidden></ul>
+  <ul id="resNews" class="news" aria-label="Goals and badges" hidden></ul>
   <p id="resStreak"></p>
   <ul id="resFriends" class="splits" aria-label="Friends' times" hidden></ul>
   <!-- Points so far, when racing a cup. -->

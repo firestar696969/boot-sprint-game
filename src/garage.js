@@ -13,6 +13,9 @@ export const CARS = {
   Wisp: { about: "Featherweight: sticks to corners, lower top speed", top: -2, accel: 1.04, grip: 1.26, loose: .85, need: { golds: 5, wheels: 24 } }
 };
 
+// Wheel colours, as [colour, stars needed]. Stars come from the daily goals (records.js).
+export const RIMS = { Chrome: [0xd9dee6, 0], Black: [0x2a2d35, 3], White: [0xf6f8fb, 6], Bronze: [0xb0743a, 10], Red: [0xdd3a30, 15], Blue: [0x2f7cf6, 21], Green: [0x2fbf71, 28], Gold: [0xf2b32a, 36], Pink: [0xff5fa8, 45] };
+
 // Medals are numbered 1 bronze, 2 silver, 3 gold. Only the best one you ever won is kept, plus
 // the best on each permanent track.
 const RANKS = { Bronze: 1, Silver: 2, Gold: 3 };

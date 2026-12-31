@@ -11,6 +11,8 @@ export const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to 
 export const store = {
   get(k) { try { return JSON.parse(localStorage.getItem("bootsprint." + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem("bootsprint." + k, JSON.stringify(v)); } catch {} },
+  // The names of everything saved.
+  names() { try { return Object.keys(localStorage).filter(k => k.startsWith("bootsprint.")).map(k => k.slice(11)); } catch { return []; } },
   // Delete every saved item whose name passes the test.
   drop(test) { try { for (const k of Object.keys(localStorage)) if (k.startsWith("bootsprint.") && test(k.slice(11))) localStorage.removeItem(k); } catch {} }
 };

@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Goals and records
+
+- Three small goals every day, the same for everyone. Each one earns a star, and stars unlock eight wheel colours in the garage. Nothing is lost by missing a day.
+- A record book: totals, 20 badges, and your best run on every track, to race or to watch as a replay.
+- Everything is counted in your own browser and sent nowhere. Ghosts of old daily tracks are cleared after two weeks so the saved data stays small.
+
 ## 2026-12-31: Replays and photos
 
 - After a race your run plays back behind the results, filmed like racing on television: cameras beside the road, above it, low by the wheels and in front of the car. "Watch replay" opens it on its own, with pause, slow motion, a slider and a choice of cameras.

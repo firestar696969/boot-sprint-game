@@ -1,0 +1,83 @@
+// The record book: what you have done in total, three small goals a day, and badges.
+// All of it is counted and kept in this browser only.
+//
+// Everything counted has a short name, such as "near" for near misses. main.js calls add() when
+// something happens and most() for records like the longest drift.
+import { store, rng, hash } from "./util.js";
+import { TOUR, BIOMES } from "./places.js";
+import { CUPS, trophies } from "./cups.js";
+import { tourMedals } from "./garage.js";
+import { today } from "./progress.js";
+
+const keep = name => { const v = store.get(name); return v && typeof v === "object" ? v : {}; };
+const all = keep("stats");                              // since the first race: { near: 12, km: 40.2, ... }
+let day = keep("goals"), dirty = false;                 // today only: { day, n: { near: 2, ... }, done: [goal numbers] }
+
+// A new day starts with an empty page.
+function page() { const d = today(); if (day.day !== d) day = { day: d, n: {}, done: [] }; return day; }
+export function add(what, n = 1) { const p = page(); all[what] = (all[what] || 0) + n; p.n[what] = (p.n[what] || 0) + n; dirty = true; }
+export function most(what, v) { const p = page(); if (v > (all[what] || 0)) { all[what] = v; dirty = true; } if (v > (p.n[what] || 0)) { p.n[what] = v; dirty = true; } }
+export function save() { if (!dirty) return; dirty = false; store.set("stats", all); store.set("goals", day); }
+export const total = what => all[what] || 0;
+
+/* ---------- three goals a day ---------- */
+// [what is counted, the goal in words, how many (one of these is picked)]
+const s = n => n === 1 ? "" : "s";
+const POOL = [
+  ["drift", n => `Drift for ${n} seconds in total`, [20, 30, 45]], ["longDrift", n => `Hold one drift for ${n} seconds`, [2, 3]],
+  ["near", n => `Get ${n} near misses`, [2, 4, 6]], ["passed", n => `Pass ${n} rivals`, [4, 8, 12]],
+  ["nitro", n => `Use nitro ${n} times`, [5, 10, 15]], ["boosts", n => `Earn ${n} drift boosts`, [2, 4, 6]],
+  ["air", n => `Spend ${n} seconds in the air`, [2, 4]], ["clean", n => `Finish ${n} race${s(n)} without hitting a barrier`, [1, 2, 3]],
+  ["medals", n => `Win ${n} medal${s(n)}`, [1, 2, 3]], ["storm", n => `Finish ${n} race${s(n)} in a storm`, [1, 2]],
+  ["mirror", n => `Finish ${n} mirrored race${s(n)}`, [1, 2]], ["km", n => `Drive ${n} km`, [6, 9, 15]],
+  ["roamKm", n => `Drive ${n} km in free roam`, [3, 5, 8]], ["slings", n => `Slingshot out of ${n} slipstream${s(n)}`, [1, 2, 3]],
+  ["starts", n => `Get ${n} perfect start${s(n)}`, [1, 2, 3]],
+  ...Object.entries(BIOMES).map(([place, b]) => ["in-" + place, n => `Finish ${n} race${s(n)} in ${b.label}`, [1, 2]])
+];
+// The same three for everyone on the same day: the daily track, and two picked from the list.
+export function goals() {
+  const p = page(), R = rng(hash("goals " + p.day)), list = [["daily", () => "Finish today's track", 1]];
+  while (list.length < 3) { const [what, words, sizes] = POOL[Math.floor(R() * POOL.length)]; if (!list.some(g => g[0] === what)) list.push([what, words, sizes[Math.floor(R() * sizes.length)]]); }
+  return list.map(([what, words, n], i) => ({ text: words(n), n, have: Math.min(n, p.n[what] || 0), done: p.done.includes(i) }));
+}
+// Goals finished since the last time this was asked. Each one earns a star.
+export function newlyDone() {
+  const fresh = goals().map((g, i) => ({ ...g, i })).filter(g => !g.done && g.have >= g.n);
+  for (const g of fresh) { page().done.push(g.i); add("stars"); }
+  if (fresh.length) save();
+  return fresh;
+}
+export const stars = () => Math.floor(total("stars"));
+
+/* ---------- badges ---------- */
+const wheels = () => (store.get("wheels")?.length || 0) + (store.get("wheels-isles")?.length || 0);
+const versions = (kind, rank = 1) => Object.entries(tourMedals()).filter(([id, r]) => (kind ? new RegExp(kind).test(id.slice(5)) : /^\d+$/.test(id.slice(5))) && r >= rank).length;
+const cupsWon = () => Object.values(trophies()).filter(p => p === 1).length;
+// [picture, name, how to earn it, how far you are, how much is needed]
+const BADGES = [
+  ["🏁", "First Finish", "Finish a race", () => total("races"), 1], ["🔁", "Regular", "Finish 25 races", () => total("races"), 25], ["🎖️", "Veteran", "Finish 100 races", () => total("races"), 100],
+  ["🌀", "Sideways", "Drift for 5 minutes in total", () => total("drift"), 300], ["📏", "Long Slide", "Hold one drift for 4 seconds", () => total("longDrift"), 4],
+  ["🪽", "Airborne", "Spend 30 seconds in the air", () => total("air"), 30], ["😮", "Close Call", "Get 50 near misses", () => total("near"), 50],
+  ["💨", "Overtaker", "Pass 100 rivals", () => total("passed"), 100], ["🚀", "Flat Out", "Reach 285 km/h", () => total("top"), 285],
+  ["🧼", "Clean Sheet", "Finish 10 races without hitting a barrier", () => total("clean"), 10], ["🛣️", "Road Trip", "Drive 500 km", () => total("km"), 500],
+  ["🥉", "Medal Wall", `Win a medal on all ${TOUR.length} tracks`, () => versions(""), TOUR.length], ["🥇", "Golden", `Win gold on all ${TOUR.length} tracks`, () => versions("", 3), TOUR.length],
+  ["⛈️", "Storm Chaser", "Win medals on 7 storm tracks", () => versions("s$"), 7], ["🪞", "Other Way Round", "Win medals on 7 mirrored tracks", () => versions("m"), 7],
+  ["🏆", "Cup Holder", "Win a cup", cupsWon, 1], ["👑", "Clean Sweep", `Win all ${CUPS.length} cups`, cupsWon, CUPS.length],
+  ["🛞", "Explorer", "Find all 48 gold wheels in the open maps", wheels, 48], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30]
+];
+export const badges = () => BADGES.map(([icon, name, how, have, n]) => ({ icon, name, how, n, have: Math.min(n, have()), won: have() >= n }));
+// Badges won since the last time this was asked.
+export function newBadges() {
+  const seen = store.get("badges") || [], fresh = badges().filter(b => b.won && !seen.includes(b.name));
+  if (fresh.length) store.set("badges", [...seen, ...fresh.map(b => b.name)]);
+  return fresh;
+}
+
+/* ---------- keeping the saved data small ---------- */
+// Practice tracks are never seen again, and the ghosts of old daily tracks are not needed, so both
+// are thrown away when the game opens. The times of old daily tracks stay.
+export function tidy() {
+  store.drop(k => /^best4\.practice-/.test(k));
+  const d = new Date(); d.setDate(d.getDate() - 14); const old = d.toISOString().slice(0, 10);
+  for (const k of store.names()) if (/^best4\.\d{4}-/.test(k) && k.slice(6) < old) { const b = store.get(k); if (b?.path) store.set(k, { time: b.time, splits: b.splits }); }
+}

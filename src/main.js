@@ -11,6 +11,7 @@
  *   replay.js   replays and their cameras
  *   photo.js    saving a photo of the game
  *   garage.js   how each car handles and how to unlock it
+ *   records.js  daily goals, badges and everything that is counted
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
  *   effects.js  smoke, dust, flames, tyre marks, speed lines
@@ -40,13 +41,14 @@ import { buildWorld } from "./world.js";
 import { newCode, readCode, MAX_PLAYERS } from "./codes.js";
 import { makeMarks } from "./marks.js";
 import { packGhost, unpackGhost } from "./ghostlink.js";
-import { makeCar } from "./car.js";
-import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName } from "./garage.js";
+import { makeCar, paintRims } from "./car.js";
+import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName, RIMS } from "./garage.js";
 import { makeRivals, planRivals, driveRivals, seat } from "./rivals.js";
 import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards } from "./cups.js";
 import { makePodium } from "./podium.js";
 import { makeReplay, tapeRow, SHOTS } from "./replay.js";
 import { savePhoto } from "./photo.js";
+import { add, most, save as saveCounts, total, goals, newlyDone, stars, badges, newBadges, tidy } from "./records.js";
 import { makeEffects } from "./effects.js";
 import { makeMap } from "./minimap.js";
 import { audioInit, beep, whoosh, engineSound, stormSound, sound, setSound } from "./audio.js";
@@ -245,7 +247,9 @@ function respawn() {
   P.nitro = nitro; beep(220); say(track.roam ? "Back on the road" : "Back to checkpoint");
 }
 // Every boost, however it was earned, gets the whoosh and a punch of extra view width.
-const boost = (secs, text) => { P.boost = Math.max(P.boost, secs); P.punch = 1; if (text) say(text, .9); whoosh(); };
+const boost = (secs, text) => { P.boost = Math.max(P.boost, secs); P.punch = 1; if (text) say(text, .9); if (COUNTS[text]) add(COUNTS[text]); whoosh(); };
+// The boosts that are counted for the goals and the record book, by the words they show.
+const COUNTS = { "NEAR MISS": "near", "SLINGSHOT": "slings", "NITRO": "nitro", "PERFECT START": "starts", "BOOST": "boosts", "SUPER BOOST": "boosts", "MEGA BOOST": "boosts" };
 // Nitro on demand (Shift, the Nitro button, or a controller's shoulder buttons).
 function fireNitro() {
   if (state !== "race" || count > 0) return;
@@ -533,7 +537,7 @@ function step(dt) {
   driveRivals(rivals, track, dt, P.i);
   for (const r of rivalsNow()) {
     if (r.i > P.i + 2) r.ahead = true;
-    else if (r.ahead && P.i > r.i + 2) { r.ahead = false; say(`Passed ${r.name}!`, .9); beep(600, .12); }
+    else if (r.ahead && P.i > r.i + 2) { r.ahead = false; add("passed"); say(`Passed ${r.name}!`, .9); beep(600, .12); }
   }
   // Slipstream: tuck in behind a rival to be pulled along, then slingshot past.
   let tucked = false;
@@ -581,6 +585,8 @@ function finish() {
   if (record) store.set(bestKey(track.id), { time: clock, splits, path: rec });
   const medal = rivals.find(r => clock <= r.finishTime)?.medal;
   winMedal(medal, track.id);
+  add("races"); add("in-" + track.biomeName); if (pl === 1) add("wins"); if (medal) add("medals"); if (medal === "Gold") add("golds"); if (!run.crashes) add("clean");
+  if (track.biome.storm) add("storm"); if (track.mirror) add("mirror"); if (track.id === today()) { add("daily"); if (store.get("streak")?.day !== today()) add("days"); }
   const next = [...rivals].reverse().find(r => r.finishTime < clock);   // the next medal to chase
   confetti = 1.6;
   $("#resTitle").textContent = medal && !cup ? `${medal} medal, ${ordinal(pl)} place` : `${ordinal(pl)} place`;
@@ -596,7 +602,7 @@ function finish() {
   $("#resWhere").textContent = `${BIOMES[track.biomeName].emoji} ${track.name}${extrasOf(track)}`;
   // In a cup: everyone's points so far. Rivals still driving are placed by when they will arrive.
   if (cup) scoreRace(cup, [{ name: YOU, at: clock }, ...rivals.map(r => ({ name: r.name, at: clock + (r.finishTime - r.clock) / r.form }))].sort((a, b) => a.at - b.at).map(r => r.name));
-  cupTable();
+  cupTable(); reward();
   // Time won or lost on each stretch, against your best.
   const diff = sectors(splits, clock, best);
   $("#resSplits").replaceChildren(...diff.map((d, i) => {
@@ -621,6 +627,27 @@ function finish() {
   friendTimes(); show("results"); [523, 659, 784].forEach((n, i) => setTimeout(() => beep(n, .2), i * 130));
 }
 
+/* ---------- counting things, goals and badges (records.js) ---------- */
+let slide = 0, aired = 0, checkIn = 0;
+// After every physics step: how far, how fast, how sideways and how high.
+function tally(dt) {
+  if (state !== "race" || count > 0) return;
+  const speed = Math.hypot(P.vx, P.vz), km = speed * dt / 1000;
+  add("km", km); add("secs", dt); if (track.roam) add("roamKm", km); most("top", speed * 3.6);
+  if (P.drifting && !P.air) { slide += dt; add("drift", dt); most("longDrift", slide); } else if (!P.drifting) slide = 0;
+  if (P.air) { aired += dt; if (aired > .25) add("air", dt); most("longAir", aired); } else aired = 0;
+  if ((checkIn -= dt) < 0) { checkIn = 1; for (const g of newlyDone()) toast(`⭐ Goal done: ${g.text}`); }
+}
+// A small message near the top of the screen, for good news that should not cover the road.
+let toastT = 0;
+const toast = text => { $("#toast").textContent = text; toastT = 4; beep(1040, .18, .05); };
+// After a race: goals and badges that were just finished, on the results screen.
+function reward() {
+  const news = [...newlyDone().map(g => `⭐ Goal done: ${g.text}`), ...newBadges().map(b => `${b.icon} New badge: ${b.name}`)];
+  $("#resNews").replaceChildren(...news.map(t => { const li = document.createElement("li"); li.textContent = t; return li; })); $("#resNews").hidden = !news.length;
+  saveCounts();
+}
+
 /* ---------- replays and photos ---------- */
 // film = what the camera is filming: "" (nothing, the game is as normal), "back" (the replay behind
 // the results), "watch" (the replay on its own) or "photo" (a frozen race, from the pause screen).
@@ -628,11 +655,14 @@ function finish() {
 // car and the rivals really are while a replay moves them about.
 let film = "", tape = [], hits = [], parked = null, filmWait = 0;
 const reel = makeReplay(camera); if (calm) reel.shot = "Chase";     // no quick cuts with reduced motion on
-function rollFilm(how) {
+// race = whose replay: the race just driven, unless another one is given. seconds = its time.
+let seconds = 0;
+function rollFilm(how, race = { path: rec, tape, hits, time: clock }) {
   if (how !== "photo" && !parked) {
-    if (rec.length < 40) return;
+    if (race.path.length < 40) return;
+    seconds = race.time;
     parked = { car: { ...P }, clocks: rivals.map(r => r.clock) };
-    reel.load({ track, path: rec, tape, hits }); fx.clear(); resetHazards(); confetti = 0;
+    reel.load({ track, ...race }); fx.clear(); resetHazards(); confetti = 0;
   }
   film = how;
 }
@@ -651,13 +681,14 @@ function filmStep(dt) {
   $("#filmTime").textContent = fmt(reel.time);
 }
 // The film screen has the replay's controls, or just the camera's in photo mode.
-function openFilm(how) {
-  rollFilm(how); if (film !== how) return;
+function openFilm(how, race) {
+  rollFilm(how, race); if (film !== how) return;
   $("#film").dataset.how = how; $("#filmTitle").textContent = how === "photo" ? "Photo mode" : "Replay";
   $("#filmAt").max = reel.length; $("#filmNote").textContent = "Drag the picture to look around"; filmLabels(); show("film");
 }
 function closeFilm() {
   if (film === "photo") { film = ""; return show("pause"); }
+  if (state === "menu") { goMenu(); showRecords(); return show("records"); }      // a best run, watched from the record book
   if (calm || room) cutFilm(); else film = "back";       // the replay carries on behind the results
   show("results");
 }
@@ -915,7 +946,7 @@ function draw(dt, now) {
     spin += calm ? 0 : dt * .13; const a = P.h + Math.sin(spin) * .55 - .35, far = camera.aspect < 1 ? 17 : 13;
     camera.position.set(P.x + sin * 3 + Math.sin(a) * far, P.y + 2.6, P.z + cos * 3 + Math.cos(a) * far); camera.lookAt(P.x + sin * 3, P.y + 1.1, P.z + cos * 3);
   }
-  beside(state === "podium" || state === "menu" || (state === "done" && film !== "watch"));
+  beside(film !== "watch" && ["podium", "menu", "done"].includes(state));
   // Lean a touch into corners, which makes them feel faster.
   lean = lerp(lean, calm || state !== "race" ? 0 : clamp(sus.roll, -.1, .1) * .45, Math.min(1, dt * 6));
   camera.rotateZ(-lean);
@@ -1008,8 +1039,8 @@ function titleLines() {
   $("#toToday").hidden = !theirs || track.id === today();
 }
 // Back to the title screen, with the track sitting behind the menu. Pause and resume below.
-function goMenu() { cutFilm(); state = "menu"; cup = null; podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
-const pause = () => { if (state !== "race") return; state = "paused"; for (const k in keys) keys[k] = false; show("pause"); };   // (false counts as 0 for "axis")
+function goMenu() { cutFilm(); saveCounts(); state = "menu"; cup = null; podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
+const pause = () => { if (state !== "race") return; saveCounts(); state = "paused"; for (const k in keys) keys[k] = false; show("pause"); };   // (false counts as 0 for "axis")
 const resume = () => { if (state === "paused") { state = "race"; show(null); } };
 
 // Put the game's name in the browser tab and on screen.
@@ -1029,6 +1060,20 @@ const showPaints = () => $("#paints").replaceChildren(...Object.entries(PAINTS).
   return b;
 }));
 showPaints();
+// Wheel colours, bought with the stars from daily goals (nothing is spent: enough stars is enough).
+let rims = RIMS[store.get("rims")] && stars() >= RIMS[store.get("rims")][1] ? store.get("rims") : "Chrome";
+const wearRims = name => { if (name !== "Chrome" || car.userData.rimSkin) paintRims(car, RIMS[name][0]); };
+const showRims = () => $("#rims").replaceChildren(...Object.entries(RIMS).map(([name, [colour, need]]) => {
+  const b = document.createElement("button"), own = stars() >= need;
+  b.type = "button"; b.className = "swatch rim" + (own ? "" : " locked"); b.ariaLabel = `${name} wheels${own ? "" : ` (locked, ${need} stars)`}`; b.title = name;
+  b.ariaPressed = String(name === rims); b.style.background = "#" + colour.toString(16).padStart(6, "0");
+  b.onclick = () => {
+    wearRims(name); $("#rimNote").textContent = own ? "" : `${name} wheels need ${need} stars. You have ${stars()}. Daily goals earn them.`; if (!own) return;
+    rims = name; store.set("rims", name); for (const s of $("#rims").children) s.ariaPressed = String(s === b);
+  };
+  return b;
+}));
+wearRims(rims);
 // The car buttons. Locked ones can still be pressed, to say how to get them.
 function showCars() {
   $("#cars").replaceChildren(...Object.entries(CARS).map(([name, spec]) => {
@@ -1057,7 +1102,7 @@ let garage = false, spin = 0;
 function openGarage(on) {
   garage = on; spin = .6;
   for (const r of rivals) r.car.visible = !on && !track?.roam && !room;
-  if (on) { showCars(); $("#paintNote").textContent = ""; } else { body(model); car.userData.skin.color.set(PAINTS[paint]); }
+  if (on) { showCars(); showRims(); $("#paintNote").textContent = $("#rimNote").textContent = ""; } else { body(model); car.userData.skin.color.set(PAINTS[paint]); wearRims(rims); }
 }
 // The camera walks round a spot, and the picture slides over so the menu panel does not cover it.
 function beside(on) {
@@ -1075,9 +1120,9 @@ let shownBody = model;
 function body(name) {
   if (name === shownBody) return;
   shownBody = name; const old = car;
-  car = makeCar(PAINTS[paint], false, name); car.position.copy(old.position); car.rotation.copy(old.rotation);
+  car = makeCar(PAINTS[paint], false, name); car.position.copy(old.position); car.rotation.copy(old.rotation); wearRims(rims);
   scene.remove(old); scene.add(car); if (shownEnv) shine(car, shownEnv);
-  old.userData.skin.dispose(); old.userData.brake.dispose();
+  old.userData.skin.dispose(); old.userData.brake.dispose(); old.userData.rimSkin?.dispose();
 }
 // Camera views: behind the car, further back, or from the bonnet.
 const VIEWS = ["Chase", "Far", "Bonnet"];
@@ -1094,6 +1139,30 @@ $("#podDone").onclick = () => { goMenu(); showCups(); show("cups"); };
 $("#garageOpen").onclick = () => show("garage");
 $("#cupsOpen").onclick = () => { showCups(); show("cups"); };
 $("#cupLevel").append(...Object.keys(LEVELS).map(l => new Option(l, l))); $("#cupLevel").onchange = e => store.set("cupLevel", e.target.value);
+// The record book: today's goals, totals, badges and your best run on every track.
+$("#recordsOpen").onclick = () => { showRecords(); show("records"); };
+function showRecords() {
+  const el = (tag, text, cls = "") => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
+  const bar = (have, n, name) => { const m = document.createElement("progress"); m.max = n; m.value = have; m.ariaLabel = name; return m; };
+  $("#starCount").textContent = `You have ${stars()} star${stars() === 1 ? "" : "s"}. Each goal earns one, and stars unlock wheel colours in the garage. New goals every day; there is no rush.`;
+  $("#goalList").replaceChildren(...goals().map(g => { const li = el("li", `${g.done ? "⭐" : "☆"} ${g.text} `); li.append(el("small", g.done ? "Done" : `${Math.floor(g.have * 10) / 10} of ${g.n}`), bar(g.have, g.n, g.text)); return li; }));
+  const mins = t => t < 60 ? `${t.toFixed(0)} s` : t < 3600 ? `${Math.floor(t / 60)} min` : `${(t / 3600).toFixed(1)} h`;
+  $("#totals").replaceChildren(...[["Races", total("races")], ["First places", total("wins")], ["Distance", `${total("km").toFixed(total("km") < 10 ? 1 : 0)} km`], ["Time driving", mins(total("secs"))], ["Top speed", `${Math.floor(total("top"))} km/h`],
+    ["Longest drift", `${total("longDrift").toFixed(1)} s`], ["Longest jump", `${total("longAir").toFixed(1)} s`], ["Near misses", total("near")], ["Rivals passed", total("passed")]].map(([k, v]) => { const li = el("li", ""); li.append(el("b", v), el("small", k)); return li; }));
+  const got = badges(); $("#badgeCount").textContent = `Badges: ${got.filter(b => b.won).length} of ${got.length}`;
+  $("#badges").replaceChildren(...got.map(b => { const li = el("li", "", b.won ? "won" : ""); li.append(el("i", b.icon), el("b", b.name), el("small", b.how + (b.won || b.n === 1 ? "" : ` (${Math.floor(b.have)} of ${b.n})`)), el("small", b.won ? "Earned" : "Not yet", "sr")); return li; }));
+  // Best runs: the permanent tracks in order, then the daily ones, newest first.
+  const ids = store.names().filter(k => /^best4\.(tour-|\d{4}-)/.test(k)).map(k => k.slice(6)), won = tourMedals();
+  const order = [...ids.filter(id => id[0] === "t").sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)) || a.length - b.length), ...ids.filter(id => id[0] !== "t").sort().reverse().slice(0, 14)];
+  $("#bestNone").hidden = !!order.length;
+  $("#bestRuns").replaceChildren(...order.map(id => {
+    const b = store.get(bestKey(id)), d = describe(id), li = el("li", ""), name = `${d.name}${extrasOf({ mirror: d.mirror, biome: d.storm ? stormy(d.place) : {} })}`;
+    li.append(el("span", `${BIOMES[d.place].emoji} ${name}${id[0] === "t" ? "" : ` (${id})`}`), el("b", `${won[id] ? PACE[medalName(won[id])] + " " : ""}${fmt(b.time)}`));
+    const race = el("button", "Race"); race.ariaLabel = `Race ${name}`; race.onclick = () => start(id); li.append(race);
+    if (b.path) { const w = el("button", "Watch"); w.ariaLabel = `Watch ${name}`; w.onclick = () => { load(id); place(track.start); openFilm("watch", { path: b.path, time: b.time }); }; li.append(w); }
+    return li;
+  }));
+}
 // The Tracks screen: a card for each permanent track, with its shape, your medal and your time.
 // The two switches at the top change every track to its mirrored or stormy version, each with its own times.
 let mirrored = false, stormOn = false;
@@ -1156,7 +1225,7 @@ $("#mpCopy").onclick = async () => {
 // Which track a room races: today's, or any of the permanent ones.
 $("#mpTrack").append(new Option("Today's track", ""), ...TOUR.map(([name, place], k) => new Option(`${BIOMES[place].emoji} ${name}`, `tour-${k + 1}`)));
 for (const [button, id] of [["#mpRace", () => $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + ($("#mpStorm").checked ? "s" : "") : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
-addEventListener("pagehide", () => room?.leave());
+addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };
 $("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 7));
@@ -1181,7 +1250,7 @@ $("#filmShot").onclick = () => { reel.shot = SHOTS[(SHOTS.indexOf(reel.shot) + 1
 $("#filmAt").oninput = e => { reel.seek(+e.target.value); fx.clear(); resetHazards(); };
 $("#filmSnap").onclick = async () => {
   gfx.render();                                          // the picture can only be read right after it is drawn
-  const words = [CONFIG.gameName, track.name + (track.mirror ? " (mirrored)" : ""), film === "watch" && fmt(rec.length ? clock : 0)].filter(Boolean).join(", ");
+  const words = [CONFIG.gameName, track.name + (track.mirror ? " (mirrored)" : ""), film === "watch" && fmt(seconds)].filter(Boolean).join(", ");
   $("#filmNote").textContent = await savePhoto(renderer.domElement, words, `boot-sprint-${track.id}.png`, touch);
 };
 // Dragging moves the free camera, two fingers or the mouse wheel bring it closer.
@@ -1352,7 +1421,7 @@ const spots = rivals.map(r => ({ from: r.car.position.clone(), to: r.car.positio
 function tick() {
   was = { P, x: P.x, y: P.y, z: P.z, h: P.h };
   rivals.forEach((r, k) => spots[k].from.copy(spots[k].to));
-  step(TICK);
+  step(TICK); tally(TICK);
   rivals.forEach((r, k) => { spots[k].to.copy(r.car.position); if (spots[k].from.distanceToSquared(spots[k].to) > 16) spots[k].from.copy(spots[k].to); });
 }
 // Draw the car between its last two positions. The real position is put straight back, so this
@@ -1378,9 +1447,11 @@ function frame(now) {
   else if (film) { filmStep(dt); draw(reel.paused ? 0 : dt * reel.speed, now); }
   else if (state !== "paused") drawSmooth(dt, now); else { engineSound(false, 0); score(); }
   if (msgT > 0 && (msgT -= dt) <= 0) $("#msg").textContent = "";
+  if (toastT > 0 && (toastT -= dt) <= 0) $("#toast").textContent = "";
   gfx.render();
   requestAnimationFrame(frame);
 }
+tidy(); newBadges();            // badges already earned by an older save are not news
 goMenu();                       // start on the title screen with today's track behind it
 // Opened from an invite link: show the room screen with the code filled in. Joining still takes a press.
 const invited = location.hash.startsWith("#room=") && readCode(location.hash);
@@ -1388,4 +1459,4 @@ if (invited) { $("#mpCode").value = invited; show("mp"); roomScreen(CONFIG.multi
 requestAnimationFrame(frame);
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = { keys, step, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, reel, get film() { return film; }, get late() { return late; }, camera, renderer };
+if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer };
