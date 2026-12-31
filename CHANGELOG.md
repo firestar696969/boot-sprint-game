@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Daily places take turns
+
+- From 8 January 2027 the daily track goes through all nine places before any comes back, and never picks the same place two days running.
+- Lamp posts stay out of the drift zones in the open maps, where a good slide runs wide.
+
 ## 2026-12-31: Night in the open maps
 
 - Free roam can be driven by day or by night. At night there are stars, street lamps light the roads, and every car has its headlights on.

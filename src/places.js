@@ -127,13 +127,22 @@ export function stormy(place) {
 // Two more places joined in January 2027: daily tracks before the 8th, and practice codes of up to five
 // letters, still choose from the first seven, so the road behind an old link never changes.
 // Daily tracks up to the end of 2026 keep the three places and the road shape they were raced on.
+// From the 8th on the nine places take turns: they are shuffled afresh every nine days, so each one comes
+// round once and none comes twice running. A tenth place would need its own starting day in here.
+const TURNS_FROM = "2027-01-08", ROUND = 9;
+function placeOfDay(day) {
+  const days = Math.round((Date.parse(day) - Date.parse(TURNS_FROM)) / 864e5), round = Math.floor(days / ROUND);
+  const order = n => { const R = rng(hash("places " + n)), left = Object.keys(BIOMES).slice(0, ROUND), out = []; while (left.length) out.push(...left.splice(Math.floor(R() * left.length), 1)); return out; };
+  const now = order(round); if (round && now[0] === order(round - 1).at(-1)) [now[0], now[1]] = [now[1], now[0]];   // not the same place as the day before
+  return now[days % ROUND];
+}
 export function describe(id) {
   const parts = /^tour-(\d{1,2})(m?)(s?)$/.exec(id), tour = TOUR[+parts?.[1] - 1];
   if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false, mirror: !!parts[2], storm: !!parts[3], base: `tour-${parts[1]}` };
   if (id === "lesson") return { name: "Driving lesson", place: "coast", layout: "lesson", old: false, mirror: false, storm: false, base: id };
   const old = /^\d{4}-/.test(id) && id < "2027-01-01";
-  const wide = /^\d/.test(id) ? id >= "2027-01-08" : /^practice-.{6}/.test(id);
-  const roll = rng(hash(id))(), places = Object.keys(BIOMES).slice(0, old ? 3 : wide ? undefined : 7), place = places[Math.floor(roll * places.length)];
+  const dated = /^\d{4}-\d\d-\d\d$/.test(id) && id >= TURNS_FROM && !isNaN(Date.parse(id)), wide = dated || /^practice-.{6}/.test(id);
+  const roll = rng(hash(id))(), places = Object.keys(BIOMES).slice(0, old ? 3 : wide ? 9 : 7), place = dated ? placeOfDay(id) : places[Math.floor(roll * places.length)];
   const N = rng(hash(id + "name")), [a, b] = BIOMES[place].names, pick = list => list[Math.floor(N() * list.length)];
   const name = `${pick(a)} ${pick(b)}`, shapes = Object.keys(LAYOUTS);
   const layout = old ? "classic" : shapes[Math.floor(N() * shapes.length)];

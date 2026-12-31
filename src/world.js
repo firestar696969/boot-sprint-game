@@ -276,9 +276,11 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
 
   const traffic = makeTraffic(world, { rings: map.rings, ring: RING, spokes: SPOKES, random: rng(hash(map.seed + " traffic")), night }, rivals);
 
-  // Lamp posts beside the roads, clear of the speed traps, the ramps and the water.
+  // Lamp posts beside the roads, clear of the speed traps, the ramps, the water and the drift zones,
+  // where a good slide runs wide of the road.
+  const slides = EVENTS[MAPS[id] ? id : "roam"].zones, inSlide = (x, z) => Math.abs(Math.hypot(x, z) - RING) < 20 && slides.some(([from, to]) => { const a = angleOf(x, z); return a > from - .06 && a < to + .06; });
   const lamps = makeLamps(world, { rings: map.rings, ring: RING, spokes: SPOKES, half: HALF, night,
-    clear: (x, z) => !nearRamp(x, z) && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 4 && !traps.some(t => Math.hypot(Math.sin(t.a) * t.far - x, Math.cos(t.a) * t.far - z) < 18) });
+    clear: (x, z) => !nearRamp(x, z) && !inSlide(x, z) && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 4 && !traps.some(t => Math.hypot(Math.sin(t.a) * t.far - x, Math.cos(t.a) * t.far - z) < 18) });
 
   // One stand-in road sample. main.js reads it where a race track would have its road.
   const sample = { pos: new THREE.Vector3(), t: new THREE.Vector3(0, 0, 1), r: new THREE.Vector3(1, 0, 0), y: 0, lift: 0, bank: 0, curve: 0, patch: false };
