@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { softDot } from "./util.js";
+import { patterned, setPattern, shareAt } from "./paint.js";
 
 // Paint, glass and chrome never go far above white, so the glow effect only picks up lights and
 // the sun. Without this a shiny car in sunshine glows all over.
@@ -285,11 +286,12 @@ export function paintRims(car, color) {
 // one takes 15 drawing jobs, and from that distance nobody can tell.
 const FAR = 85;              // metres from the camera
 const farPaint = new THREE.MeshLambertMaterial({ vertexColors: true });
-function farCopy(shapes, style, paint) {
-  const colours = { paint, trim: 0x14161b, glass: 0x2b3850, chrome: 0xb9bec8, head: 0xffffff, brake: 0xff2a1e }, list = [], c = new THREE.Color();
+function farCopy(shapes, style, paint, art) {
+  const second = art.uSecond.value, mixed = new THREE.Color(), colours = { paint, trim: 0x14161b, glass: 0x2b3850, chrome: 0xb9bec8, head: 0xffffff, brake: 0xff2a1e }, list = [], c = new THREE.Color();
   const part = (geo, colour, x = 0, y = 0, z = 0, size = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, colors = new Float32Array(n * 3); c.set(colour);
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
+    if (colour === paint) for (let i = 0, at = g.attributes.position; i < n; i++) mixed.copy(c).lerp(second, shareAt(art, at.getX(i), at.getY(i), at.getZ(i))).toArray(colors, i * 3);
     g.deleteAttribute("uv"); g.scale(size, size, size); g.translate(x, y, z); g.setAttribute("color", new THREE.BufferAttribute(colors, 3)); list.push(g);
   };
   for (const [key, geo] of Object.entries(shapes.body)) if (colours[key] !== undefined) part(geo, colours[key], 0, style.lift, 0);
@@ -307,9 +309,9 @@ export function pickDetail(car, camera) {
   if (u.far.visible === simple) return;
   u.far.visible = simple; u.body.visible = !simple; for (const w of u.wheels) w.hub.visible = !simple;
 }
-// Change the colour of a finished car.
-export function repaint(car, colour) {
-  const u = car.userData; u.skin.color.set(colour);
+// Change the colours of a finished car: the paint, and a pattern in a second colour (see paint.js).
+export function repaint(car, colour, pattern = "Plain", second = 0xffffff) {
+  const u = car.userData; u.skin.color.set(colour); setPattern(u.art, pattern, second);
   if (u.far) { u.far.geometry.dispose(); u.far.removeFromParent(); u.far = null; u.body.visible = true; for (const w of u.wheels) w.hub.visible = true; }
 }
 
@@ -320,6 +322,7 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   car.rotation.order = "YXZ";                           // turn first, then tilt with the banked road
   // One material for all the painted panels, so the colour can be changed later.
   const skin = shiny({ color: paint, metalness: .55, roughness: .34, clearcoat: 1, clearcoatRoughness: .03 });
+  const art = patterned(skin);
   // The tail light has its own material so it can brighten when braking.
   const brake = new THREE.MeshStandardMaterial({ color: 0x8c0f0f, emissive: 0xff1a14, emissiveIntensity: 2, roughness: .35 });
   const materials = { paint: skin, trim, glass, chrome, head, brake, caliper };
@@ -350,6 +353,6 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
     const see = new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: .22, depthWrite: false });
     car.traverse(o => { if (o.isMesh) { o.material = see; o.castShadow = o.receiveShadow = false; } });
   }
-  car.userData = { makeFar: () => farCopy(shapes, style, skin.color), body, wheels, rims, flames, halo, skin, brake, shiny: [skin, glass, chrome] };
+  car.userData = { art, makeFar: () => farCopy(shapes, style, skin.color, art), body, wheels, rims, flames, halo, skin, brake, shiny: [skin, glass, chrome] };
   return car;
 }

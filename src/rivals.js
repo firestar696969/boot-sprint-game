@@ -3,20 +3,20 @@
 // The planned finishing times are the gold, silver and bronze medal times.
 // To keep races close, a rival eases off a little when far ahead of you and pushes a
 // little when far behind. It is at most 6% and fades out near the finish.
-import { makeCar } from "./car.js";
+import { makeCar, repaint } from "./car.js";
 import { STEP, tilt } from "./track.js";
 import { clamp, lerp, turnTo } from "./util.js";
 
 // top = top speed (m/s), corner = how hard they dare to corner, accel = how fast they speed up.
-// Raise these to make the race harder. "body" is only how their car looks.
+// Raise these to make the race harder. body, paint, art and second are only how their car looks.
 export const DRIVERS = [
-  { name: "Apex Annie",    medal: "Gold",   body: "Arrow",   paint: 0xf2b824, top: 61,   corner: 62, accel: 20,   lane: 3.6 },
-  { name: "Dusty Miles",   medal: "Silver", body: "Thumper", paint: 0x9aa7b8, top: 56.5, corner: 50, accel: 16.5,   lane: -3.6 },
-  { name: "Backfire Bob", medal: "Bronze", body: "Badger",  paint: 0xc9713f, top: 50,   corner: 40, accel: 13,   lane: 0 }
+  { name: "Apex Annie",    medal: "Gold",   body: "Arrow",   paint: 0xf2b824, art: "Flash", second: 0x23262e, top: 61,   corner: 62, accel: 20,   lane: 3.6 },
+  { name: "Dusty Miles",   medal: "Silver", body: "Thumper", paint: 0x9aa7b8, art: "Stripes", second: 0x27406b, top: 56.5, corner: 50, accel: 16.5,   lane: -3.6 },
+  { name: "Backfire Bob", medal: "Bronze", body: "Badger",  paint: 0xc9713f, art: "Two-tone", second: 0xf1e6d0, top: 50,   corner: 40, accel: 13,   lane: 0 }
 ];
 
 export function makeRivals(scene) {
-  return DRIVERS.map(d => { const car = makeCar(d.paint, false, d.body); scene.add(car); car.rotation.order = "YXZ"; return { ...d, car, times: [], i: 0, x: 0, z: 0, dodge: 0 }; });
+  return DRIVERS.map(d => { const car = makeCar(d.paint, false, d.body); repaint(car, d.paint, d.art, d.second); scene.add(car); car.rotation.order = "YXZ"; return { ...d, car, times: [], i: 0, x: 0, z: 0, dodge: 0 }; });
 }
 
 export function planRivals(rivals, track) {

@@ -17,6 +17,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/config.js` | **Start here:** game name and the play-with-friends address |
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js`, `rivals.js` | Road and scenery, the cars, the computer drivers |
+| `src/paint.js` | The patterns painted over a car, such as stripes. Add new ones at the end of the list |
 | `src/places.js` | The nine places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
 | `src/traffic.js` | Other cars in the open maps, and duels with the rivals you meet there |
 | `src/events.js` | Events in the open maps: time trials, drift zones, speed traps, jumps |

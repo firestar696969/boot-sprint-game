@@ -3,7 +3,7 @@
 // Players never connect to each other directly, so nobody can see anyone else's internet
 // address. Every message goes through Supabase Realtime, a relay service: you send to the room,
 // and it passes the message on. Nothing is stored. No names are sent, only a random number for
-// this visit, your car and its colour, and where your car is. Set the service up in config.js.
+// this visit, your car and how it looks, and where your car is. Set the service up in config.js.
 //
 // This file and Supabase's code are built into friends.js, which the game only fetches when
 // someone opens "Play with friends". Players who race alone never download it.
@@ -21,7 +21,7 @@ const num = v => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e
 // on.players() is called when someone comes or goes, on.go(track) when a friend starts a
 // race, on.done(player) when one finishes, on.news(player, word) with "in", "out" or a line number, and
 // on.status(word) with "in", "full" or "error".
-// mine = { paint, car }, and allowed lists the colours and cars that exist.
+// mine = { paint, car, pattern, second, rims }: how your car looks. allowed lists what each can be.
 export function joinRoom(settings, code, mine, allowed, me, on) {
   const look = { ...mine };
   // A random name for this visit, the connection to Supabase, and the room's channel.
@@ -56,7 +56,9 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
         }
         p = { id: m.id, k: "", p: null, time: null }; peers.set(m.id, p); fresh = true;
       }
-      Object.assign(p, { paint: m.paint, car: m.car, since: m.since, at: performance.now() }); on.players(); if (fresh) on.news(p, "in");
+      // The extras are optional. Anything unknown counts as the first in its list (plain, white, chrome).
+      const extra = k => allowed[k].includes(m[k]) ? m[k] : allowed[k][0];
+      Object.assign(p, { paint: m.paint, car: m.car, pattern: extra("pattern"), second: extra("second"), rims: extra("rims"), since: m.since, at: performance.now() }); on.players(); if (fresh) on.news(p, "in");
       if (!m.reply) hello(true);
       return;
     }
@@ -90,7 +92,7 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
   }, 40);
 
   return {
-    code, peers, leave,
+    code, id, peers, leave,
     go(k) { for (const p of peers.values()) p.time = null; send({ t: "go", k }); },
     say(n) { send({ t: "say", n }); },
     done(k, time) { send({ t: "done", k, time }); },

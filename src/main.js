@@ -21,6 +21,7 @@
  *   minimap.js  the little map in the corner
  *   audio.js    engine and sound effects
  *   music.js    the music, played live by code
+ *   paint.js    patterns for the cars, such as stripes
  *   coach.js    tips for new players
  *   lesson.js   the driving lesson
  *   progress.js daily streak, times per stretch, "race my time" links, the result to share
@@ -47,6 +48,7 @@ import { newCode, readCode, MAX_PLAYERS, LINES } from "./codes.js";
 import { makeMarks } from "./marks.js";
 import { packGhost, unpackGhost } from "./ghostlink.js";
 import { makeCar, paintRims, repaint, pickDetail } from "./car.js";
+import { PATTERNS } from "./paint.js";
 import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName, RIMS } from "./garage.js";
 import { makeRivals, planRivals, driveRivals, seat } from "./rivals.js";
 import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards } from "./cups.js";
@@ -129,7 +131,12 @@ const RIBBON = { White: "#f4f7ff", Blue: "#4d9bff", Red: "#ff5f57", Green: "#3fe
 // Four of the colours are prizes for winning a cup. null means there is nothing to win.
 const cupFor = name => CUPS.find(c => c.prize === name), ownPaint = name => !cupFor(name) || trophies()[cupFor(name).name] === 1;
 let paint = PAINTS[store.get("paint")] && ownPaint(store.get("paint")) ? store.get("paint") : "White";
-car.userData.skin.color.set(PAINTS[paint]);
+// The pattern painted over it, and that pattern's colour (paint.js). Badges unlock patterns.
+const badgeCount = () => badges().filter(b => b.won).length, ownPattern = name => badgeCount() >= PATTERNS[name].need;
+let pattern = PATTERNS[store.get("pattern")] && ownPattern(store.get("pattern")) ? store.get("pattern") : "Plain";
+let second = PAINTS[store.get("second")] && ownPaint(store.get("second")) ? store.get("second") : "Blue";
+const wear = (c = PAINTS[paint], art = pattern, two = PAINTS[second]) => repaint(car, c, art, two);
+wear();
 // Which controls are held down right now. Keyboard, touch and controller all set these.
 // "axis" is steering by how much: 1 is full left, -1 full right (a controller's stick, or a thumb
 // sliding on the phone's steering pad). The other switches are simply on or off.
@@ -793,9 +800,10 @@ function drawFriends(dt, now) {
   const here = new Set();
   for (const f of film && film !== "photo" ? [] : friendsHere()) {        // a replay is only your own race
     let c = friendCars.get(f.id);
-    if (c && c.userData.paint !== f.paint) { repaint(c, PAINTS[f.paint]); c.userData.paint = f.paint; }
+    const look = f.paint + f.pattern + f.second + f.rims;
     if (c && c.userData.kind !== f.car) { scene.remove(c); c = null; }   // they swapped cars
-    if (!c) { c = makeCar(PAINTS[f.paint], false, f.car); c.userData.kind = f.car; c.userData.paint = f.paint; scene.add(c); friendCars.set(f.id, c); if (shownEnv) shine(c, shownEnv); c.position.set(f.p[0], f.p[1], f.p[2]); }
+    if (!c) { c = makeCar(PAINTS[f.paint], false, f.car); c.userData.kind = f.car; scene.add(c); friendCars.set(f.id, c); if (shownEnv) shine(c, shownEnv); c.position.set(f.p[0], f.p[1], f.p[2]); }
+    if (c.userData.look !== look) { c.userData.look = look; repaint(c, PAINTS[f.paint], f.pattern, PAINTS[f.second]); if (f.rims !== "Chrome" || c.userData.rimSkin) paintRims(c, RIMS[f.rims][0]); }
     const [x, y, z, h, vx, vz] = f.p, age = Math.min(.4, (now - f.seen) / 1000), tx = x + vx * age, tz = z + vz * age;
     const k = Math.hypot(tx - c.position.x, tz - c.position.z) > 20 ? 1 : 1 - Math.exp(-12 * dt);
     c.position.set(lerp(c.position.x, tx, k), lerp(c.position.y, y, k), lerp(c.position.z, tz, k));
@@ -809,19 +817,25 @@ function drawFriends(dt, now) {
   const theirs = guest?.car.visible ? [{ id: "ghost", name: "Their ghost", colour: RIBBON[guest.colour], x: guest.car.position.x, y: guest.car.position.y, z: guest.car.position.z, h: guest.car.rotation.y }] : [];
   // The next gate of a time trial in an open map.
   const aim = track.roam && state === "race" && (track.events.target || track.traffic.target), gate = aim ? [{ id: "gate", name: aim.name, colour: "#35d6ff", x: aim.x, y: 6, z: aim.z, h: 0 }] : [];
-  marks.update(show && (!film || film === "photo") ? friendsHere().map(f => { const c = friendCars.get(f.id); return { id: f.id, name: `${f.paint} ${f.car}`, colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }).concat(theirs, gate) : [], P, dt);
+  marks.update(show && (!film || film === "photo") ? friendsHere().map(f => { const c = friendCars.get(f.id); return { id: f.id, name: nameOf(f), colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }).concat(theirs, gate) : [], P, dt);
   for (const [key, c] of friendCars) { c.visible = here.has(key) && state !== "menu"; if (room && !room.peers.has(key) || !room) { scene.remove(c); friendCars.delete(key); } }
+}
+// What a player is called: their colour and car, such as "Red Comet". If two in the room would be
+// called the same, they get numbers, and everyone in the room sees the same ones.
+function nameOf(f) {
+  const plain = p => `${p.paint} ${p.car}`, same = room ? [{ id: room.id, paint, car: model }, ...room.peers.values()].filter(p => plain(p) === plain(f)).map(p => p.id).sort() : [];
+  return plain(f) + (same.length > 1 ? ` ${same.indexOf(f.id) + 1}` : "");
 }
 // The list of who is in the room, and their times on the results screen.
 function listFriends() {
-  const me = document.createElement("li"); me.textContent = `You: ${paint} ${model}`;
+  const me = document.createElement("li"); me.textContent = `You: ${nameOf({ id: room?.id, paint, car: model })}`;
   const busy = room && [...room.peers.values()].find(f => f.k); $("#mpFollow").hidden = !busy; $("#mpWins").textContent = winLine();
   if (busy) $("#mpFollow").textContent = busy.k.startsWith("roam") ? "Join them in the open map" : "Race the track they are on";
-  $("#mpList").replaceChildren(me, ...(room ? [...room.peers.values()].map(f => { const li = document.createElement("li"); li.textContent = `Friend: ${f.paint} ${f.car}`; return li; }) : []));
+  $("#mpList").replaceChildren(me, ...(room ? [...room.peers.values()].map(f => { const li = document.createElement("li"); li.textContent = `Friend: ${nameOf(f)}`; return li; }) : []));
 }
 // Wins in this room so far, such as "Wins: you 2, Red Comet 1". Kept only until you leave.
 let wins = {}, scored = 0, raceNo = 0;
-const winLine = () => room && Object.keys(wins).length ? `Wins so far: you ${wins.me || 0}${[...room.peers.values()].map(f => `, ${f.paint} ${f.car} ${wins[f.id] || 0}`).join("")}` : "";
+const winLine = () => room && Object.keys(wins).length ? `Wins so far: you: ${wins.me || 0}${[...room.peers.values()].map(f => `, ${nameOf(f)}: ${wins[f.id] || 0}`).join("")}` : "";
 // Friends' finishing times on the results screen.
 function friendTimes() {
   const list = room && !track.roam ? [...room.peers.values()].filter(f => f.time && f.timeOn === track.id) : [];
@@ -832,7 +846,7 @@ function friendTimes() {
     scored = raceNo; for (const f of list) f.counted = true; const first = [...list].sort((a, b) => a.time - b.time)[0], who = first.time < +clock.toFixed(2) ? first.id : "me"; wins[who] = (wins[who] || 0) + 1;
   }
   $("#resWins").textContent = winLine(); for (const e of document.querySelectorAll("#results .lines")) e.hidden = !room;
-  $("#resFriends").replaceChildren(...list.map(f => { const li = document.createElement("li"); li.textContent = `${f.paint} ${f.car}: ${fmt(f.time)}`; return li; }));
+  $("#resFriends").replaceChildren(...list.map(f => { const li = document.createElement("li"); li.textContent = `${nameOf(f)}: ${fmt(f.time)}`; return li; }));
 }
 // What friends are told about your car.
 const myState = (q = parked?.car || P) => ({ k: state === "menu" || !q ? "" : track.id, p: q ? [q.x, q.y, q.z, heading(q), q.vx, q.vz, q.i].map(v => +v.toFixed(2)) : [0, 0, 0, 0, 0, 0, 0] });
@@ -864,12 +878,12 @@ async function enterRoom(code) {
   const mine = ++asked; let net;
   try { net = await loadNet(); } catch { return roomScreen("Can't load the friends part of the game. Check your connection and try again."); }
   if (mine !== asked || room) return;                    // another room was picked, or they left
-  room = net.joinRoom(CONFIG.multiplayer, code, { paint, car: model }, { paint: Object.keys(PAINTS), car: Object.keys(CARS) }, myState, {
+  room = net.joinRoom(CONFIG.multiplayer, code, { paint, car: model, pattern, second, rims }, { paint: Object.keys(PAINTS), car: Object.keys(CARS), pattern: Object.keys(PATTERNS), second: Object.keys(PAINTS), rims: Object.keys(RIMS) }, myState, {
     players() { listFriends(); },
     go(id) { if (!(state === "race" && track.id === id && !track.roam)) start(id); },
     done() { if (state === "done") friendTimes(); },
     // Someone came, went or sent one of the ready-made messages.
-    news(f, what) { toast(`${f.paint} ${f.car} ${what === "in" ? "joined" : what === "out" ? "left" : `says: ${LINES[what]}`}`); beep(what === "out" ? 330 : 740, .1, .05); if (state === "done") friendTimes(); },
+    news(f, what) { toast(`${nameOf(f)} ${what === "in" ? "joined" : what === "out" ? "left" : `says: ${LINES[what]}`}`); beep(what === "out" ? 330 : 740, .1, .05); if (state === "done") friendTimes(); },
     status(word) {
       if (word === "full") { room = null; roomScreen(`That room is full (${MAX_PLAYERS} players).`); }
       else roomScreen(word === "in" ? "Send your friends the code or the invite link." : "Can't reach the room. Check your connection. It keeps trying by itself.");
@@ -1145,7 +1159,7 @@ const showPaints = () => $("#paints").replaceChildren(...Object.entries(PAINTS).
   b.type = "button"; b.className = "swatch" + (own ? "" : " locked"); b.ariaLabel = `${name} car${own ? "" : ` (locked)`}`; b.title = name;
   b.ariaPressed = String(name === paint); b.style.background = "#" + colour.toString(16).padStart(6, "0");
   b.onclick = () => {
-    car.userData.skin.color.set(colour);              // a locked colour is only shown until the garage closes
+    wear(colour);                                     // a locked colour is only shown until the garage closes
     $("#paintNote").textContent = own ? "" : `Win the ${cupFor(name).name} to unlock ${name} paint.`; if (!own) return;
     paint = name; store.set("paint", name); room?.change({ paint: name });
     for (const s of $("#paints").children) s.ariaPressed = String(s === b);
@@ -1153,6 +1167,27 @@ const showPaints = () => $("#paints").replaceChildren(...Object.entries(PAINTS).
   return b;
 }));
 showPaints();
+// The patterns, and the colour each one is painted in. Locked ones can be looked at too.
+const showPatterns = () => {
+  const won = badgeCount();
+  $("#patterns").replaceChildren(...Object.entries(PATTERNS).map(([name, { need }]) => {
+    const b = document.createElement("button"), own = won >= need;
+    b.type = "button"; b.className = "carpick" + (own ? "" : " locked"); b.textContent = own ? name : `🔒 ${name}`; b.ariaPressed = String(name === pattern);
+    b.onclick = () => {
+      wear(undefined, name); $("#patternNote").textContent = own ? "" : `${name} needs ${need} badges. You have ${won}. The record book lists them.`; if (!own) return;
+      pattern = name; store.set("pattern", name); room?.change({ pattern }); $("#seconds").hidden = name === "Plain";
+      for (const s of $("#patterns").children) s.ariaPressed = String(s === b);
+    };
+    return b;
+  }));
+  $("#seconds").hidden = pattern === "Plain";
+  $("#seconds").replaceChildren(...Object.entries(PAINTS).filter(([name]) => ownPaint(name)).map(([name, colour]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "swatch"; b.ariaLabel = `${name} pattern`; b.title = name; b.ariaPressed = String(name === second); b.style.background = "#" + colour.toString(16).padStart(6, "0");
+    b.onclick = () => { second = name; store.set("second", name); wear(); room?.change({ second }); for (const s of $("#seconds").children) s.ariaPressed = String(s === b); };
+    return b;
+  }));
+};
 // Wheel colours, bought with the stars from daily goals (nothing is spent: enough stars is enough).
 let rims = RIMS[store.get("rims")] && stars() >= RIMS[store.get("rims")][1] ? store.get("rims") : "Chrome";
 const wearRims = name => { if (name !== "Chrome" || car.userData.rimSkin) paintRims(car, RIMS[name][0]); };
@@ -1162,7 +1197,7 @@ const showRims = () => $("#rims").replaceChildren(...Object.entries(RIMS).map(([
   b.ariaPressed = String(name === rims); b.style.background = "#" + colour.toString(16).padStart(6, "0");
   b.onclick = () => {
     wearRims(name); $("#rimNote").textContent = own ? "" : `${name} wheels need ${need} stars. You have ${stars()}. Daily goals earn them.`; if (!own) return;
-    rims = name; store.set("rims", name); for (const s of $("#rims").children) s.ariaPressed = String(s === b);
+    rims = name; store.set("rims", name); room?.change({ rims }); for (const s of $("#rims").children) s.ariaPressed = String(s === b);
   };
   return b;
 }));
@@ -1195,7 +1230,7 @@ let garage = false, spin = 0;
 function openGarage(on) {
   garage = on; spin = .6;
   for (const r of rivals) r.car.visible = !on && !track?.roam && !room;
-  if (on) { showCars(); showRims(); $("#paintNote").textContent = $("#rimNote").textContent = ""; } else { body(model); car.userData.skin.color.set(PAINTS[paint]); wearRims(rims); }
+  if (on) { showCars(); showRims(); showPatterns(); $("#paintNote").textContent = $("#rimNote").textContent = $("#patternNote").textContent = ""; } else { body(model); wear(); wearRims(rims); }
 }
 // The camera walks round a spot, and the picture slides over so the menu panel does not cover it.
 function beside(on) {
@@ -1214,7 +1249,7 @@ function body(name) {
   if (name === shownBody) return;
   shownBody = name; const old = car;
   car = makeCar(PAINTS[paint], false, name); car.position.copy(old.position); car.rotation.copy(old.rotation);   // (the order the turns are made in is copied too)
-  wearRims(rims);
+  wear(); wearRims(rims);
   scene.remove(old); scene.add(car); if (shownEnv) shine(car, shownEnv);
   old.userData.skin.dispose(); old.userData.brake.dispose(); old.userData.rimSkin?.dispose();
 }

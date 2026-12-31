@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Patterns
+
+- Seven patterns to paint over your car's colour, from racing stripes to checks, each in a second colour you pick. Two are there from the start and the rest come with badges. The three rivals wear patterns of their own.
+- Friends now see your pattern and wheels. When two people in a room have the same car in the same colour, they are called 1 and 2, the same way on every screen.
+
 ## 2026-12-31: Driving lesson
 
 - A one-minute driving lesson: six steps on an empty seaside road, each finished by doing the thing. The title screen offers it until your first race, and it is always on the Controls screen. The words fit a keyboard (with your own keys), a phone or a controller.
