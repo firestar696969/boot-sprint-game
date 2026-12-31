@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
 import { clamp, mat, box, label, rng, hash, turnTo, softDot } from "./util.js";
-import { BIOMES, LAYOUTS, PLANTS, LANDMARKS, describe, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
+import { BIOMES, LAYOUTS, PLANTS, LANDMARKS, describe, stormy, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
 
 export const ROAD = 8;     // half the road width in metres
 export const STEP = 2;     // metres between samples
@@ -70,14 +70,14 @@ export function makeSky(biome, R) {
 
   // The low sun and the glow around it.
   const sunAt = new V(190, 115, 600);
-  const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.sun, fog: false, transparent: true, opacity: biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
+  const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.sun, fog: false, transparent: true, opacity: biome.storm ? .22 : biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
   halo.position.copy(sunAt); halo.scale.set(420, 300, 1); g.add(halo);
   const sun = new THREE.Mesh(new THREE.CircleGeometry(30, 32), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.sun).multiplyScalar(biome.stars ? 1.3 : 3), fog: false })));
-  sun.position.copy(sunAt); sun.lookAt(0, 0, 0); g.add(sun);
+  sun.position.copy(sunAt); sun.lookAt(0, 0, 0); if (!biome.storm) g.add(sun);           // hidden behind the storm
 
   for (let i = 0; i < 12; i++) {                                       // long, soft clouds
     const a = i / 12 * Math.PI * 2 + R() * .3, far = 560, y = 90 + R() * 150;
-    const puff = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.cloud, fog: false, transparent: true, opacity: .35 + R() * .3, depthWrite: false })));
+    const puff = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.cloud, fog: false, transparent: true, opacity: (biome.storm ? .6 : .35) + R() * .3, depthWrite: false })));
     puff.position.set(Math.sin(a) * far, y, Math.cos(a) * far); puff.scale.set(160 + R() * 180, 18 + R() * 30, 1); g.add(puff);
   }
 
@@ -204,9 +204,11 @@ function plot(R, L) {
   for (let i = 0; i < 3; i++) { p.x += Math.sin(h) * 55; p.z += Math.cos(h) * 55; pts.push(p.clone()); }
   return pts;
 }
+// The same road seen in a mirror: left and right change places.
+const flip = (pts, on) => { if (on) for (const p of pts) p.x = -p.x; return pts; };
 const SKIP = 391;            // random numbers passed over first: keeps every day's road exactly as it was
 // Just the points of a road, for drawing its shape on the Tracks screen.
-export function routeOf(id) { const R = rng(hash(id)); for (let i = 0; i < SKIP; i++) R(); return plot(R, LAYOUTS[describe(id).layout]); }
+export function routeOf(id) { const { base, layout, mirror } = describe(id), R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R(); return flip(plot(R, LAYOUTS[layout]), mirror); }
 
 // Build the whole track for one id. The numbered steps below go in order.
 export function buildTrack(scene, id, old) {
@@ -219,16 +221,16 @@ export function buildTrack(scene, id, old) {
     if (!slices.has(key)) { const g = new THREE.Group(); g.userData.z = (Math.floor(z / SLICE) + .5) * SLICE; parent.add(g); slices.set(key, g); }
     return slices.get(key);
   };
-  const R = rng(hash(id));   // this track's own repeatable random numbers
-  const D = rng(hash(id + "scenery"));   // a second set just for looks, so looks never move the road
-  const F = rng(hash(id + "features"));  // and a third for tunnels, rivers and landmarks
-  const { name, place: biomeName, layout, old: classic } = describe(id), biome = BIOMES[biomeName], L = LAYOUTS[layout];
+  const { name, place: biomeName, layout, old: classic, mirror, storm, base } = describe(id), biome = storm ? stormy(biomeName) : BIOMES[biomeName], L = LAYOUTS[layout];
+  const R = rng(hash(base));   // this track's own repeatable random numbers
+  const D = rng(hash(base + "scenery"));   // a second set just for looks, so looks never move the road
+  const F = rng(hash(base + "features"));  // and a third for tunnels, rivers and landmarks
   for (let i = 0; i < SKIP; i++) R();
   const sky = makeSky(biome, D); scene.add(sky);
-  scene.fog = new THREE.FogExp2(biome.fog, .0023);
+  scene.fog = new THREE.FogExp2(biome.fog, biome.haze || .0023);
 
   // 1. Place control points.
-  const pts = plot(R, L);
+  const pts = flip(plot(R, L), mirror);
 
   // 2. Draw a smooth line through them and cut it into evenly spaced samples.
   const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
@@ -293,7 +295,10 @@ export function buildTrack(scene, id, old) {
     m.receiveShadow = shadows; m.frustumCulled = false; world.add(m);
   };
   // The road, painted lines and curbs. Normals point up for both windings.
-  ribbon(ROAD, -ROAD, 0, 0, i => S[i].lift ? 0x3d8bff : S[i].patch ? biome.patch : biome.road, true, grain);
+  // In the rain the road is dark and shiny. "wet" is handed back so main.js can give it the sky to reflect.
+  const wet = biome.storm === "rain" ? Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: grain, roughness: .3, metalness: .25 }), { userData: { own: true } }) : null;
+  const dark = c => wet ? new THREE.Color(c).multiplyScalar(.62) : c;
+  ribbon(ROAD, -ROAD, 0, 0, i => dark(S[i].lift ? 0x3d8bff : S[i].patch ? biome.patch : biome.road), true, wet || grain);
   ribbon(.16, -.16, .03, .03, i => (i % 6 < 3 && !S[i].patch && !S[i].lift ? 0xfff6d8 : S[i].patch ? biome.patch : biome.road), true);
   for (const side of [-1, 1]) {
     // ribbons run "left edge to right edge" so their surface faces up on both sides of the road
@@ -567,5 +572,5 @@ export function buildTrack(scene, id, old) {
   }
 
   bake(world, slice);
-  return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, world, sky, extra, slices: [...slices.values()] };
+  return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, mirror, wet, world, sky, extra, slices: [...slices.values()] };
 }

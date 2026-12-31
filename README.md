@@ -1,6 +1,6 @@
 # Boot Sprint
 
-A 3D racing game for ages 13 and up: a new track every day, 14 permanent tracks, two open maps and private rooms for friends.
+A 3D racing game for ages 13 and up: a new track every day, 14 permanent tracks (also mirrored and in storms), two open maps and private rooms for friends.
 It is a static website: any web host can serve this folder as it is.
 
 ## Files
@@ -13,7 +13,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/config.js` | **Start here:** game name and the play-with-friends address |
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js`, `rivals.js` | Road and scenery, the cars, the computer drivers |
-| `src/places.js` | The seven places (sky, plants, landmarks), the road shapes and the list of tracks |
+| `src/places.js` | The seven places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
 | `src/cups.js`, `podium.js` | Cups: races in a row for points, and the podium at the end |
 | `src/garage.js` | The five cars, their handling and how to unlock them |
 | `src/graphics.js` | The Graphics screen: Low, Medium and High, shadows and glow |

@@ -1,16 +1,19 @@
 // Cups: a run of three or four races on the permanent tracks. Every race gives points, and the
 // driver with the most at the end wins the trophy. Everything is kept in this browser only.
 import { store, rng, hash } from "./util.js";
-import { TOUR, BIOMES } from "./places.js";
+import { TOUR, BIOMES, stormy } from "./places.js";
 import { DRIVERS } from "./rivals.js";
 
-// tracks = numbers in the TOUR list (places.js), counting from 1. prize = the car colour you win
+// tracks = numbers in the TOUR list (places.js), counting from 1. how = "s" to race them in storms
+// or "m" to race them mirrored. New cups go at the end, so a cup left half way stays the right one. prize = the car colour you win
 // for finishing first on any level. To add a cup, add a line here and its colour to PAINTS in main.js.
 export const CUPS = [
   { name: "Breeze Cup", emoji: "🌴", tracks: [1, 2, 4], prize: "Orange" },
   { name: "Canyon Cup", emoji: "🏜️", tracks: [3, 10, 7], prize: "Purple" },
   { name: "Summit Cup", emoji: "🏔️", tracks: [6, 13, 8, 9], prize: "Teal" },
-  { name: "Midnight Cup", emoji: "🌃", tracks: [5, 11, 12, 14], prize: "Gold" }
+  { name: "Midnight Cup", emoji: "🌃", tracks: [5, 11, 12, 14], prize: "Gold" },
+  { name: "Storm Cup", emoji: "⛈️", tracks: [2, 6, 3, 7], how: "s", prize: "Silver" },
+  { name: "Mirror Cup", emoji: "🪞", tracks: [4, 1, 10, 5], how: "m", prize: "Pink" }
 ];
 // How quick the rivals are in a cup. Medal times never change, only how the race itself goes.
 export const LEVELS = { Relaxed: .93, Normal: 1, Expert: 1.05 };
@@ -20,7 +23,7 @@ export const YOU = "You";
 /* ---------- the cup being raced ---------- */
 // A cup looks like { k: which cup, race: 0 for the first, level, points: { name: total }, last: [names in order] }.
 export const newCup = (k, level) => ({ k, level, race: 0, points: Object.fromEntries([YOU, ...DRIVERS.map(d => d.name)].map(n => [n, 0])), last: [] });
-export const cupTrack = cup => `tour-${CUPS[cup.k].tracks[cup.race]}`;
+export const cupTrack = cup => `tour-${CUPS[cup.k].tracks[cup.race]}${CUPS[cup.k].how || ""}`;
 export const cupOver = cup => cup.race >= CUPS[cup.k].tracks.length;
 
 // Rivals have good and bad days, so the same driver does not win every race. This gives how fast
@@ -65,7 +68,7 @@ export function cupCards(pick) {
   return CUPS.map((cup, k) => {
     const b = document.createElement("button"), title = document.createElement("strong"), list = document.createElement("span"), info = document.createElement("small");
     title.textContent = `${cup.emoji} ${cup.name}`;
-    list.textContent = cup.tracks.map(n => `${BIOMES[TOUR[n - 1][1]].emoji} ${TOUR[n - 1][0]}`).join(", ");
+    list.textContent = cup.tracks.map(n => `${(cup.how === "s" ? stormy(TOUR[n - 1][1]) : BIOMES[TOUR[n - 1][1]]).emoji} ${TOUR[n - 1][0]}`).join(", ");
     const best = won[cup.name], place = best ? `${CUP_MEDAL[best] || ""} Best: ${["1st", "2nd", "3rd", "4th"][best - 1]}` : `Win it for ${cup.prize} paint`;
     info.textContent = now?.k === k ? `Continue: race ${now.race + 1} of ${cup.tracks.length}` : place;
     b.type = "button"; b.className = "cuppick"; b.append(title, " ", list, " ", info);

@@ -31,11 +31,11 @@ export function sectors(splits, time, best) {
 }
 
 // A link like  ...#race=2026-12-30,52.31  means "race this track, the time to beat is 52.31".
-// It can end in a ghost too: a digit for the car, one for its colour, then the run (ghostlink.js).
+// It can end in a ghost too: one letter or number for the car, one for its colour, then the run (ghostlink.js).
 // Only those exact shapes are accepted; anything else in the address is ignored.
 export function readChallenge(hash) {
-  const m = new RegExp(`^#race=(${RACE_ID}),(\\d{1,3}\\.\\d{2})(?:,(\\d)(\\d)([\\w-]{40,1200}))?$`).exec(hash);
-  return m && Number(m[2]) > 5 ? { id: m[1], time: Number(m[2]), ghost: m[5] ? { car: +m[3], paint: +m[4], run: m[5] } : null } : null;
+  const m = new RegExp(`^#race=(${RACE_ID}),(\\d{1,3}\\.\\d{2})(?:,([0-9a-z])([0-9a-z])([\\w-]{40,1200}))?$`).exec(hash);
+  return m && Number(m[2]) > 5 ? { id: m[1], time: Number(m[2]), ghost: m[5] ? { car: parseInt(m[3], 36), paint: parseInt(m[4], 36), run: m[5] } : null } : null;
 }
 export function challengeLink(id, time, ghost = "") {
   if (!location.protocol.startsWith("http")) return "";
@@ -54,7 +54,7 @@ export function paces(splits, time, rivals, marks) {
 export const PACE = { Gold: "🥇", Silver: "🥈", Bronze: "🥉", "": "🐢" };
 const many = (n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("sh") ? "es" : "s"}`;
 export function shareCard({ game, id, name, emoji, time, medal, place, pace, boosts, crashes, days, link }) {
-  const which = /^\d{4}-/.test(id) ? ` ${id}` : id.startsWith("tour-") ? ` track ${id.slice(5)}` : " practice";
+  const which = /^\d{4}-/.test(id) ? ` ${id}` : id.startsWith("tour-") ? ` track ${parseInt(id.slice(5))}${/m/.test(id) ? ", mirrored" : ""}${/s$/.test(id) ? ", storm" : ""}` : " practice";
   const extras = [`🔥 ${many(boosts, "drift boost")}`, crashes ? `💥 ${many(crashes, "crash")}` : "✨ no crashes", days > 1 ? `📅 ${days} days in a row` : ""].filter(Boolean);
   return [game + which, `${emoji} ${name}`, `${PACE[medal || ""]} ${fmt(time)}, ${place} place`, pace.map(p => PACE[p]).join(""), extras.join("  "), link && `Beat my time: ${link}`].filter(Boolean).join("\n");
 }

@@ -6,7 +6,8 @@ export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(
 // Accepts a code typed by hand, or a whole invite link.
 export const readCode = text => /^(?:.*#room=)?([A-HJ-NP-Z2-9]{6})$/i.exec(String(text).trim())?.[1].toUpperCase() || null;
 
-// The only shapes a race track's id can have: a date, a permanent track or a practice code.
-export const RACE_ID = "\\d{4}-\\d{2}-\\d{2}|tour-(?:[1-9]|1\\d)|practice-[a-z0-9]{1,8}";
+// The only shapes a race track's id can have: a date, a permanent track (with m for mirrored and
+// s for a storm) or a practice code.
+export const RACE_ID = "\\d{4}-\\d{2}-\\d{2}|tour-(?:[1-9]|1\\d)m?s?|practice-[a-z0-9]{1,8}";
 // Everything friends may start together, including the two open maps.
 export const TRACK = new RegExp(`^(?:roam|roam-isles|${RACE_ID})$`);

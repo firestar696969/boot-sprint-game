@@ -342,3 +342,5 @@ body.auto #touch [data-k=drift] { grid-column:1; grid-row:2; }
 body.auto #touch #tNitro { grid-column:2; grid-row:2; }
 body.auto #touch [data-k=drift], body.auto #touch #tNitro { width:74px; height:74px; }
 body.auto #touch [data-k=brake] { justify-self:end; }
+.toggles { margin-top:10px; }
+.panel .toggles button[aria-pressed="true"] { background:var(--hot); border-color:var(--hot); color:#10131a; }

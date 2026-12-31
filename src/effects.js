@@ -7,10 +7,13 @@ import { softDot } from "./util.js";
 // how much it sways, how many, glows?]. places.js says which place has which.
 const AIR = {
   petals: [0xffc4d6, .2, 1.1, 1.5, 170, false], snow: [0xffffff, .16, 1.9, .8, 220, false], embers: [0xff8a3a, .13, -1.6, 1.1, 130, true],
+  // The storms, which also have a wind (last number, metres a second) blowing the specks across.
+  snowstorm: [0xffffff, .24, 5, .7, 420, false, 11], sandstorm: [0xffe0b0, .2, .8, 1, 420, false, 17], ashfall: [0xb0a4aa, .2, 1.8, 1.2, 320, false, 3],
   fireflies: [0xffe48a, .13, -.05, 1.2, 70, true], sand: [0xf2cfa0, .11, .25, 2.4, 110, false], spray: [0xffffff, .09, .3, 1.4, 80, false]
 };
 const BOX = [56, 20, 56];                              // the block of air around the camera that is filled
 
+const DROPS = 700, RAIN = [44, 22, 44];                // rain: how many drops, and the block of air they fill
 const PUFFS = 120, SPARKS = 30, MARKS = 1400;          // at most 150 loose particles at once
 
 export function makeEffects(scene, camera) {
@@ -44,27 +47,43 @@ export function makeEffects(scene, camera) {
 
   // The floating specks. The same few are used over and over: one that leaves the block of air
   // around the camera comes back in on the other side.
-  const MOST = 220, seeds = Float32Array.from({ length: MOST * 4 }, () => Math.random()), airPos = new Float32Array(MOST * 3);
+  const MOST = 420, seeds = Float32Array.from({ length: MOST * 4 }, () => Math.random()), airPos = new Float32Array(MOST * 3);
   const airGeo = new THREE.BufferGeometry(); airGeo.setAttribute("position", new THREE.BufferAttribute(airPos, 3));
   const airMat = new THREE.PointsMaterial({ map: softDot(), transparent: true, depthWrite: false, opacity: .85 });
   const specks = new THREE.Points(airGeo, airMat); specks.frustumCulled = false; specks.visible = false; scene.add(specks);
   let kind = null, clock = 0;
+  // Rain: thin falling lines, reused in the same way.
+  const rainPos = new Float32Array(DROPS * 6), rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xd4e4f0, transparent: true, opacity: .6, depthWrite: false, fog: false }));
+  rain.frustumCulled = false; rain.visible = false; scene.add(rain); let raining = false;
   const wrap = (v, size) => ((v % size) + size) % size;
 
   return {
     // Choose what floats in the air here ("" for nothing), then drift() moves it every frame.
     air(name) {
-      kind = AIR[name] || null; if (!kind) return;
+      raining = name === "rain"; kind = AIR[name] || null; if (!kind) return;
       const [color, size, , , count, glows] = kind;
       airMat.color.set(color).multiplyScalar(glows ? 2 : 1); airMat.size = size * 2; airMat.blending = glows ? THREE.AdditiveBlending : THREE.NormalBlending; airMat.needsUpdate = true;
       airGeo.setDrawRange(0, count);
     },
-    drift(dt, eye, on) {
+    // few = draw less of it (the Low setting).
+    drift(dt, eye, on, few) {
+      rain.visible = raining && on; clock += dt;
+      if (rain.visible) {
+        const drops = few ? DROPS * .4 : DROPS, mid = [eye.x, eye.y + 3, eye.z]; rainGeo.setDrawRange(0, drops * 2);
+        for (let i = 0; i < drops; i++) {
+          const a = seeds[i * 2 % seeds.length], b = seeds[(i * 2 + 1) % seeds.length], c = seeds[i * 3 % seeds.length], v = 25 + a * 8;
+          const at = [a * 97 + clock * 4, b * 61 - clock * v, c * 83 + clock * 1.5];
+          for (let k = 0; k < 3; k++) at[k] = mid[k] + wrap(at[k] - mid[k], RAIN[k]) - RAIN[k] / 2;
+          rainPos.set([at[0], at[1], at[2], at[0] - .13, at[1] + .85, at[2] - .05], i * 6);
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+      }
       specks.visible = !!kind && on; if (!specks.visible) return;
-      clock += dt; const [, , fall, sway, count] = kind, middle = [eye.x, eye.y + 2, eye.z];
+      const [, , fall, sway, count, , wind = 0] = kind, middle = [eye.x, eye.y + 2, eye.z];
       for (let i = 0; i < count; i++) {
         const a = seeds[i * 4], b = seeds[i * 4 + 1], c = seeds[i * 4 + 2], speed = .7 + seeds[i * 4 + 3] * .6;
-        const at = [a * BOX[0] + Math.sin(clock * speed + a * 40) * sway, b * BOX[1] - clock * fall * speed, c * BOX[2] + Math.cos(clock * speed * .8 + c * 40) * sway];
+        const at = [a * BOX[0] + clock * wind * speed + Math.sin(clock * speed + a * 40) * sway, b * BOX[1] - clock * fall * speed, c * BOX[2] + Math.cos(clock * speed * .8 + c * 40) * sway];
         for (let k = 0; k < 3; k++) airPos[i * 3 + k] = middle[k] + wrap(at[k] - middle[k], BOX[k]) - BOX[k] / 2;
       }
       airGeo.attributes.position.needsUpdate = true;

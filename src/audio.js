@@ -8,7 +8,7 @@
 import { revs } from "./tach.js";
 import { store, clamp } from "./util.js";
 
-let ac, master, noise, engine, engine2, tone, engineGain, screech1, screech2, screechGain, scrapeGain, windGain, windFilter;
+let ac, master, noise, engine, engine2, tone, engineGain, screech1, screech2, screechGain, scrapeGain, windGain, windFilter, stormGain, stormFilter;
 // Mute and volume are remembered in this browser.
 export const sound = { muted: !!store.get("muted"), volume: clamp(store.get("volume") ?? .7, 0, 1) };
 export function setSound(changes) {
@@ -47,6 +47,7 @@ export function audioInit() {
   loop().connect(screech1).connect(screechGain); loop().connect(screech2).connect(screechGain); screechGain.connect(master);
   scrapeGain = node("gain", { gain: 0 }); loop().connect(node("highpass", { frequency: 2600 })).connect(scrapeGain).connect(master);
   windFilter = node("bandpass", { frequency: 500, Q: .7 }); windGain = node("gain", { gain: 0 }); loop().connect(windFilter).connect(windGain).connect(master);
+  stormFilter = node("bandpass", { frequency: 2400, Q: .4 }); stormGain = node("gain", { gain: 0 }); loop().connect(stormFilter).connect(stormGain).connect(master);
 }
 
 // What the music (music.js) needs to play through the same volume and mute button.
@@ -68,6 +69,13 @@ export function whoosh() {
   f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(3200, t + .45);
   g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.3, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + .9);
   s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + .95);
+}
+
+// The weather: a hiss for rain, a low rush for wind. indoors = in a tunnel, where it is muffled.
+export function stormSound(kind, indoors) {
+  if (!ac) return;
+  stormFilter.frequency.setTargetAtTime(kind === "rain" ? (indoors ? 500 : 2600) : 420, ac.currentTime, .1);
+  stormGain.gain.setTargetAtTime(!kind ? 0 : (kind === "rain" ? .075 : .12) * (indoors ? .25 : 1), ac.currentTime, .15);
 }
 
 // Called every frame. speed is in metres per second; slide is how sideways the tyres are (0 to 1).

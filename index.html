@@ -66,7 +66,7 @@
   <!-- The ways to play. -->
   <div>
   <div class="modes" role="group" aria-label="Ways to play">
-    <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>14 roads, 7 places</small></button>
+    <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>14 roads, mirrors and storms</small></button>
     <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>Private rooms for 4</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
@@ -79,6 +79,7 @@
 <!-- The permanent tracks. The list itself is TOUR in src/places.js. -->
 <section class="screen" id="tour"><div class="panel wide">
   <h2>All tracks</h2>
+  <div class="row toggles" role="group" aria-label="Versions"><button id="tourMirror" aria-pressed="false">🪞 Mirrored</button><button id="tourStorm" aria-pressed="false">⛈️ Storm</button></div>
   <p id="tourCount"></p>
   <div id="tourList" role="group" aria-label="Tracks"></div>
   <div class="row"><button data-go="title">Back</button></div>
@@ -142,6 +143,7 @@
     <p class="big" id="mpRoom"></p>
     <ul id="mpList" aria-label="Players in the room"></ul>
     <label class="check">Track <select id="mpTrack"></select></label>
+    <div class="row"><label class="check"><input type="checkbox" id="mpMirror"> Mirrored</label><label class="check"><input type="checkbox" id="mpStorm"> Storm</label></div>
     <div class="row"><button class="primary" id="mpRace">Race together</button><button id="mpRoam">Roam Three Lands</button><button id="mpIsles">Roam Ember Isles</button></div>
     <div class="row"><button id="mpCopy">Copy invite link</button><button id="mpLeave">Leave room</button></div>
     <p class="fine">Up to 4 players. Cars pass through each other. A tag and a coloured ribbon show where each friend is.</p>
@@ -171,6 +173,7 @@
     <li>Enter: start, or race again.</li>
     <li>Send my ghost: copies a link that lets a friend race the run you just did. The run is inside the link itself.</li>
     <li>Cups: three or four races in a row for points. You can stop after a race and carry on later.</li>
+    <li>All tracks: switch on Mirrored to swap left and right, or Storm for rain, snow, sand or ash and a slippery road. Each version keeps its own times. The daily track is stormy now and then.</li>
     <li>Free roam: two open maps, each with 24 gold wheels, ramps and speed traps. R puts you back on a road.</li>
   </ul>
   <p>The game has no accounts, ads or tracking. Your best times, streak and settings are saved in your own browser. Nothing is sent anywhere unless you join a room to play with friends.</p>

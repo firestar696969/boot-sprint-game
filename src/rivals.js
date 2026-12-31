@@ -24,7 +24,9 @@ export function planRivals(rivals, track) {
   for (const r of rivals) {
     // Fastest speed each sample allows, then work backwards so they brake before corners,
     // then forwards so they cannot speed up instantly.
-    const v = S.map(s => Math.min(r.top, Math.sqrt(r.corner / Math.max(Math.abs(s.curve), 1e-4))));
+    // On a slippery road they take bends more gently, so storm medals are a little slower.
+    const grip = track.biome.slick ? .5 + track.biome.slick / 2 : 1;
+    const v = S.map(s => Math.min(r.top, Math.sqrt(r.corner * grip / Math.max(Math.abs(s.curve), 1e-4))));
     for (let i = v.length - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * 22 * STEP));
     v[start] = 0;
     for (let i = start + 1; i < v.length; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * r.accel * STEP));

@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Storms and mirrors
+
+- Storm versions of all 14 tracks: rain with a wet, shiny road, snowstorms, sandstorms and falling ash. The road is more slippery and you see less far. No lightning, because flashes can harm some people.
+- Mirrored versions of all 14 tracks, with left and right swapped. Mirrored and Storm can be used together, and every version keeps its own best time.
+- Two more cups, the Storm Cup (Silver paint) and the Mirror Cup (Pink paint). From 2027 about one daily track in five is stormy.
+
 ## 2026-12-31: Music
 
 - Music, played live by the game's own code: no recordings and no borrowed tunes. Every place has its own speed and key, every track its own melody, and more instruments join in as the race heats up.

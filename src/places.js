@@ -80,16 +80,39 @@ export const TOUR = [
   ["After Dark Alley", "city", "twisty"], ["Frostbite Switchbacks", "highlands", "twisty"], ["Magma Rush", "volcano", "fast"]
 ];
 
-// Everything about a track that follows from its id: { name, place, layout }.
+/* ---------- storms ---------- */
+// The bad weather each place can have. sky, fog and dim replace the place's own; the road is a
+// little more slippery (slick), mix is how much of the storm's sky covers the usual one, and haze
+// is how quickly things far off fade away.
+// There is no lightning: flashes can harm people who are sensitive to them.
+const STORMS = {
+  rain: { emoji: "🌧️", label: "rain", sky: [0x3a444f, 0x65717c, 0xa0adb4], fog: 0x8f9ca4, light: 0xdfe8f0, dim: .42, slick: .84, mix: .92, haze: .0052, dust: 0xe2ecf4 },
+  snow: { emoji: "🌨️", label: "snowstorm", sky: [0x7a86a2, 0xa9b4c8, 0xd8dfe9], fog: 0xc3ccda, light: 0xeef3ff, dim: .55, slick: .82, mix: .88, haze: .0062, dust: 0xf4f8ff },
+  sand: { emoji: "🌪️", label: "sandstorm", sky: [0x7d5238, 0xc08450, 0xe2b374], fog: 0xd09a62, light: 0xffc890, dim: .55, slick: .88, mix: .8, haze: .0062, dust: 0xe0b47c },
+  ash:  { emoji: "🌫️", label: "falling ash", sky: [0x16131a, 0x3d2b31, 0x8d5a45], fog: 0x5d4242, light: 0xffb890, dim: .7, slick: .88, mix: .7, haze: .0048, dust: 0x8d8388 }
+};
+const STORM_OF = { desert: "sand", highlands: "snow", volcano: "ash" };      // everywhere else it rains
+// A place as it looks in its storm.
+export function stormy(place) {
+  const kind = STORM_OF[place] || "rain", b = BIOMES[place], s = STORMS[kind], night = b.dim ? .6 : 1;
+  const blend = (from, to) => new THREE.Color(from).lerp(new THREE.Color(to).multiplyScalar(night), s.mix).getHex();
+  return { ...b, sky: b.sky.map((c, i) => blend(c, s.sky[i])), hills: b.hills.map(c => new THREE.Color(c).lerp(new THREE.Color(s.fog).multiplyScalar(night), .45).getHex()), fog: blend(b.fog, s.fog), haze: s.haze, ground: new THREE.Color(b.ground).lerp(new THREE.Color(s.fog).multiplyScalar(night), .22).multiplyScalar(kind === "rain" ? .78 : .95).getHex(), cloud: blend(b.cloud, s.sky[1]),
+    light: s.light, dim: s.dim * (b.dim || 1), slick: s.slick, dust: s.dust, storm: kind, emoji: s.emoji, weather: s.label, stars: false, starsWere: b.stars };
+}
+
+// Everything about a track that follows from its id: { name, place, layout, mirror, storm }.
+// A permanent track can be driven mirrored ("tour-3m"), in a storm ("tour-3s") or both ("tour-3ms").
+// base is the id without those letters: it decides the road, so all four share the same bends.
 // Daily tracks up to the end of 2026 keep the three places and the road shape they were raced on.
 export function describe(id) {
-  const tour = TOUR[+/^tour-(\d{1,2})$/.exec(id)?.[1] - 1];
-  if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false };
+  const parts = /^tour-(\d{1,2})(m?)(s?)$/.exec(id), tour = TOUR[+parts?.[1] - 1];
+  if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false, mirror: !!parts[2], storm: !!parts[3], base: `tour-${parts[1]}` };
   const old = /^\d{4}-/.test(id) && id < "2027-01-01";
   const roll = rng(hash(id))(), places = Object.keys(BIOMES).slice(0, old ? 3 : undefined), place = places[Math.floor(roll * places.length)];
   const N = rng(hash(id + "name")), [a, b] = BIOMES[place].names, pick = list => list[Math.floor(N() * list.length)];
   const name = `${pick(a)} ${pick(b)}`, shapes = Object.keys(LAYOUTS);
-  return { name, place, layout: old ? "classic" : shapes[Math.floor(N() * shapes.length)], old };
+  const layout = old ? "classic" : shapes[Math.floor(N() * shapes.length)];
+  return { name, place, layout, old, mirror: false, storm: !old && N() < .2, base: id };       // one day in five is stormy
 }
 
 /* ---------- building blocks for plants and landmarks ---------- */
