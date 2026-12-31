@@ -144,6 +144,8 @@ body.touch #tip { bottom:172px; }
 #meter { border-radius:0; transform:translateX(-50%) skewX(-18deg); background:rgba(11,14,22,.75); }
 #bar { background:rgba(11,14,22,.55); }
 #progress { background:var(--hot); }
+/* With a controller there is no pointer, so the chosen button is always outlined. */
+body.pad .panel :is(button, a, select, input):focus { outline:3px solid var(--hot); outline-offset:3px; }
 .panel h1:focus, .panel h2:focus { outline:none; }   /* focused only so screen readers announce the screen */
 #touch button { background:rgba(11,14,22,.62); border:2px solid rgba(255,255,255,.55); color:#fff; font-weight:800; font-style:italic; }
 #mute, #pauseBtn, #mute:hover, #pauseBtn:hover { background:rgba(11,14,22,.82); }   /* dark, so the words show over a bright sky */

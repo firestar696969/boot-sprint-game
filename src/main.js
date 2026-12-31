@@ -68,7 +68,7 @@ import { makeCoach } from "./coach.js";
 import { makeLesson } from "./lesson.js";
 import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTrack, table } from "./turns.js";
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
-import { makePad } from "./pad.js";
+import { makePad, moveFocus, rumble } from "./pad.js";
 import { makeGraphics, SWITCHES } from "./graphics.js";
 
 /* ---------- the driving "feel": change these numbers to tune the car ---------- */
@@ -170,7 +170,7 @@ const sus = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, y: 0, yV: 0 };
 let camH = 0, camHV = 0, camSide = 0, camSideV = 0;
 // lean = camera tilt, gapWait = timer for the gap text, camYaw/camSpin = which way the camera
 // faces and how fast it is swinging, roll = road banking, called = last bend called out.
-let lean = 0, gapWait = 0, camYaw = 0, camSpin = 0, roll = 0, slope = 0, called = 0, padOn = false;
+let lean = 0, gapWait = 0, camYaw = 0, camSpin = 0, roll = 0, slope = 0, called = 0, padOn = false, felt = 0;      // felt = the shake a controller already knows about
 
 /* ---------- friends in a private room (the networking is in net.js) ---------- */
 let room = null, shownEnv = null;
@@ -861,7 +861,7 @@ function partyGo() {
   cutFilm(); state = "podium"; const spot = podium.show(track, list.map((s, i) => i ? { car: partyCars.get(s.seat) } : { me: true }));
   Object.assign(P, { x: spot.x, y: spot.y, z: spot.z, h: spot.h, i: track.start, vx: 0, vz: 0, steer: 0, boost: 0, drifting: false, air: false }); roll = 0;
   for (const s in sus) sus[s] = 0;
-  fx.clear(); confetti = 6; $("#podTitle").textContent = `${top.seat} wins!`; $("#podText").textContent = "";
+  fx.clear(); confetti = 6; $("#podTitle").textContent = top.points ? `${top.seat} wins!` : "No winner this time"; $("#podText").textContent = "";
   $("#podList").replaceChildren(...list.map(s => { const li = document.createElement("li"), b = document.createElement("b"); b.textContent = s.points; li.append(s.seat + " ", b); return li; }));
   $("#podDone").hidden = true; $("#podAgain").onclick = ((n, races) => () => startParty(n, races))(party.seats.length, party.tracks.length); show("podium");
   [523, 659, 784, 1047].forEach((n, i) => setTimeout(() => beep(n, .3), i * 170));
@@ -1103,7 +1103,8 @@ function draw(dt, now) {
   if (!moving) { camH = P.y; camHV = 0; }
   camera.position.x += Math.cos(camYaw) * camSide; camera.position.z -= Math.sin(camYaw) * camSide;
   camera.position.y = camH + 3.35 * tall * far;
-  shake = Math.max(0, shake - dt * 1.6);
+  if (padOn && shakes && shake > felt + .04) rumble(shake * 1.5, 90 + shake * 350);
+  felt = shake = Math.max(0, shake - dt * 1.6);
   // Shake: bumps and crashes, boosting, and a rumble that builds near top speed.
   const jitter = shakes ? shake + (boosting ? .06 : 0) + clamp((speed - 42) / 12, 0, 1) * .055 : 0;
   camera.position.x += (Math.random() - .5) * jitter; camera.position.y += (Math.random() - .5) * jitter;
@@ -1610,6 +1611,7 @@ addEventListener("keydown", e => {
   if (e.code === "Enter" && !e.repeat && !e.target.closest?.("button, a, input, summary")) {
     if (state === "done") return goOn();
     if (state === "menu" && $("#title").classList.contains("on")) return start(challenge?.id || today());
+    if ($("#turns").classList.contains("on")) return partyGo();
   }
   if (state !== "race" && state !== "done") return;
   const what = actionOf(e.code);
@@ -1643,8 +1645,16 @@ const pollPad = makePad(keys, name => {
   if (name === "pause") { if ($("#gfx").classList.contains("on")) gfxClose(); else state === "paused" ? resume() : pause(); }
   else if (name === "reset" && state === "race" && count <= 0) respawn();
   else if (name === "nitro") fireNitro();
-  else if (name === "ok" && (state === "done" || (state === "menu" && $("#title").classList.contains("on")))) state === "done" ? goOn() : start(challenge?.id || today());
+  const screen = document.querySelector(".screen.on"); if (!screen) return;
+  document.body.classList.add("pad");                      // shows clearly which button is chosen
+  if (["up", "down", "left", "right"].includes(name)) return moveFocus(screen, name);
+  // A presses the chosen button. With nothing chosen yet, it does what the screen is for.
+  const chosen = screen.contains(document.activeElement) && document.activeElement.matches("button, a, input") && document.activeElement;
+  if (name === "ok") chosen ? chosen.click() : state === "done" ? goOn() : screen.id === "title" ? start(challenge?.id || today()) : screen.querySelector(".primary")?.click();
+  // B goes back, except from the results and the podium, where it may still be held down as the brake.
+  if (name === "back" && !["title", "results", "podium", "turns"].includes(screen.id)) screen.id === "pause" ? resume() : screen.id === "gfx" ? gfxClose() : [...screen.querySelectorAll("[data-go], #keysBack, #savesBack, #eventsBack")].at(-1)?.click();
 });
+addEventListener("pointerdown", () => document.body.classList.remove("pad"));
 // On-screen buttons: held down while a finger is on them.
 document.querySelectorAll("#touch button[data-k]").forEach(b => {
   const set = v => e => { e.preventDefault(); keys[b.dataset.k] = v; if (v && P && (b.dataset.k === "drift" || (b.dataset.k === "brake" && brakeDrift))) P.tap = .2; };
@@ -1749,4 +1759,4 @@ requestAnimationFrame(frame);
 if (/^https?:$/.test(location.protocol) && location.hash !== "#test") navigator.serviceWorker?.register("sw.js").catch(() => { /* not allowed here: the game still works online */ });
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw };
+if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw, moveFocus };

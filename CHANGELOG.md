@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Full controller support
+
+- A game controller now works every menu: the arrow pad or stick to choose, A to press, B to go back.
+- Controllers rumble when you hit something or land hard. The screen shake switch in Settings turns this off too.
+- When everybody skips their turn, the podium no longer names a winner.
+
 ## 2026-12-31: Richer car colours
 
 - Car paint keeps its colour in bright sun. Red used to look pink and blue looked pale.
