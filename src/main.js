@@ -177,7 +177,7 @@ let matched = store.get("matched") ?? true;            // rivals drive at about 
 // What the rivals think you can do in this race, as a finishing time compared with bronze (0 = they don't look at you), what they thought
 // at the start, and how far they may change their minds on the way. In a first race that is a lot, because they only know a guess.
 let expected = 0, expectedFirst = 0, leeway = 0; const NEWCOMER = .95;
-let help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? false, brakeHelp = store.get("brakeHelp") ?? true;
+let big = !!store.get("big"), help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? false, brakeHelp = store.get("brakeHelp") ?? true;
 let challenge = readChallenge(location.hash);   // a friend's time to beat, if the link had one
 let track = null;
 let state = "menu";          // "menu", "race", "paused" or "done"
@@ -194,8 +194,8 @@ const sus = { roll: 0, rollV: 0, pitch: 0, pitchV: 0, y: 0, yV: 0 };
 let camH = 0, camHV = 0, camSide = 0, camSideV = 0, surge = 0;
 // lean = camera tilt, gapWait = timer for the gap text, camYaw/camSpin = which way the camera
 // faces and how fast it is swinging, roll = road banking, called = last bend called out,
-// warned = and whether it said to brake.
-let lean = 0, gapWait = 0, camYaw = 0, camSpin = 0, roll = 0, slope = 0, called = 0, warned = false, padOn = false, felt = 0;      // felt = the shake a controller already knows about
+// warned = and whether it said to brake, sharply = or that it is sharp.
+let lean = 0, gapWait = 0, camYaw = 0, camSpin = 0, roll = 0, slope = 0, called = 0, warned = false, sharply = false, callT = 0, padOn = false, felt = 0;      // felt = the shake a controller already knows about
 
 /* ---------- friends in a private room (the networking is in net.js) ---------- */
 let room = null, shownEnv = null;
@@ -1411,9 +1411,13 @@ function draw(dt, now) {
   if ($("#meterName").textContent !== hint) $("#meterName").textContent = hint;
   $("#rush").classList.toggle("on", boosting && !calm);
   // Pace notes: read the bends coming up (further ahead the faster you go) and call them out.
-  let bend = 0;
+  let bend = 0, sharp = false;
   const reach = clamp(Math.round(speed * 1.8 / STEP), 25, 70);
-  for (let i = P.i + 8; i < Math.min(track.n, P.i + reach); i++) if (Math.abs(track.S[i].curve) > .016) { bend = Math.sign(track.S[i].curve); break; }
+  for (let i = P.i + 8; i < Math.min(track.n, P.i + reach); i++) {
+    // Every sharp bend is called, and a wider one only when you are nearly too fast for it.
+    const c = Math.abs(track.S[i].curve); if (c > .016 || (!track.roam && c > .011 && speed > (called ? .8 : .92) * Math.sqrt(G * (track.biome.slick || 1) / c))) { bend = Math.sign(track.S[i].curve); break; }
+  }
+  if (bend) for (let i = P.i + 8; i < Math.min(track.n, P.i + reach + 12) && !sharp; i++) { const c = track.S[i].curve * bend; if (c < -.008) break; sharp = c > .016; }
   if (state !== "race" || count > 0) bend = 0;
   // Coming in too fast for it? Then the call also says to brake.
   let fast = false;
@@ -1421,10 +1425,13 @@ function draw(dt, now) {
     const tight = Math.abs(track.S[i].curve + track.S[i + 2].curve + track.S[i + 4].curve) / 3, safe = Math.sqrt(G * 1.05 * (track.biome.slick || 1) / Math.max(tight, 1e-4));
     fast = speed > (warned ? .98 : 1.06) * Math.sqrt(safe * safe + 2 * 17 * (i - P.i) * STEP);
   }
-  if (bend !== called || fast !== warned) {
+  // A call stays for a moment, so the words never flicker. Only a harder call may cut in.
+  callT -= dt; const harder = (fast && !warned) || (sharp && !sharply) || (bend && !called); if (callT > 0 && !harder && state === "race") { bend = called; fast = warned; sharp = sharply; }
+  if (bend !== called || fast !== warned || sharp !== sharply) {
+    callT = .6;
     if (bend && bend !== called) beep(bend > 0 ? 700 : 760, .07, .045); else if (fast) beep(520, .12, .06);
     warned = fast; $("#turn").classList.toggle("brake", fast);
-    called = bend; $("#turn").textContent = bend ? (fast ? "BRAKE! " : "") + (bend > 0 ? "◀ SHARP LEFT" : "SHARP RIGHT ▶") : "";
+    called = bend; sharply = sharp; const way = (sharp ? "SHARP " : "") + (bend > 0 ? "LEFT" : "RIGHT"); $("#turn").textContent = bend ? (fast ? "BRAKE! " : "") + (bend > 0 ? "◀ " + way : way + " ▶") : "";
   }
   if (state === "race" && !lesson) coach.update({ counting: count > 0, bend, fast, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
   map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], hot: tag.it === f.id, paint: parseInt(RIBBON[f.paint].slice(1), 16) })) : party ? [...partyCars].filter(([, c]) => c.visible).map(([seat, c]) => ({ x: c.position.x, z: c.position.z, paint: parseInt(RIBBON[seat].slice(1), 16) })) : bots ? bots.all.map(b => ({ x: b.x, z: b.z, paint: b.rival.paint, hot: tag.it === b.id })) : track.roam ? track.traffic.dots : rivals, PAINTS[party ? seatNow(party) || paint : paint]);
@@ -1480,6 +1487,8 @@ function titleLines() {
   $("#daily").textContent = theirs ? "Race the challenge" : "Race today's track";
   $("#lessonOpen").hidden = theirs || total("races") > 0 || !!store.get("lesson");       // only for people who have not raced yet
   $("#toToday").hidden = !theirs || track.id === today();
+  // On a first visit the medal times would only be in the way of "race" and "lesson".
+  $("#titleMedals").hidden = $("#bestLine").hidden = !$("#lessonOpen").hidden;
 }
 // Back to the title screen, with the track sitting behind the menu. Pause and resume below.
 function goMenu() { stopTag(); cutFilm(); saveCounts(); state = "menu"; cup = null; marathon = knock = slides = null; warnings.hide(); endParty(); setLesson(false); podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); lineUp(rivals, track); resetHazards(); confetti = 0; show("title"); }
@@ -1657,7 +1666,7 @@ function showTour() {
   $("#tourList").replaceChildren(...TOUR.map(([name, place], k) => {
     const id = `tour-${k + 1}${version()}`, b = document.createElement("button"), best = store.get(bestKey(id)), medal = medalName(won[id]);
     const pic = document.createElement("canvas"), text = document.createElement("span"), info = document.createElement("small");
-    pic.width = pic.height = 96; pic.ariaHidden = "true"; sketch(pic, id);
+    pic.width = pic.height = 96; pic.ariaHidden = "true"; setTimeout(() => pic.isConnected && sketch(pic, id), 12 * (k >> 1));      // two at a time, so the list opens at once
     text.textContent = `${lookOf({ place, storm: weather === "s" }).emoji} ${name}`; info.textContent = sliding ? (scores[id] ? `${medal ? PACE[medal] + " " : ""}${scores[id].toLocaleString("en")}` : "No score yet") : best ? `${medal ? PACE[medal] + " " : ""}${fmt(best.time)}` : "Not raced yet";
     b.type = "button"; b.className = "trackpick"; b.append(pic, text, " ", info);
     b.ariaLabel = `${text.textContent} ${info.textContent}, ${BIOMES[place].label}${medal ? `, ${medal.toLowerCase()} medal` : ""}`;   // starts with the words on the button, for voice control
@@ -1778,7 +1787,7 @@ $("#filmSnap").onclick = async () => {
 $("#share").onclick = e => send(e.currentTarget, lastShare);
 $("#shareGhost").onclick = e => send(e.currentTarget, ghostLink);
 // Any button with data-go opens that screen.
-document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => b.dataset.go === "title" ? goMenu() : show(b.dataset.go));
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const to = b.dataset.go; if (to === "title" || (to === "more" && state !== "menu")) goMenu(); if (to !== "title") show(to); });
 // Sound: the mute button, the volume sliders and the auto-accelerate choice are all remembered.
 $("#mute").textContent = sound.muted ? "Sound off" : "Sound on";
 $("#mute").onclick = e => { setSound({ muted: !sound.muted }); e.currentTarget.textContent = sound.muted ? "Sound off" : "Sound on"; e.currentTarget.blur(); };
@@ -1797,6 +1806,8 @@ $("#auto").onchange = e => { setAuto(e.target.checked); store.set("auto", auto);
 const showUnit = () => { $("#unit").textContent = speedUnit(); };
 $("#miles").onchange = e => { useMiles(e.target.checked); showUnit(); }; showUnit();
 $("#matched").onchange = e => { matched = e.target.checked; store.set("matched", matched); };
+const setBig = on => { big = on; $("#big").checked = on; document.body.classList.toggle("wide-buttons", on); }; setBig(big);      // bigger buttons on a phone
+$("#big").onchange = e => { setBig(e.target.checked); store.set("big", big); };
 $("#brakeHelp").onchange = e => { brakeHelp = e.target.checked; store.set("brakeHelp", brakeHelp); };
 $("#steerHelp").onchange = e => { help = e.target.checked; store.set("help", help); };
 $("#brakeDrift").onchange = e => { brakeDrift = e.target.checked; store.set("brakeDrift", brakeDrift); coach.words(touch, auto, brakeDrift); };
@@ -1924,7 +1935,7 @@ const pollPad = makePad(keys, name => {
   const chosen = screen.contains(document.activeElement) && document.activeElement.matches("button, a, input") && document.activeElement;
   if (name === "ok") chosen ? chosen.click() : state === "done" ? goOn() : screen.id === "title" ? start(challenge?.id || today()) : screen.querySelector(".primary")?.click();
   // B goes back, except from the results and the podium, where it may still be held down as the brake.
-  if (name === "back" && !["title", "results", "podium", "turns", "over"].includes(screen.id)) screen.id === "pause" ? resume() : screen.id === "gfx" ? gfxClose() : [...screen.querySelectorAll("[data-go], #keysBack, #savesBack, #eventsBack, #tagRoam")].at(-1)?.click();
+  if (name === "back" && !["title", "results", "podium", "turns", "over"].includes(screen.id)) screen.id === "pause" ? resume() : screen.id === "gfx" ? gfxClose() : [...screen.querySelectorAll("[data-go], #keysBack, #savesBack, #help [data-gfx], #eventsBack, #tagRoam")].at(-1)?.click();
 });
 addEventListener("pointerdown", () => document.body.classList.remove("pad"));
 // On-screen buttons: held down while a finger is on them.

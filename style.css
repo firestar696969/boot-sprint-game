@@ -272,6 +272,10 @@ body.roam #clockChip, body.roam #bar { display:none; }
 /* ---------- the phone's steering pad: one wide area, so a thumb can slide across it ---------- */
 #touch #steer { grid-column:1 / -1; display:flex; gap:8px; padding:10px; margin:0 0 -10px -10px; touch-action:none; user-select:none; -webkit-user-select:none; }
 #steer b { width:74px; height:74px; display:grid; place-items:center; border-radius:50%; background:rgba(11,14,22,.62); border:2px solid rgba(255,255,255,.55); color:#fff; font-size:20px; pointer-events:none; }
+/* Bigger buttons, a choice in Settings. */
+body.wide-buttons #touch button { width:82px; height:82px; font-size:16px; }
+body.wide-buttons #steer b { width:92px; height:92px; font-size:24px; }
+body:not(.touch) #bigRow { display:none; }
 #steer b.on { background:rgba(255,210,31,.85); border-color:#fff; color:#10131a; }
 
 /* Short windows: a smaller map, so it does not run into the speedometer. */
@@ -324,7 +328,7 @@ body.roam #clockChip, body.roam #bar { display:none; }
   #title .panel { max-width:none; margin:auto; padding:16px 22px; display:grid; grid-template-columns:1fr 1fr; gap:0 26px; }
   #title h1 { font-size:36px; }
   #intro { display:none; }
-  #title .modes { margin-top:0; }
+  #title .modes { margin-top:26px; }                 /* below the sound button */
 }
 #carNote { min-height:3em; }
 #carStats label { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:5px; font-size:13px; }
@@ -443,3 +447,7 @@ body.lesson #msg { top:42%; }
 #chain[data-n="5"] b { background:#ff7a5c; }
 @media (max-width:480px) { body.touch #chain { bottom:264px; font-size:24px; } }
 @media (max-height:480px) { #chain { bottom:112px; font-size:22px; } }
+
+/* The smallest phones: the start screen keeps only the names of things. */
+@media (max-width:360px), (max-height:480px) and (max-width:760px) { #intro, #title .modes small { display:none; } #title .modes button { min-height:46px; } #title .panel { padding-top:14px; padding-bottom:12px; } }
+@media (max-width:480px) { body.wide-buttons #pauseBtn { bottom:206px; } body.wide-buttons.touch #tip { bottom:250px; } }

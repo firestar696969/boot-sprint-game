@@ -268,11 +268,11 @@ function lay(pts, { tight = TIGHT, ease = EASE }) {
   const line = new THREE.CatmullRomCurve3(pts, false, "centripetal"), n = Math.floor(line.getLength() / STEP);
   const at = [], way = []; for (let i = 0; i <= n; i++) at.push(line.getPointAt(i / n));
   for (let i = 0; i < n; i++) way.push(Math.atan2(at[i + 1].x - at[i].x, at[i + 1].z - at[i].z));
-  let turn = way.map((w, i) => i ? turnTo(way[i - 1], w) : 0); const most = STEP / tight * .97;
+  let turn = Float64Array.from(way, (w, i) => i ? turnTo(way[i - 1], w) : 0), next = turn.slice(); const most = STEP / tight * .97;
   for (let round = 0, over = true; over && round < 900; round++) {
-    over = false; const next = turn.slice();
+    over = false; next.set(turn);
     for (let i = 3; i < n - 3; i++) { const extra = turn[i] - clamp(turn[i], -most, most); if (Math.abs(extra) > most * .02) { over = true; next[i] -= extra; next[i - 3] += extra / 6; next[i - 2] += extra / 6; next[i - 1] += extra / 6; next[i + 1] += extra / 6; next[i + 2] += extra / 6; next[i + 3] += extra / 6; } }
-    turn = next;
+    [turn, next] = [next, turn];
   }
   for (let k = 0; k < 2; k++) turn = turn.map((_, i) => { let sum = 0, many = 0; for (let j = Math.max(0, i - ease); j <= Math.min(n - 1, i + ease); j++) { sum += turn[j]; many++; } return sum / many; });
   let h = way[0], x = at[0].x, z = at[0].z; const out = [];

@@ -2,6 +2,16 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: A shorter start screen, and phones
+
+- The start screen has half as many choices and fits on every normal screen. Cups, challenges, the track builder and a surprise track are now under More races, and Controls is in Settings, so you can also open it from the pause screen.
+- On a first visit the start screen shows the race and the driving lesson, without the medal times.
+- On phones held sideways the Sound button no longer covers anything.
+- Wider bends are called out too when you come in fast, "sharp" is only said of sharp ones, and the calls no longer flicker.
+- New setting on phones: bigger buttons to press while driving.
+- Phones with little memory start with the lightest picture. The list of tracks opens at once.
+- The privacy page says how long Supabase keeps its logs.
+
 ## 2026-12-31: Smoother tracks, better sound
 
 - Every track has been opened up. The tightest bends used to be hardly wider than the road; now each one is long and wide enough to take at speed, and starts gradually. The tracks keep their overall shape, length, name and character: the twisty ones are still the twistiest.

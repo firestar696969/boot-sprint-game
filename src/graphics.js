@@ -25,8 +25,9 @@ export const SWITCHES = ["shadows", "glow", "shake", "particles"];
 // A first guess for this device. Phones and small computers start lower.
 function guess() {
   const cores = navigator.hardwareConcurrency || 4, memory = navigator.deviceMemory || 8;
-  if (cores <= 2 || memory <= 2) return "low";
-  if (matchMedia("(pointer: coarse)").matches || cores <= 4 || memory <= 4) return "medium";
+  const phone = matchMedia("(pointer: coarse)").matches;
+  if (cores <= 2 || memory <= 2 || (phone && (memory <= 4 || cores <= 4))) return "low";       // a smooth first race matters more than shadows
+  if (phone || cores <= 4 || memory <= 4) return "medium";
   return "high";
 }
 

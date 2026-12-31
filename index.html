@@ -67,7 +67,7 @@
   <p id="intro">A free 3D racing game. Drift to fill your nitro, beat three rivals and chase your own ghost.</p>
   <p id="trackName"></p>
   <p id="challenge" class="callout" hidden></p>
-  <div class="row"><button class="primary" id="daily">Race today's track</button><button id="toToday" hidden>Today's track</button><button id="random">Practice track</button></div>
+  <div class="row"><button class="primary" id="daily">Race today's track</button><button id="toToday" hidden>Today's track</button></div>
   <p id="lessonOpen" class="callout" hidden>First time here? <button data-lesson>Take the driving lesson</button></p>
   <ul id="titleMedals" class="medals" aria-label="Medal times on this track"></ul>
   <p id="bestLine"></p>
@@ -76,15 +76,24 @@
   <!-- The ways to play. -->
   <div>
   <div class="modes" role="group" aria-label="Ways to play">
-    <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>20 roads, by day, night or storm</small></button>
-    <button data-go="maps"><b>Free roam</b> <small>Three open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button>
-    <button id="endlessOpen"><b>Challenges</b> <small>Marathon, knockout, drift</small></button><button id="buildOpen"><b>Build a track</b> <small>Race it and share it</small></button>
+    <button id="tourOpen"><b>All tracks</b> <small>20 roads to master</small></button><button data-go="maps"><b>Free roam</b> <small>Four open maps</small></button>
+    <button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button><button data-go="more"><b>More races</b> <small>Cups and challenges</small></button>
   </div>
-  <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals and records</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
+  <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals</button><button data-gfx>Settings</button></div>
   <p class="fine">For ages 13 and up. No account needed. <a href="guide.html">How to play</a></p>
   </div>
   <noscript><p>Turn on JavaScript to play.</p></noscript>
   <p id="nogl" hidden>This browser can't show 3D graphics (WebGL), so the game can't start.</p>
+</div></section>
+
+<!-- More races: everything that is not needed on the first visit, so the title screen stays short. -->
+<section class="screen side" id="more"><div class="panel">
+  <h2>More races</h2>
+  <div class="modes" role="group" aria-label="More ways to play">
+    <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="endlessOpen"><b>Challenges</b> <small>Marathon, knockout, drift</small></button>
+    <button id="buildOpen"><b>Build a track</b> <small>Race it and share it</small></button><button id="random"><b>Surprise track</b> <small>A new road every time</small></button>
+  </div>
+  <div class="row"><button data-go="title">Back</button></div>
 </div></section>
 
 <!-- The permanent tracks. The list itself is TOUR in src/places.js. -->
@@ -123,7 +132,7 @@
   <label class="check">Rivals <select id="cupLevel"></select></label>
   <div id="cupList" role="group" aria-label="Cups"></div>
   <p id="cupNote" role="status"></p>
-  <div class="row"><button data-go="title">Back</button></div>
+  <div class="row"><button data-go="more">Back</button></div>
 </div></section>
 
 <!-- The challenges that go on until you lose. The rules are in src/marathon.js and src/knockout.js. -->
@@ -136,7 +145,7 @@
     <button id="slideGo" class="wide"><b>Drift run</b> <small>No rivals and no hurry. Slide for points, and link your slides to multiply them.</small></button>
   </div>
   <p id="endlessBest"></p>
-  <div class="row"><button data-go="title">Back</button></div>
+  <div class="row"><button data-go="more">Back</button></div>
 </div></section>
 
 <!-- The end of a marathon, or of a round of knockout. -->
@@ -181,7 +190,7 @@
     </div>
   </div>
   <div class="row"><label class="pick">Place <select id="buildPlace"></select></label><span class="toggles" role="group" aria-label="Sky"><button id="buildDay" aria-pressed="true">☀️ Usual</button><button id="buildNight" aria-pressed="false">🌃 Night</button><button id="buildStorm" aria-pressed="false">⛈️ Storm</button></span></div>
-  <div class="row"><button class="primary" id="buildGo">Race it</button><button data-go="title">Back</button></div>
+  <div class="row"><button class="primary" id="buildGo">Race it</button><button data-go="more">Back</button></div>
   <p class="fine">Finish your track, then press Share result. The link holds the whole track and your time to beat.</p>
   <h3 id="madeHead">Built tracks you raced</h3>
   <p class="fine" id="madeNote">Pick one to race it again or change it.</p>
@@ -277,12 +286,12 @@
     <li>Send my ghost: copies a link that lets a friend race the run you just did. The run is inside the link itself.</li>
     <li>Cups: three or four races in a row for points. You can stop after a race and carry on later.</li>
     <li>All tracks: switch on Mirrored to swap left and right, or Storm for rain, snow, sand or ash and a slippery road. Each version keeps its own times. The daily track is stormy now and then.</li>
-    <li>Goals and records: three small goals a day, badges, and your best runs to watch again. Stars from goals unlock wheel colours. All of it stays in your browser.</li>
+    <li>Goals: three small goals a day, badges, and your best runs to watch again. Stars from goals unlock wheel colours. All of it stays in your browser.</li>
     <li>Free roam: four open maps, each with 24 gold wheels and 10 events: time trials, drift zones, speed traps and the longest jump. The pause screen lists them. R puts you back on a road and gives up a time trial.</li>
   </ul>
   <p>The game has no accounts, ads or tracking. Your best times, streak and settings are saved in your own browser. Nothing is sent anywhere unless you join a room to play with friends.</p>
   <p><a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a> and <a href="THIRD-PARTY-LICENSES.txt">software licences</a></p>
-  <div class="row"><button data-go="title">Back</button></div>
+  <div class="row"><button data-gfx>Back</button></div>
 </div></section>
 
 <!-- After the driving lesson. -->
@@ -305,7 +314,8 @@
   <label class="check"><input type="checkbox" id="brakeHelp"> Braking help: slows you down for bends you could never make</label>
   <label class="check"><input type="checkbox" id="miles"> Show miles and mph</label>
   <label class="check"><input type="checkbox" id="brakeDrift"> Braking in a bend starts a drift too</label>
-  <div class="row"><button id="keysOpen">Change keys</button><button id="savesOpen">Saved progress</button></div>
+  <label class="check" id="bigRow"><input type="checkbox" id="big"> Bigger buttons to press while driving</label>
+  <div class="row"><button data-go="help">Controls</button><button id="keysOpen">Change keys</button><button id="savesOpen">Saved progress</button></div>
   <h3>Graphics</h3>
   <div class="row presets" role="group" aria-label="Quality preset"><button data-preset="low">Low</button><button data-preset="medium">Medium</button><button data-preset="high">High</button></div>
   <label class="check"><input type="checkbox" id="gfx-shadows"> Shadows</label>
