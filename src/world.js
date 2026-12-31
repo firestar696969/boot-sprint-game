@@ -1,4 +1,4 @@
-// Free roam: two open maps, each made of three places that meet in the middle. There is no clock
+// Free roam: three open maps, each made of three places that meet in the middle. There is no clock
 // and there are no rivals. Drive where you like, find the hidden gold wheels, fly off the ramps
 // and see how fast you can go through the speed traps.
 //
@@ -6,7 +6,7 @@
 // Three roads run out from the middle to a ring road; everything off the road is loose ground.
 import * as THREE from "three";
 import { clearTrack, makeSky, solid, steel, grain } from "./track.js";
-import { shape, cube, glowing, BIOMES, nightOf, PLANTS, LANDMARKS, STORM_AIR } from "./places.js";
+import { shape, cube, glowing, BIOMES, nightOf, PLANTS, LANDMARKS, STORM_AIR, makeTowers } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot, bothSides } from "./util.js";
 import { makeEvents } from "./events.js";
 import { makeTraffic } from "./traffic.js";
@@ -27,7 +27,12 @@ const MAPS = {
   roam: { names: ["woods", "desert", "highlands"], sky: () => BIOMES.desert, seed: "free-roam", save: "", rings: [RING], ramps: [[120, 34, 0], [225, -40, Math.PI / 2]],
     lake: { region: 2, turn: .42, far: 190, r: 62, place: "highlands", word: "ice", grip: 1.8 } },
   "roam-isles": { names: ["coast", "blossom", "volcano"], sky: () => ({ ...BIOMES.coast, peak: BIOMES.volcano.peak }), seed: "isles", save: "-isles", rings: [RING, 140], ramps: [[200, 32, 0], [95, -34, Math.PI / 2], [395, 18, Math.PI / 2]],
-    lake: { region: 0, turn: -.45, far: 215, r: 55, place: "coast", word: "wet", grip: 2.6, color: 0x35b8d8 }, sea: BIOMES.coast.sea.color }
+    lake: { region: 0, turn: -.45, far: 215, r: 55, place: "coast", word: "wet", grip: 2.6, color: 0x35b8d8 }, sea: BIOMES.coast.sea.color },
+  // Dusk over the edge of the known world, with a blue planet in the sky. The Moon Base part has the
+  // Moon's own low gravity, and the city part has real blocks to drive between (towers).
+  "roam-frontier": { names: ["moon", "city", "jungle"], sky: () => ({ ...BIOMES.moon, sky: [0x10143c, 0x54479a, 0xf2a0a0], light: 0xe6dcff, fill: [0xb9b4ff, 0x4d4468], fog: 0x8d6f9e, dim: .8, hills: [0x6d5c9c, 0x544a86, 0x3f3a6c] }), haze: .55, towers: true,
+    seed: "frontier", save: "-frontier", rings: [RING, 200, 100], ramps: [[222, 32, 0], [140, -34, Math.PI / 2], [395, 18, Math.PI / 2]],
+    lake: { region: 2, turn: .5, far: 250, r: 34, place: "jungle", word: "wet", grip: 2.6, color: 0x35c2b0 } }
 };
 const GOLD = 0xffc21f;
 // The events in each map (the rules are in events.js). trials = the routes: from is where the start
@@ -50,6 +55,14 @@ const EVENTS = {
       { name: "Volcano Scramble", from: arc(215, S[2] - .95, S[2] - .9, 1)[0], open: true, route: wild(S[2] - .9, 215, 9), medals: [47, 38, 33] }
     ],
     zones: [0, 1, 2].map(k => [k * THIRD + .38, k * THIRD + .92]), zoneNames: ["Beach Slide", "Petal Slide", "Ember Slide"], trapNames: ["Palm Trap", "Blossom Trap", "Ember Trap"]
+  },
+  "roam-frontier": {
+    trials: ({ arc, spoke, wild, ring, S, TURN }) => [
+      { name: "Frontier Lap", from: arc(ring, S[2], S[2] + .08, 1)[0], route: arc(ring, S[2] + .1, S[2] + TURN, 15), medals: [56, 45, 39] },
+      { name: "Spider's Web", from: spoke(1, 40, 42, 1)[0], route: [...spoke(1, 50, 90, 1), ...arc(100, S[1] + .2, S[2] - .15, 3), ...spoke(2, 110, 190, 2), ...arc(200, S[2] + .1, S[0] + TURN - .1, 4), ...spoke(0, 210, ring - 10, 2), ...arc(ring, S[0] + TURN + .08, S[1] + TURN, 4)], medals: [66, 53, 45] },
+      { name: "Moonwalk", from: arc(250, S[0] - .95, S[0] - .9, 1)[0], open: true, route: wild(S[0] - .9, 250, 8), medals: [48, 40, 35] }
+    ],
+    zones: [0, 1, 2].map(k => [k * THIRD + .38, k * THIRD + .92]), zoneNames: ["Stardust Slide", "Neon Slide", "Canopy Slide"], trapNames: ["Orbit Trap", "Downtown Trap", "Ruins Trap"], jumpMedals: [60, 95, 130]
   }
 };
 
@@ -94,10 +107,10 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   const la = SPOKES[map.lake.region] + map.lake.turn, LAKE = { x: Math.sin(la) * map.lake.far, z: Math.cos(la) * map.lake.far, r: map.lake.r };
   const world = new THREE.Group(), extra = new THREE.Group(); world.add(extra); scene.add(world);
   const R = rng(hash(map.seed));                        // the same map every time
-  const sunset = night ? nightOf(map.sky()) : map.sky(), haze = (into, k) => { into.set(BIOMES[NAMES[k]].fog); return night ? nightHaze(into) : into; };
-  const sky = makeSky(sunset, rng(5)); scene.add(sky);
+  const sunset = night ? nightOf(map.sky()) : map.sky(), haze = (into, k) => { into.set(BIOMES[NAMES[k]].fog); if (map.haze) into.lerp(dusk, map.haze); return night ? nightHaze(into) : into; };
+  const dusk = new THREE.Color(sunset.fog), sky = makeSky(sunset, rng(5)); scene.add(sky);
   scene.fog = new THREE.FogExp2(sunset.fog, HAZE);
-  const weather = makeWeather(sky, map.save ? "isles" : "lands", NAMES, night);
+  const weather = makeWeather(sky, map.save.slice(1) || "lands", NAMES, night);
   // Small helpers: add a shape to the map, and build a coloured shape from a list of corners.
   const own = m => Object.assign(m, { userData: { own: true } });
   const add = (geo, material, shadows = false) => { const m = new THREE.Mesh(geo, material); m.receiveShadow = shadows; world.add(m); return m; };
@@ -134,10 +147,17 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
 
   // Roads: a strip through a list of points, with the same asphalt as the race tracks.
   const strip = (points, half, y, colour, map) => {
-    const pos = [], col = [], uv = [], c = new THREE.Color(colour); let run = 0;
-    for (let i = 0; i < points.length - 1; i++) {
-      const [ax, az] = points[i], [bx, bz] = points[i + 1], len = Math.hypot(bx - ax, bz - az), nx = (bz - az) / len * half, nz = -(bx - ax) / len * half;
-      for (const [x, z, u, v] of [[ax + nx, az + nz, 0, run], [ax - nx, az - nz, 1, run], [bx - nx, bz - nz, 1, run + len], [ax + nx, az + nz, 0, run], [bx - nx, bz - nz, 1, run + len], [bx + nx, bz + nz, 0, run + len]]) { pos.push(x, y, z); col.push(c.r, c.g, c.b); uv.push(u, v / 16); }
+    const pos = [], col = [], uv = [], c = new THREE.Color(colour), N = points.length; let run = 0;
+    // sides = the left and right edge at each point, square to the way the road goes there. Both
+    // neighbours share them, so a bend has no gaps. A closed ring goes on where it began.
+    const ring = N > 3 && Math.hypot(points[0][0] - points[N - 1][0], points[0][1] - points[N - 1][1]) < .01;
+    const sides = points.map(([x, z], i) => {
+      const [ax, az] = points[i ? i - 1 : ring ? N - 2 : 0], [bx, bz] = points[i < N - 1 ? i + 1 : ring ? 1 : i], len = Math.hypot(bx - ax, bz - az), nx = (bz - az) / len * half, nz = -(bx - ax) / len * half;
+      return [x + nx, z + nz, x - nx, z - nz];
+    });
+    for (let i = 0; i < N - 1; i++) {
+      const [ax, az] = points[i], [bx, bz] = points[i + 1], len = Math.hypot(bx - ax, bz - az), [alx, alz, arx, arz] = sides[i], [blx, blz, brx, brz] = sides[i + 1];
+      for (const [x, z, u, v] of [[alx, alz, 0, run], [arx, arz, 1, run], [brx, brz, 1, run + len], [alx, alz, 0, run], [brx, brz, 1, run + len], [blx, blz, 0, run + len]]) { pos.push(x, y, z); col.push(c.r, c.g, c.b); uv.push(u, v / 16); }
       run += len;
     }
     painted(pos, col, uv, map);
@@ -175,11 +195,27 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   const lists = NAMES.map(() => [[], [], [], []]);        // per region: tree, second tree, rock, extra trees
   const thick = NAMES.map(n => BIOMES[n].thick);           // how solid each plant is, per metre of size
   const nearRamp = (x, z) => RAMPS.some(p => Math.hypot(x - p.x - Math.sin(p.dir) * 24, z - p.z - Math.cos(p.dir) * 24) < 52);
+  // City blocks: towers with lit windows, in rows that follow the ring roads. They come before the
+  // plants, which keep out of their way. yards = where they stand.
+  const yards = [], lots = [[], [], []];
+  if (map.towers) {
+    const T = rng(hash(map.seed + " towers"));
+    for (const far of [68, 132, 168, 232, 268, 334, 372, 412]) NAMES.forEach((name, k) => {
+      if (name !== "city") return; const n = Math.floor(far * Math.PI * 2 / 3 / 34);
+      for (let i = 0; i < n; i++) {
+        const a = k * Math.PI * 2 / 3 + (i + .5) / n * Math.PI * 2 / 3, x = Math.sin(a) * far, z = Math.cos(a) * far, size = Math.floor(T() * 3), tone = Math.floor(T() * 3);
+        if (T() < .3 || road(x, z).d < HALF + 13 || nearRamp(x, z)) continue;
+        yards.push({ x, z }); lots[size].push({ x, z, rot: a, tone });
+        const key = cell(x, z, 20); if (!solids.has(key)) solids.set(key, []); solids.get(key).push({ x, z, r: 9 });
+      }
+    });
+    makeTowers().forEach(({ geo, material, frames }, k) => { scatter(geo, lots[k], { shadow: true, material }); frames.forEach((f, tone) => scatter(f, lots[k].filter(l => l.tone === tone), { material: glowing })); });
+  }
   // Plant the map on a loose grid, keeping roads, ramps, the lake and the middle clear.
   // "solids" remembers which trees and rocks you can bump into.
   for (let gx = -EDGE; gx < EDGE; gx += 21) for (let gz = -EDGE; gz < EDGE; gz += 21) {
     const x = gx + R() * 17, z = gz + R() * 17, far = Math.hypot(x, z), pick = R(), sc = .7 + R() * .7, rot = R() * 7;
-    if (far > EDGE - 8 || far < 36 || road(x, z).d < HALF + 7 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 5 || nearRamp(x, z) || pick < .3) continue;
+    if (far > EDGE - 8 || far < 36 || road(x, z).d < HALF + 7 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 5 || nearRamp(x, z) || pick < .3 || yards.some(y => Math.hypot(y.x - x, y.z - z) < 14)) continue;
     const k = regionOf(x, z), kind = pick < .55 ? 3 : pick < .72 ? 0 : pick < .88 ? 1 : 2;
     lists[k][kind].push({ x, z, sc, rot });
     if (kind === 3) continue;                              // the far-off extras are only for looks
@@ -271,7 +307,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if ((solids.get(cell(x + i * 20, z + j * 20, 20)) || []).some(q => Math.hypot(q.x - x, q.z - z) < q.r + room)) return false;
     return true;
   };
-  const events = makeEvents(world, { ...EVENTS[MAPS[id] ? id : "roam"], id: MAPS[id] ? id : "roam", ring: RING, half: HALF, spokes: SPOKES, free, pave: strip, steel, save, random: rng(hash(map.seed + " events")), traps, ramp: RAMPS[0], driftMedals: [120, 260, 400], jumpMedals: [35, 50, 65] });
+  const events = makeEvents(world, { ...EVENTS[MAPS[id] ? id : "roam"], id: MAPS[id] ? id : "roam", ring: RING, half: HALF, spokes: SPOKES, free, pave: strip, steel, save, random: rng(hash(map.seed + " events")), traps, ramp: RAMPS[0], driftMedals: [120, 260, 400], jumpMedals: EVENTS[MAPS[id] ? id : "roam"].jumpMedals || [35, 50, 65] });
 
   // Things to knock over, off the road and away from the gold wheels, the lake and the start pads.
   const smash = makeSmash(world, { spokes: SPOKES, near: road, free, random: rng(hash(map.seed + " smash")),
@@ -304,7 +340,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
       sample.patch = onLake || (road(P.x, P.z).d > HALF + .5 && Math.hypot(P.x, P.z) > 18);
       biome.grip = onLake ? map.lake.grip : b.patchName === "ice" ? 4.2 : b.grip;       // snow grips better than the ice
       biome.patchName = onLake ? map.lake.word : b.patchName === "ice" ? "snow" : b.patchName;
-      biome.dust = b.dust;
+      biome.dust = b.dust; biome.gravity = b.gravity;       // lighter on the Moon
     },
     // Trees and rocks close enough to touch.
     near(x, z) {

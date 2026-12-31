@@ -1486,7 +1486,7 @@ showTime();
 let tagNext = false;
 const MAP_NOTES = [$("#mapNote").textContent, 'One car is "it" and has to touch another. After two minutes, whoever was it for the shortest time wins. Alone you play the three rivals, in a private room you play your friends.'];
 for (const [button, yes] of [["#toExplore", false], ["#toTag", true]]) $(button).onclick = () => { tagNext = yes; $("#toExplore").ariaPressed = String(!yes); $("#toTag").ariaPressed = String(yes); $("#mapNote").textContent = MAP_NOTES[+yes]; };
-for (const [button, id] of [["#roam", "roam"], ["#isles", "roam-isles"]]) $(button).onclick = () => tagNext ? startTag(id) : start(id);
+for (const [button, id] of [["#roam", "roam"], ["#isles", "roam-isles"], ["#frontier", "roam-frontier"]]) $(button).onclick = () => tagNext ? startTag(id) : start(id);
 $("#tourOpen").onclick = () => { showTour(); show("tour"); };
 $("#podDone").onclick = () => { goMenu(); showCups(); show("cups"); };
 $("#garageOpen").onclick = () => show("garage");
@@ -1588,7 +1588,7 @@ $("#mpCopy").onclick = async () => {
 };
 // Which track a room races: today's, or any of the permanent ones.
 $("#mpTrack").append(new Option("Today's track", ""), ...TOUR.map(([name, place], k) => new Option(`${BIOMES[place].emoji} ${name}`, `tour-${k + 1}`)));
-for (const [button, id] of [["#mpRace", () => $("#mpTrack").value.startsWith("made-") ? $("#mpTrack").value : $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + $("#mpSky").value : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
+for (const [button, id] of [["#mpRace", () => $("#mpTrack").value.startsWith("made-") ? $("#mpTrack").value : $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + $("#mpSky").value : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"], ["#mpFrontier", () => "roam-frontier"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
 addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };

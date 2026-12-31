@@ -2,7 +2,7 @@
 // won can be turned into a piece of text, and that text can be loaded somewhere else. Loading never
 // takes anything away: the better of the two results is kept each time.
 import { store } from "./util.js";
-import { RACE_ID } from "./codes.js";
+import { RACE_ID, ENDINGS } from "./codes.js";
 import { readMade } from "./pieces.js";
 
 const MARK = "BOOTSPRINT1.";                            // so the text can be recognised
@@ -18,15 +18,18 @@ const together = (a, b, ok) => [...new Set([...(Array.isArray(a) ? a : []), ...(
 // Every saved thing that moves, and how two copies become one.
 const PARTS = {
   tour: merge, stats: merge, eventWins: merge, cups: (a, b) => merge(a, b, () => true),
-  events: (a, b) => merge(a, b, k => k.startsWith("trial")), "events-isles": (a, b) => merge(a, b, k => k.startsWith("trial")),
-  wheels: (a, b) => together(a, b, n => Number.isInteger(n) && n >= 0 && n < 24), "wheels-isles": (a, b) => together(a, b, n => Number.isInteger(n) && n >= 0 && n < 24),
   // The later week wins, and the higher number of weeks won.
   week: (a, b) => !/^\d{4}-\d\d-\d\d$/.test(b?.week) || !isNum(b.won) || !isNum(b.place) ? a : { ...(!a || b.week > a.week || (b.week === a.week && b.place && b.place < (a.place || 9)) ? { week: b.week, place: b.place } : { week: a.week, place: a.place }), won: Math.max(a?.won || 0, b.won) },
   made: (a, b) => together(a, b, id => typeof id === "string" && !!readMade(id)).slice(0, 8),
   badges: (a, b) => together(a, b, n => typeof n === "string" && n.length < 40),
   streak: (a, b) => !/^\d{4}-\d\d-\d\d$/.test(b?.day) || !isNum(b?.n) ? a : !a || b.day > a.day || (b.day === a.day && b.n > a.n) ? { day: b.day, n: b.n } : a
 };
-for (const k of ["rank", "jump", "jump-isles", ...[0, 1, 2].flatMap(n => ["trap" + n, "trap-isles" + n])]) PARTS[k] = (a, b) => !isNum(b) ? a : isNum(a) ? Math.max(a, b) : b;
+// What was found and won in each open map.
+for (const end of ENDINGS) {
+  PARTS["events" + end] = (a, b) => merge(a, b, k => k.startsWith("trial"));
+  PARTS["wheels" + end] = (a, b) => together(a, b, n => Number.isInteger(n) && n >= 0 && n < 24);
+}
+for (const k of ["rank", ...ENDINGS.flatMap(end => ["jump" + end, ...[0, 1, 2].map(n => "trap" + end + n)])]) PARTS[k] = (a, b) => !isNum(b) ? a : isNum(a) ? Math.max(a, b) : b;
 const ID = new RegExp(`^(?:${RACE_ID})$`);
 
 // Squeeze text and back. Browsers without the tools for it just get longer text.

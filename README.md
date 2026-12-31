@@ -1,6 +1,6 @@
 # Boot Sprint
 
-A 3D racing game for ages 13 and up: a new track every day, 18 permanent tracks (also mirrored and in storms), two open maps and private rooms for friends.
+A 3D racing game for ages 13 and up: a new track every day, 18 permanent tracks (also mirrored and in storms), three open maps and private rooms for friends.
 
 ![A red car drifting on a volcano road](pics/drift.jpg)
 
@@ -46,7 +46,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/net.js`, `codes.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`), room codes |
 | `src/marks.js` | The distance tags and colour ribbons that show where friends are |
 | `src/ghostlink.js` | Squeezes a run into a link, so a friend can race your ghost |
-| `src/world.js` | Free roam: two open maps, gold wheels to find, ramps and speed traps |
+| `src/world.js` | Free roam: three open maps, gold wheels to find, ramps and speed traps |
 | `game.js`, `friends.js` | Built from `src/`. Do not edit them by hand. `friends.js` is only downloaded when someone joins a room |
 
 `CHANGELOG.md` lists what changed in each version.

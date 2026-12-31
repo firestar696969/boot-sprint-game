@@ -13,5 +13,8 @@ export const LINES = ["👋 Hello!", "👍 Good race!", "🔥 Nice drift!", "�
 // The only shapes a race track's id can have: a date, a permanent track (with m for mirrored and
 // s for a storm or n for night), a practice code, or a track somebody built from pieces (pieces.js).
 export const RACE_ID = "\\d{4}-\\d{2}-\\d{2}|tour-(?:[1-9]|1\\d)m?[sn]?|practice-[a-z0-9]{1,8}|made-[0-8][sz]?[b-df-hj-np]{6,20}";
-// Everything friends may start together, including the two open maps.
-export const OPEN = /^(?:roam|roam-isles)$/, TRACK = new RegExp(`^(?:roam|roam-isles|${RACE_ID})$`);
+// The open maps (world.js). What is found in each is saved under a name that ends like its id: "wheels",
+// "wheels-isles" and so on, which is what ENDINGS is for. Add new ones at the end.
+export const OPEN_MAPS = ["roam", "roam-isles", "roam-frontier"], ENDINGS = OPEN_MAPS.map(id => id.slice(4));
+// Everything friends may start together, including the open maps.
+export const OPEN = new RegExp(`^(?:${OPEN_MAPS.join("|")})$`), TRACK = new RegExp(`^(?:${OPEN_MAPS.join("|")}|${RACE_ID})$`);

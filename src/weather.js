@@ -48,7 +48,7 @@ export function makeWeather(sky, map, names, night) {
       const goal = kind && next !== kind ? 0 : want;
       if (level < .02 && want > .02 && next !== kind) dress(next);
       const was = level; level += clamp((next === kind ? want : goal) - level, -dt * .4, dt * .4);
-      if (was <= .1 && level > .1 && want > .1) word = `${STORMS[kind].emoji} ${{ rain: "Rain", snow: "A snowstorm", sand: "A sandstorm", ash: "Falling ash" }[kind]} over ${BIOMES[names[region]].label}`;
+      if (was <= .1 && level > .1 && want > .1) word = `${STORMS[kind].emoji} ${{ rain: "Rain", snow: "A snowstorm", sand: "A sandstorm", ash: "Falling ash", meteors: "A meteor shower" }[kind]} over ${BIOMES[names[region]].label}`;
       dome.visible = level > .01; skin.opacity = level * .86;
     },
     // How the light and the haze change: call with what they would be in fair weather.

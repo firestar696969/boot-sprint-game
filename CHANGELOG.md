@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Far Frontier, a third open map
+
+- A new open map at dusk, with a blue planet overhead: a neon city with real blocks to drive between, jungle ruins, and a part of the Moon with low gravity, where the longest jumps go past 100 metres. It has its own 24 gold wheels and ten events, and can be used for tag and with friends.
+- A new badge, Pathfinder, for all 72 gold wheels. Explorer still needs 48.
+- The thin gaps at the outer edge of curved roads are gone on all open maps.
+
 ## 2026-12-31: Changing weather in the open maps
 
 - Rain, sandstorms, snow and falling ash now come and go over the open maps, each in its own part of the map, by day and by night. It changes the look and the sound, not the way the car drives, so events stay fair. Friends in a room see the same weather.

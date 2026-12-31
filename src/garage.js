@@ -1,6 +1,7 @@
 // The garage: the cars you can drive, how each one handles, and how to unlock them.
 // The numbers are small changes to the tuning in main.js, so the medal times stay fair.
 import { store } from "./util.js";
+import { ENDINGS } from "./codes.js";
 
 // top = extra top speed (m/s), accel = how hard it pulls, grip = on asphalt, loose = on dirt,
 // sand and ice, fill = how fast the nitro tank fills, tough = barriers take little speed. need = the ways to unlock it (any one of them is enough): the best medal won
@@ -29,8 +30,8 @@ export const winMedal = (name, id) => {
   if (id.startsWith("tour-") && rank > (all[id] || 0)) store.set("tour", { ...all, [id]: rank });
 };
 export const medalName = rank => Object.keys(RANKS).find(k => RANKS[k] === rank) || "";
-// Gold wheels found on both open maps.
-const wheelsFound = () => (store.get("wheels")?.length || 0) + (store.get("wheels-isles")?.length || 0);
+// Gold wheels found on all the open maps.
+const wheelsFound = () => ENDINGS.reduce((n, end) => n + (store.get("wheels" + end)?.length || 0), 0);
 export const unlocked = name => {
   const need = CARS[name].need; if (!need) return true;
   const won = Object.values(tourMedals());

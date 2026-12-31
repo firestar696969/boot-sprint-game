@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#1f6feb">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Boot Sprint: free daily 3D racing game">
-<meta property="og:description" content="A new 3D track every day, 18 more to master, two open maps and private races with friends.">
+<meta property="og:description" content="A new 3D track every day, 18 more to master, three open maps and private races with friends.">
 <meta property="og:image" content="https://firestar696969.github.io/boot-sprint-game/og.jpg">
 <meta property="og:url" content="https://firestar696969.github.io/boot-sprint-game/">
 <!-- The one true address of the game. Change it (and og:url, og:image, sitemap.xml) if the site moves. -->
@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="style.css">
 <!-- Describes the game to search engines. -->
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"VideoGame","name":"Boot Sprint","description":"A free 3D racing game played in the browser, with a new track every day, 18 permanent tracks, two open maps to explore and private races with friends.","genre":"Racing","gamePlatform":"Web browser","applicationCategory":"Game","playMode":["SinglePlayer","MultiPlayer"],"typicalAgeRange":"13-","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"VideoGame","name":"Boot Sprint","description":"A free 3D racing game played in the browser, with a new track every day, 18 permanent tracks, three open maps to explore and private races with friends.","genre":"Racing","gamePlatform":"Web browser","applicationCategory":"Game","playMode":["SinglePlayer","MultiPlayer"],"typicalAgeRange":"13-","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 </head>
 <body>
@@ -75,7 +75,7 @@
   <div>
   <div class="modes" role="group" aria-label="Ways to play">
     <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>18 roads, by day, night or storm</small></button>
-    <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button>
+    <button data-go="maps"><b>Free roam</b> <small>Three open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button>
     <button id="marathonGo"><b>Marathon</b> <small>Race against the clock</small></button><button id="buildOpen"><b>Build a track</b> <small>Race it and share it</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals and records</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
@@ -172,14 +172,14 @@
   <div id="madeList" role="group" aria-label="Built tracks you raced"></div>
 </div></section>
 
-<!-- The two open maps. -->
+<!-- The three open maps. -->
 <section class="screen" id="maps"><div class="panel">
   <h2>Open maps</h2>
   <div class="row toggles" role="group" aria-label="What to do"><button id="toExplore" aria-pressed="true">🧭 Explore</button><button id="toTag" aria-pressed="false">🏷️ Tag</button></div>
-  <p id="mapNote">No clock and no rivals. Find 24 gold wheels on each map, fly off the ramps, beat the speed traps and bowl over the giant pins. Gold wheels unlock cars.</p>
+  <p id="mapNote">No clock and no finish line. Find 24 gold wheels on each map, fly off the ramps, beat the speed traps and bowl over the giant pins. Gold wheels unlock cars.</p>
   <div class="row toggles" role="group" aria-label="Time of day"><button id="byDay" aria-pressed="true">☀️ Day</button><button id="byNight" aria-pressed="false">🌃 Night</button></div>
   <label class="check"><input type="checkbox" id="fickle" checked> Weather that comes and goes</label>
-  <div class="row"><button class="primary" id="roam">🌲 Three Lands</button><button class="primary" id="isles">🌋 Ember Isles</button></div>
+  <div class="row"><button class="primary" id="roam">🌲 Three Lands</button><button class="primary" id="isles">🌋 Ember Isles</button><button class="primary" id="frontier">🛸 Far Frontier</button></div>
   <div class="row"><button data-go="title">Back</button></div>
 </div></section>
 
@@ -226,7 +226,7 @@
     <ul id="mpList" aria-label="Players in the room"></ul>
     <label class="check">Track <select id="mpTrack"></select></label>
     <div class="row"><label class="check"><input type="checkbox" id="mpMirror"> Mirrored</label><label class="check">Sky <select id="mpSky"><option value="">Usual</option><option value="n">Night</option><option value="s">Storm</option></select></label></div>
-    <div class="row"><button class="primary" id="mpRace">Race together</button><button id="mpRoam">Roam Three Lands</button><button id="mpIsles">Roam Ember Isles</button><button id="mpTag">Play tag</button></div>
+    <div class="row"><button class="primary" id="mpRace">Race together</button><button id="mpRoam">Roam Three Lands</button><button id="mpIsles">Roam Ember Isles</button><button id="mpFrontier">Roam Far Frontier</button><button id="mpTag">Play tag</button></div>
     <div class="row"><button id="mpFollow" hidden>Join your friends</button></div>
     <div class="row lines" role="group" aria-label="Send a message"></div>
     <p class="fine" id="mpWins"></p>
@@ -261,7 +261,7 @@
     <li>Cups: three or four races in a row for points. You can stop after a race and carry on later.</li>
     <li>All tracks: switch on Mirrored to swap left and right, or Storm for rain, snow, sand or ash and a slippery road. Each version keeps its own times. The daily track is stormy now and then.</li>
     <li>Goals and records: three small goals a day, badges, and your best runs to watch again. Stars from goals unlock wheel colours. All of it stays in your browser.</li>
-    <li>Free roam: two open maps, each with 24 gold wheels and 10 events: time trials, drift zones, speed traps and the longest jump. The pause screen lists them. R puts you back on a road and gives up a time trial.</li>
+    <li>Free roam: three open maps, each with 24 gold wheels and 10 events: time trials, drift zones, speed traps and the longest jump. The pause screen lists them. R puts you back on a road and gives up a time trial.</li>
   </ul>
   <p>The game has no accounts, ads or tracking. Your best times, streak and settings are saved in your own browser. Nothing is sent anywhere unless you join a room to play with friends.</p>
   <p><a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a> and <a href="THIRD-PARTY-LICENSES.txt">software licences</a></p>

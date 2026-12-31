@@ -4,6 +4,7 @@
 // Everything counted has a short name, such as "near" for near misses. main.js calls add() when
 // something happens and most() for records like the longest drift.
 import { store, rng, hash } from "./util.js";
+import { ENDINGS } from "./codes.js";
 import { TOUR, BIOMES } from "./places.js";
 import { CUPS, trophies, weekly } from "./cups.js";
 import { tourMedals } from "./garage.js";
@@ -60,7 +61,7 @@ export function newlyDone() {
 export const stars = () => Math.floor(total("stars"));
 
 /* ---------- badges ---------- */
-const wheels = () => (store.get("wheels")?.length || 0) + (store.get("wheels-isles")?.length || 0);
+const wheels = () => ENDINGS.reduce((n, end) => n + (store.get("wheels" + end)?.length || 0), 0);
 const versions = (kind, rank = 1) => Object.entries(tourMedals()).filter(([id, r]) => (kind ? new RegExp(kind).test(id.slice(5)) : /^\d+$/.test(id.slice(5))) && r >= rank).length;
 const cupsWon = () => Object.values(trophies()).filter(p => p === 1).length;
 // [picture, name, how to earn it, how far you are, how much is needed]
@@ -74,11 +75,11 @@ const BADGES = [
   ["🥉", "Medal Wall", `Win a medal on all ${TOUR.length} tracks`, () => versions(""), TOUR.length], ["🥇", "Golden", `Win gold on all ${TOUR.length} tracks`, () => versions("", 3), TOUR.length],
   ["⛈️", "Storm Chaser", "Win medals on 7 storm tracks", () => versions("s$"), 7], ["🦉", "Night Owl", "Win medals on 7 night tracks", () => versions("n$"), 7], ["🪞", "Other Way Round", "Win medals on 7 mirrored tracks", () => versions("m"), 7],
   ["🏆", "Cup Holder", "Win a cup", cupsWon, 1], ["👑", "Clean Sweep", `Win all ${CUPS.length} cups`, cupsWon, CUPS.length],
-  ["🛞", "Explorer", "Find all 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win a medal in all 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30],
+  ["🛞", "Explorer", "Find 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win medals in 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30],
   ["🤝", "Duellist", "Win 10 duels in the open maps", () => total("duels"), 10],
   ["🎳", "Strike", "Knock over all 10 pins in one go in an open map", () => total("strike"), 1], ["🔨", "Wrecking Ball", "Knock over 300 things in the open maps", () => total("smash"), 300],
   ["🏃", "Long Haul", () => `Drive ${goalText(15)} in one marathon`, () => total("marathonKm"), 15, goalOf],
-  ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1], ["🏷️", "Untouchable", "Win a game of tag", () => total("tagWins"), 1]
+  ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1], ["🏷️", "Untouchable", "Win a game of tag", () => total("tagWins"), 1], ["🛸", "Pathfinder", "Find all 72 gold wheels in the open maps", wheels, 72]
 ];
 export const badges = () => BADGES.map(([icon, name, how, have, n, show = Math.floor]) => ({ far: n === 1 ? "" : ` (${String(show(Math.min(n, have()))).split(" ")[0]} of ${show(n)})`, icon, name, how: how.call ? how() : how, n, have: Math.min(n, have()), won: have() >= n }));
 // Badges won since the last time this was asked.
