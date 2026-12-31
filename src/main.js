@@ -328,7 +328,10 @@ function settle(value, speed, target, [stiff, damp], dt) {
 // Gravity: stay on the ground, or fly off a ramp and land. "aim" is the way the car should
 // be pointing on landing to earn the clean landing boost.
 function fall(dt, ground, aim) {
-  if (P.y > ground + .25 || (P.air && P.y + P.vy * dt > ground)) {
+  // The open maps' ramps have a sloping back. A climbing car leaves the ramp as soon as the ground
+  // drops away from it. Otherwise it could follow the back down for a moment and lose its jump.
+  const leap = track.roam && P.vy > 2 && P.y + P.vy * dt > ground + .008;
+  if (leap || P.y > ground + .25 || (P.air && P.y + P.vy * dt > ground)) {
     P.air = true; P.airTime += dt; P.vy -= (track.biome.gravity || 30) * dt; P.y = Math.max(ground, P.y + P.vy * dt);
     return;
   }
@@ -349,6 +352,21 @@ function suspend(dt) {
   settle("y", "yV", P.air ? .06 : -Math.min(.05, Math.abs(P.longG) * .0012), SPRING.heave, dt);
 }
 
+// You touch another car. (nx, nz) points from it to you, deep = how far you overlap, glance = the
+// sliding rule from roamStep. It is moving too, so what counts is how fast you meet it.
+function hitCar(c, nx, nz, deep, glance) {
+  const cx = Math.sin(c.h) * c.v, cz = Math.cos(c.h) * c.v, vx = P.vx - cx, vz = P.vz - cz, pace = Math.hypot(vx, vz);
+  if (pace > 12 && c.calm > 1.5) return;                   // one crash, one bump: it is already being shoved out of the way
+  const square = pace > 8 ? -(vx * nx + vz * nz) / pace : 0; let sx = nx, sz = nz;
+  if (square > .7) {
+    // Square on: you are turned a little to the nearer side and it is shoved to the other, so you scrape past instead of stopping dead.
+    const side = vx * nz - vz * nx > 0 ? 1 : -1, ux = vx / pace, uz = vz / pace; sx = uz * side * 2.2; sz = -ux * side * 2.2;
+    nx = -ux * .7 + uz * side * .714; nz = -uz * .7 - ux * side * .714;
+  }
+  P.vx = vx; P.vz = vz; glance(nx, nz, deep); P.vx += cx; P.vz += cz;
+  track.traffic.bump(c, sx, sz);
+}
+
 // Free roam's part of each step: bumping into things, the edge of the map, ramps and finds.
 function roamStep(dt, gas) {
   // Push the car out of something and glance off it. (nx, nz) points away from the thing.
@@ -366,10 +384,8 @@ function roamStep(dt, gas) {
   for (const s of track.near(P.x, P.z)) {
     const dx = P.x - s.x, dz = P.z - s.z, d = Math.hypot(dx, dz), room = s.r + 1.1;
     if (d < room && d > .01 && P.y < 2.5) {
-      // Another car is moving too, so what counts is how fast you meet it.
-      const vx = s.car ? Math.sin(s.car.h) * s.car.v : 0, vz = s.car ? Math.cos(s.car.h) * s.car.v : 0;
-      P.vx -= vx; P.vz -= vz; glance(dx / d, dz / d, room - d); P.vx += vx; P.vz += vz;
-      if (s.car) track.traffic.bump(s.car, dx / d, dz / d);
+      if (!s.car) { glance(dx / d, dz / d, room - d); continue; }
+      hitCar(s.car, dx / d, dz / d, room - d, glance);
     }
   }
   const far = Math.hypot(P.x, P.z);

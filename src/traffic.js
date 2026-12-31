@@ -48,10 +48,10 @@ export function makeTraffic(world, map, rivals) {
   const kinds = BODIES.map(b => { const m = new THREE.InstancedMesh(b(), solid, COUNT / 3); m.castShadow = true; m.frustumCulled = false; world.add(m); return m; });
   const cars = Array.from({ length: COUNT }, (_, n) => {
     const kind = n % 3, slot = Math.floor(n / 3), road = loops[n % loops.length]; kinds[kind].setColorAt(slot, new THREE.Color(PAINT[Math.floor(R() * PAINT.length)]));
-    return { kind, slot, road, at: R() * road.N, v: 0, top: 15 + R() * 8, x: 0, z: 0, h: 0, size: 1, knock: [0, 0], stuck: 0, side: 9 };
+    return { kind, slot, road, at: R() * road.N, v: 0, top: 15 + R() * 8, x: 0, z: 0, h: 0, size: 1, knock: [0, 0], shove: [0, 0], stuck: 0, side: 9 };
   });
   // The rivals start in different parts of the map.
-  const cruisers = rivals.map((r, k) => ({ rival: r, road: loops[(k * 2) % loops.length], at: (k + .5) / 3 * loops[(k * 2) % loops.length].N, v: 0, top: 24 + k * 2, x: 0, z: 0, h: 0, size: 1, knock: [0, 0], stuck: 0, side: 9, calm: 0, near: 0 }));
+  const cruisers = rivals.map((r, k) => ({ rival: r, road: loops[(k * 2) % loops.length], at: (k + .5) / 3 * loops[(k * 2) % loops.length].N, v: 0, top: 24 + k * 2, x: 0, z: 0, h: 0, size: 1, knock: [0, 0], shove: [0, 0], stuck: 0, side: 9, calm: 0, near: 0 }));
   const all = [...cars, ...cruisers];
 
   // Move along a loop by some metres, and say where that is.
@@ -98,14 +98,23 @@ export function makeTraffic(world, map, rivals) {
       const same = Math.cos(turnTo(c.h, o.h)); if (!o.me && same < .4) continue;        // crossing or oncoming: they sort it out
       v = Math.min(v, Math.max(0, o.v * same) + Math.max(0, ahead - 8) * .9); if (o.me && ahead < 12 && speed < 3) blocked = true;
     }
-    c.blocked = blocked; return v;
+    c.blocked = blocked; return givesWay(c, P, speed) ? 0 : v;
+  }
+  // Look before crossing: would you and this car meet in the next two seconds? A car that is already
+  // in your way keeps going, because stopping there would be worse.
+  function givesWay(c, P, speed) {
+    if (speed < 8 || c.v < .1 && c.calm || Math.abs(c.x - P.x) > 160 || Math.abs(c.z - P.z) > 160 || Math.abs(Math.cos(turnTo(c.h, Math.atan2(P.vx, P.vz)))) > .75) return false;
+    const dx = c.x - P.x, dz = c.z - P.z, aside = Math.abs(dx * P.vz - dz * P.vx) / speed; if (aside < 4.2) return false;
+    const pace = Math.max(c.v, 7), sin = Math.sin(c.h) * pace, cos = Math.cos(c.h) * pace;
+    for (let t = .1; t < 2.1; t += .1) if (Math.hypot(dx + (sin - P.vx) * t, dz + (cos - P.vz) * t) < 6.5) return true;
+    return false;
   }
 
   return {
     // The cars you can bump into, as circles, for world.js. Only the ones close by.
     solids: (x, z) => all.filter(c => c.size > .9 && Math.abs(c.x - x) < 14 && Math.abs(c.z - z) < 14).map(c => ({ x: c.x, z: c.z, r: 1.15, car: c })),
-    // You hit one: it is shoved aside and stops for a moment.
-    bump(c, nx, nz) { c.knock[0] = clamp(c.knock[0] - nx * .9, -2, 2); c.knock[1] = clamp(c.knock[1] - nz * .9, -2, 2); if (!c.calm) c.v *= .7; c.calm = 2; },
+    // You hit one: it is shoved aside and stops for a moment. shove = where it is pushed to, knock = where it is on the way there.
+    bump(c, nx, nz) { c.shove[0] = clamp(c.shove[0] - nx * .9, -2, 2); c.shove[1] = clamp(c.shove[1] - nz * .9, -2, 2); if (!c.calm) c.v *= .7; c.calm = 2; },
     get target() { if (!duel) return null; const { x, z } = duel.route[duel.next]; return { x, z, name: duel.next === DUEL.rings - 1 ? "Finish" : `Ring ${duel.next + 1}` }; },
     get line() {
       if (!duel) return ""; if (duel.count > 0) return `🏁 Duel with ${duel.c.rival.name}`;
@@ -158,7 +167,7 @@ export function makeTraffic(world, map, rivals) {
         const v = wish(c, P, speed), racing = duel?.c === c && duel.count <= 0; c.calm = Math.max(0, (c.calm || 0) - dt);
         const target = c.calm && !racing ? Math.min(v, 3) : v; c.push = clamp((target - c.v) * 3, -24, racing ? 19 : 6); c.v = Math.max(0, c.v + c.push * dt);
         go(c, c.v * dt); if (racing) duel.left -= c.v * dt;
-        for (const k of [0, 1]) c.knock[k] *= Math.exp(-dt * .9); const h = c.h; sit(c); c.turn = dt ? turnTo(h, c.h) / dt : 0;
+        for (const k of [0, 1]) { c.shove[k] *= Math.exp(-dt * .9); c.knock[k] += (c.shove[k] - c.knock[k]) * Math.min(1, dt * 16); } const h = c.h; sit(c); c.turn = dt ? turnTo(h, c.h) / dt : 0;
         if (c.blocked && away < 14) { c.stuck += dt; if (c.stuck > 1.6) { c.stuck = -5; honk(); } } else if (c.stuck > 0) c.stuck = 0; else c.stuck = Math.min(0, c.stuck + dt);
         if (!c.rival) { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.h, 0); dummy.scale.setScalar(Math.max(.001, c.size)); dummy.updateMatrix(); kinds[c.kind].setMatrixAt(c.slot, dummy.matrix); continue; }
         // A rival's real car: wheels, lean, brake lights and, in a duel, flames.

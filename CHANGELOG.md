@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Better jumps and fairer crashes in the open maps
+
+- Ramp jumps in the open maps no longer come out long or short by luck. The same run-up now always gives the same jump.
+- Traffic looks before crossing in front of you.
+- Running into another car no longer stops you dead. You lose some speed once and scrape past, and the other car slides out of the way.
+
 ## 2026-12-31: Fairer medals, closer races
 
 - Medal times are now fair on every track. Test drivers showed that gold was almost out of reach on the long, straight tracks and too easy on the twisty ones. Medals you already won stay yours.
