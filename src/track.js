@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
 import { clamp, mat, box, signSheet, rng, hash, turnTo, softDot } from "./util.js";
+import { PIECES, pointsOf } from "./pieces.js";
 import { BIOMES, shapeOf, PLANTS, LANDMARKS, describe, stormy, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
 
 export const ROAD = 8;     // half the road width in metres
@@ -225,11 +226,17 @@ function plot(R, L) {
   for (let i = 0; i < 3; i++) { p.x += Math.sin(h) * 55; p.z += Math.cos(h) * 55; pts.push(p.clone()); }
   return pts;
 }
+// The points of a road that a player built from pieces (pieces.js).
+function plotPieces(pieces) {
+  const { out, h } = pointsOf(pieces), p = out.at(-1), pts = [[0, 0, -60], [0, 0, 0], [0, 0, 70], ...out.map(q => [q.x, q.y, q.z])];
+  for (let i = 1; i <= 3; i++) pts.push([p.x + Math.sin(h) * 55 * i, p.y, p.z + Math.cos(h) * 55 * i]);
+  return pts.map(q => new V(...q));
+}
 // The same road seen in a mirror: left and right change places.
 const flip = (pts, on) => { if (on) for (const p of pts) p.x = -p.x; return pts; };
 const SKIP = 391;            // random numbers passed over first: keeps every day's road exactly as it was
 // Just the points of a road, for drawing its shape on the Tracks screen.
-export function routeOf(id) { const { base, layout, mirror } = describe(id), R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R(); return flip(plot(R, shapeOf(layout)), mirror); }
+export function routeOf(id) { const { base, layout, mirror, pieces } = describe(id); if (pieces) return plotPieces(pieces); const R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R(); return flip(plot(R, shapeOf(layout)), mirror); }
 
 // Build the whole track for one id. The numbered steps below go in order.
 export function buildTrack(scene, id, old) {
@@ -242,7 +249,7 @@ export function buildTrack(scene, id, old) {
     if (!slices.has(key)) { const g = new THREE.Group(); g.userData.z = (Math.floor(z / SLICE) + .5) * SLICE; parent.add(g); slices.set(key, g); }
     return slices.get(key);
   };
-  const { name, place: biomeName, layout, old: classic, mirror, storm, base } = describe(id), biome = storm ? stormy(biomeName) : BIOMES[biomeName], L = shapeOf(layout);
+  const { name, place: biomeName, layout, old: classic, mirror, storm, base, pieces } = describe(id), biome = storm ? stormy(biomeName) : BIOMES[biomeName], L = shapeOf(layout);
   const R = rng(hash(base));   // this track's own repeatable random numbers
   const D = rng(hash(base + "scenery"));   // a second set just for looks, so looks never move the road
   const F = rng(hash(base + "features"));  // and a third for tunnels, rivers and landmarks
@@ -251,7 +258,7 @@ export function buildTrack(scene, id, old) {
   scene.fog = new THREE.FogExp2(biome.fog, biome.haze || .0023);
 
   // 1. Place control points.
-  const pts = flip(plot(R, L), mirror);
+  const pts = pieces ? plotPieces(pieces) : flip(plot(R, L), mirror);
 
   // 2. Draw a smooth line through them and cut it into evenly spaced samples.
   const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
@@ -268,16 +275,24 @@ export function buildTrack(scene, id, old) {
 
   // 3. Features on the road.
   // Patches of dirt, sand or ice, then jump ramps.
-  for (let k = 0; k < 6 && !L.plain; k++) { const a = along(.08 + k * .15 + R() * .05); for (let i = a; i < a + 30; i++) if (S[i]) S[i].patch = true; }
+  for (let k = 0; k < 6 && !L.plain && !pieces; k++) { const a = along(.08 + k * .15 + R() * .05); for (let i = a; i < a + 30; i++) if (S[i]) S[i].patch = true; }
   for (let k = 0; k < L.ramps; k++) {                       // ramps rise over 8 samples, then drop
     const a = along(.14 + k * .9 / L.ramps + R() * .03); for (let i = 0; i < 8; i++) S[a + i].lift = 2.6 * (i + 1) / 8;
   }
+  // On a built track the pieces say what goes where. nearest = the sample closest to a point of the road.
+  const tunnels = [], nearest = p => { let b = 0, far = Infinity; S.forEach((s, i) => { const d = (s.pos.x - p.x) ** 2 + (s.pos.z - p.z) ** 2; if (d < far) { far = d; b = i; } }); return b; };
+  [...pieces || ""].forEach((c, k) => {
+    const has = PIECES[c].has, from = has && nearest(pts[2 + k * 3]), to = has && nearest(pts[5 + k * 3]), mid = Math.round((from + to) / 2);
+    if (has === "ramp") for (let i = 0; i < 8; i++) S[mid + i].lift = 2.6 * (i + 1) / 8;
+    if (has === "patch") for (let i = from + 12; i < to - 12; i++) S[i].patch = true;
+    if (has === "tunnel") { tunnels.push({ a: from + 14, b: to - 12 }); for (let i = from + 14; i <= to - 12; i++) S[i].tunnel = true; }
+  });
   S.forEach(s => s.y = s.pos.y + s.lift);
 
   // Sample numbers of the four checkpoints.
-  const cps = [1, 2, 3, 4].map(k => along(k / 5) + 10);
+  const clearAt = i => S.slice(i - 12, i + 12).every(s => !s.lift && !s.tunnel);
+  const cps = [1, 2, 3, 4].map(k => { const i = along(k / 5) + 10; for (let d = 0; pieces && d < 90; d++) { if (clearAt(i + d)) return i + d; if (clearAt(i - d)) return i - d; } return i; });
   // Tunnels go on gentle stretches, away from ramps, checkpoints and each other.
-  const tunnels = [];
   for (let k = 0; k < 60 && !classic && tunnels.length < L.tunnels; k++) {
     const a = along(.07 + F() * .8), b = a + 34 + Math.floor(F() * 26);
     if (b > finish - 40 || cps.some(c => c > a - 10 && c < b + 10) || tunnels.some(t => a < t.b + 70 && b > t.a - 70)) continue;

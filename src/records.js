@@ -77,7 +77,8 @@ const BADGES = [
   ["🛞", "Explorer", "Find all 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win a medal in all 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30],
   ["🤝", "Duellist", "Win 10 duels in the open maps", () => total("duels"), 10],
   ["🎳", "Strike", "Knock over all 10 pins in one go in an open map", () => total("strike"), 1], ["🔨", "Wrecking Ball", "Knock over 300 things in the open maps", () => total("smash"), 300],
-  ["🏃", "Long Haul", () => `Drive ${goalText(15)} in one marathon`, () => total("marathonKm"), 15, goalOf]
+  ["🏃", "Long Haul", () => `Drive ${goalText(15)} in one marathon`, () => total("marathonKm"), 15, goalOf],
+  ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1]
 ];
 export const badges = () => BADGES.map(([icon, name, how, have, n, show = Math.floor]) => ({ far: n === 1 ? "" : ` (${String(show(Math.min(n, have()))).split(" ")[0]} of ${show(n)})`, icon, name, how: how.call ? how() : how, n, have: Math.min(n, have()), won: have() >= n }));
 // Badges won since the last time this was asked.
@@ -88,10 +89,10 @@ export function newBadges() {
 }
 
 /* ---------- keeping the saved data small ---------- */
-// Practice tracks are never seen again, and the ghosts of old daily tracks are not needed, so both
+// Practice tracks are never seen again, built tracks only while they are on the list in builder.js, and the ghosts of old daily tracks are not needed, so both
 // are thrown away when the game opens. The times of old daily tracks stay.
 export function tidy() {
-  store.drop(k => /^best4\.practice-/.test(k));
+  const kept = store.get("made") || []; store.drop(k => /^best4\.practice-/.test(k) || (/^best4\.made-/.test(k) && !kept.includes(k.slice(6))));
   const d = new Date(); d.setDate(d.getDate() - 14); const old = d.toISOString().slice(0, 10);
   for (const k of store.names()) if (/^best4\.\d{4}-/.test(k) && k.slice(6) < old) { const b = store.get(k); if (b?.path) store.set(k, { time: b.time, splits: b.splits }); }
 }

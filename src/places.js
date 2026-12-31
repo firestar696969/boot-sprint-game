@@ -3,6 +3,7 @@
 //
 // To change a place, edit its entry in BIOMES. To add a permanent track, add a line to TOUR.
 import * as THREE from "three";
+import { readMade } from "./pieces.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { rng, hash } from "./util.js";
 
@@ -86,7 +87,9 @@ export const LAYOUTS = {
 // The driving lesson's road: wide bends and nothing in the way. It is kept out of the list above,
 // because the daily track picks its shape from that list.
 const LESSON = { count: 34, gap: 84, bend: 1.5, limit: 1.15, hill: 7, low: -6, high: 10, ramps: 0, tunnels: 0, plain: true };
-export const shapeOf = layout => layout === "lesson" ? LESSON : LAYOUTS[layout];
+// A track built by a player gets its ramps, tunnels and loose ground from its pieces instead.
+const MADE = { ramps: 0, tunnels: 0 };
+export const shapeOf = layout => layout === "lesson" ? LESSON : layout === "made" ? MADE : LAYOUTS[layout];
 
 /* ---------- the permanent tracks ---------- */
 // [name, place, shape]. Their ids are tour-1, tour-2 and so on, in this order. Add new ones at
@@ -140,6 +143,11 @@ export function describe(id) {
   const parts = /^tour-(\d{1,2})(m?)(s?)$/.exec(id), tour = TOUR[+parts?.[1] - 1];
   if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false, mirror: !!parts[2], storm: !!parts[3], base: `tour-${parts[1]}` };
   if (id === "lesson") return { name: "Driving lesson", place: "coast", layout: "lesson", old: false, mirror: false, storm: false, base: id };
+  const made = readMade(id);
+  if (made) {
+    const N = rng(hash(id + "name")), place = Object.keys(BIOMES)[made.place], [a, b] = BIOMES[place].names, pick = list => list[Math.floor(N() * list.length)];
+    return { name: `${pick(a)} ${pick(b)}`, place, layout: "made", old: false, mirror: false, storm: made.storm, base: id, pieces: made.pieces };
+  }
   const old = /^\d{4}-/.test(id) && id < "2027-01-01";
   const dated = /^\d{4}-\d\d-\d\d$/.test(id) && id >= TURNS_FROM && !isNaN(Date.parse(id)), wide = dated || /^practice-.{6}/.test(id);
   const roll = rng(hash(id))(), places = Object.keys(BIOMES).slice(0, old ? 3 : wide ? 9 : 7), place = dated ? placeOfDay(id) : places[Math.floor(roll * places.length)];

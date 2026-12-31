@@ -15,6 +15,7 @@
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
  *   night.js    night in the open maps: street lamps and headlights
+ *   builder.js  the screen for building a track, and pieces.js: the pieces and their rules
  *   smash.js    pins, crates, barrels and cones to knock over in the open maps
  *   traffic.js  other cars in the open maps, and duels with the rivals
  *   effects.js  smoke, dust, flames, tyre marks, speed lines
@@ -69,6 +70,7 @@ import { audioInit, beep, whoosh, crunch, engineSound, otherEngine, stormSound, 
 import { music, setMusic, playMusic, makeBand } from "./music.js";
 import { makeCoach } from "./coach.js";
 import { makeLesson } from "./lesson.js";
+import { makeBuilder } from "./builder.js";
 import { newMarathon, nextStage, stretch, addTime, far as gone, AHEAD, CRUISE, PASS } from "./marathon.js";
 import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTrack, table } from "./turns.js";
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
@@ -253,7 +255,7 @@ function inviteGhost() {
 }
 // Begin a race: load the track, reset everything and count down from 3.
 function start(id) {
-  audioInit(); load(id);
+  audioInit(); load(id); if (id.startsWith("made-")) builder.remember(id);
   if (cup && id !== cupTrack(cup)) cup = null;           // anything else leaves the cup (it is saved)
   if (party && id !== trackNow(party)) endParty();
   if (marathon && id !== marathon.id) marathon = null;
@@ -710,6 +712,7 @@ function finish() {
   }));
   $("#resSplits").hidden = !diff.length;
   // Daily streak, the challenge result and the text that "Share result" copies.
+  $("#rebuild").hidden = !track.id.startsWith("made-"); if (track.id.startsWith("made-")) add("built");
   const days = track.id === today() ? countToday() : 0;
   $("#resStreak").textContent = days > 1 ? `${days} days in a row on the daily track` : "";
   const theirs = challenge?.id === track.id ? clock - challenge.time : null;
@@ -1465,6 +1468,10 @@ function sketch(pic, id) {
   }
   g.fillStyle = "#ffd21f"; g.fillRect(X(pts.at(-1)) - 5, Y(pts.at(-1)) - 5, 10, 10);     // finish
 }
+// Building a track (src/builder.js).
+const builder = makeBuilder({ race: id => { room?.go(id); start(id); }, best: id => { const b = store.get(bestKey(id)); return b ? fmt(b.time) : ""; } });
+$("#buildOpen").onclick = () => { builder.refresh(); show("build"); };
+$("#rebuild").onclick = () => { const { id } = track; goMenu(); builder.edit(id); show("build"); };
 $("#mpOpen").onclick = () => { show("mp"); roomScreen(""); roomScreen(); };
 // The age question for playing with friends.
 $("#ageMonth").append(...["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((name, i) => new Option(name, i + 1)));
@@ -1806,6 +1813,8 @@ function frame(now) {
 tidy(); newBadges();            // badges already earned by an older save are not news
 goMenu();                       // start on the title screen with today's track behind it
 // Opened from an invite link: show the room screen with the code filled in. Joining still takes a press.
+// A link pasted into a tab where the game is already open: load it like any other link.
+addEventListener("hashchange", () => { if (readChallenge(location.hash) || location.hash.startsWith("#room=")) location.reload(); });
 const invited = location.hash.startsWith("#room=") && readCode(location.hash);
 if (invited) { $("#mpCode").value = invited; show("mp"); roomScreen(CONFIG.multiplayer.url ? "You've been invited. Press Join." : undefined); }
 requestAnimationFrame(frame);

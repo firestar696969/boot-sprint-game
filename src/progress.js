@@ -2,6 +2,7 @@
 // track took, "race my time" links, and the little picture of your run that you can share.
 import { store } from "./util.js";
 import { RACE_ID } from "./codes.js";
+import { readMade } from "./pieces.js";
 
 export const fmt = t => Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
 const stamp = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -35,6 +36,7 @@ export function sectors(splits, time, best) {
 // Only those exact shapes are accepted; anything else in the address is ignored.
 export function readChallenge(hash) {
   const m = new RegExp(`^#race=(${RACE_ID}),(\\d{1,3}\\.\\d{2})(?:,([0-9a-z])([0-9a-z])([\\w-]{40,1200}))?$`).exec(hash);
+  if (m?.[1].startsWith("made-") && !readMade(m[1])) return null;       // pieces that cannot follow each other
   return m && Number(m[2]) > 5 ? { id: m[1], time: Number(m[2]), ghost: m[5] ? { car: parseInt(m[3], 36), paint: parseInt(m[4], 36), run: m[5] } : null } : null;
 }
 export function challengeLink(id, time, ghost = "") {
@@ -54,7 +56,7 @@ export function paces(splits, time, rivals, marks) {
 export const PACE = { Gold: "🥇", Silver: "🥈", Bronze: "🥉", "": "🐢" };
 const many = (n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("sh") ? "es" : "s"}`;
 export function shareCard({ game, id, name, emoji, time, medal, place, pace, boosts, crashes, days, link }) {
-  const which = /^\d{4}-/.test(id) ? ` ${id}` : id.startsWith("tour-") ? ` track ${parseInt(id.slice(5))}${/m/.test(id) ? ", mirrored" : ""}${/s$/.test(id) ? ", storm" : ""}` : " practice";
+  const which = /^\d{4}-/.test(id) ? ` ${id}` : id.startsWith("tour-") ? ` track ${parseInt(id.slice(5))}${/m/.test(id) ? ", mirrored" : ""}${/s$/.test(id) ? ", storm" : ""}` : id.startsWith("made-") ? " built track" : " practice";
   const extras = [`🔥 ${many(boosts, "drift boost")}`, crashes ? `💥 ${many(crashes, "crash")}` : "✨ no crashes", days > 1 ? `📅 ${days} days in a row` : ""].filter(Boolean);
   return [game + which, `${emoji} ${name}`, `${PACE[medal || ""]} ${fmt(time)}, ${place} place`, pace.map(p => PACE[p]).join(""), extras.join("  "), link && `Beat my time: ${link}`].filter(Boolean).join("\n");
 }

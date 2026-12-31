@@ -3,6 +3,7 @@
 // takes anything away: the better of the two results is kept each time.
 import { store } from "./util.js";
 import { RACE_ID } from "./codes.js";
+import { readMade } from "./pieces.js";
 
 const MARK = "BOOTSPRINT1.";                            // so the text can be recognised
 const isNum = v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e9;
@@ -19,6 +20,7 @@ const PARTS = {
   tour: merge, stats: merge, eventWins: merge, cups: (a, b) => merge(a, b, () => true),
   events: (a, b) => merge(a, b, k => k.startsWith("trial")), "events-isles": (a, b) => merge(a, b, k => k.startsWith("trial")),
   wheels: (a, b) => together(a, b, n => Number.isInteger(n) && n >= 0 && n < 24), "wheels-isles": (a, b) => together(a, b, n => Number.isInteger(n) && n >= 0 && n < 24),
+  made: (a, b) => together(a, b, id => typeof id === "string" && !!readMade(id)).slice(0, 8),
   badges: (a, b) => together(a, b, n => typeof n === "string" && n.length < 40),
   streak: (a, b) => !/^\d{4}-\d\d-\d\d$/.test(b?.day) || !isNum(b?.n) ? a : !a || b.day > a.day || (b.day === a.day && b.n > a.n) ? { day: b.day, n: b.n } : a
 };
@@ -46,7 +48,7 @@ export async function loadSave(text) {
   for (const k in PARTS) if (data[k] !== undefined && data[k] !== null) { const v = PARTS[k](store.get(k), data[k]); if (v !== null && v !== undefined) store.set(k, v); }
   let better = 0;
   for (const [id, row] of Object.entries(obj(data.best)).slice(0, 1000)) {
-    if (!ID.test(id) || !Array.isArray(row) || !row.every(isNum) || row[0] < 20 || row.length > 8) continue;
+    if (!ID.test(id) || !Array.isArray(row) || !row.every(isNum) || row[0] < 12 || row.length > 8) continue;
     const mine = store.get("best4." + id); if (mine && mine.time <= row[0]) continue;
     store.set("best4." + id, { time: row[0], splits: row.slice(1) }); better++;
   }

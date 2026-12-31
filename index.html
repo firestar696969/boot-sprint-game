@@ -76,7 +76,7 @@
   <div class="modes" role="group" aria-label="Ways to play">
     <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>18 roads, mirrors and storms</small></button>
     <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button>
-    <button id="marathonGo" class="wide"><b>Marathon</b> <small>Track after track against the clock</small></button>
+    <button id="marathonGo"><b>Marathon</b> <small>Race against the clock</small></button><button id="buildOpen"><b>Build a track</b> <small>Race it and share it</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals and records</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
   <p class="fine">For ages 13 and up. No account needed. <a href="guide.html">How to play</a></p>
@@ -151,6 +151,25 @@
   <p id="podText"></p>
   <ol id="podList" class="table"></ol>
   <div class="row"><button class="primary" id="podDone">More cups</button><button id="podAgain">Race it again</button><button data-go="title">Menu</button></div>
+</div></section>
+
+<!-- Building a track from pieces (src/builder.js). -->
+<section class="screen" id="build"><div class="panel wide">
+  <h2>Build a track</h2>
+  <div class="builder">
+    <div><canvas id="buildMap" width="360" height="360" role="img" aria-label="Map of your track"></canvas></div>
+    <div>
+      <p id="buildInfo" role="status"></p>
+      <div id="pieceList" role="group" aria-label="Pieces to add"></div>
+      <div class="row"><button id="buildUndo">Undo</button><button id="buildClear">Start over</button><button id="buildLuck">🎲 Surprise me</button></div>
+    </div>
+  </div>
+  <div class="row"><label class="pick">Place <select id="buildPlace"></select></label><span class="toggles"><button id="buildStorm" aria-pressed="false">⛈️ Storm</button></span></div>
+  <div class="row"><button class="primary" id="buildGo">Race it</button><button data-go="title">Back</button></div>
+  <p class="fine">Finish your track, then press Share result. The link holds the whole track and your time to beat.</p>
+  <h3 id="madeHead">Built tracks you raced</h3>
+  <p class="fine" id="madeNote">Pick one to race it again or change it.</p>
+  <div id="madeList" role="group" aria-label="Built tracks you raced"></div>
 </div></section>
 
 <!-- The two open maps. -->
@@ -316,7 +335,7 @@
   <div id="resCup" hidden><h3 id="resCupName"></h3><ol id="resCupList" class="table"></ol></div>
   <ul id="resMedals" class="medals" aria-label="Medal times"></ul>
   <div class="row"><button id="share">Share result</button><button id="shareGhost">Send my ghost</button></div>
-  <div class="row stay"><button class="primary" id="again">Race again</button><button id="watch">Watch replay</button><button data-go="title">Menu</button></div>
+  <div class="row stay"><button class="primary" id="again">Race again</button><button id="watch">Watch replay</button><button id="rebuild" hidden>Change this track</button><button data-go="title">Menu</button></div>
 </div></section>
 
 <!-- The pause screen. -->

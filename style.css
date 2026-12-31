@@ -255,6 +255,16 @@ body.roam #clockChip, body.roam #bar { display:none; }
 /* ---------- the Tracks screen ---------- */
 .panel.wide { max-width:760px; }
 #tourList { display:grid; grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:10px; margin-top:14px; }
+#madeList { display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); gap:10px; }
+/* The track builder: the map on the left, the pieces on the right, or one above the other when narrow. */
+.builder { display:grid; grid-template-columns:minmax(0, 260px) minmax(0, 1fr); gap:16px; margin-top:12px; align-items:start; }
+#buildMap { display:block; width:100%; background:rgba(8,11,20,.5); border:1px solid rgba(255,255,255,.18); }
+#buildInfo { margin:0 0 10px; min-height:2.6em; }
+#pieceList { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
+.panel #pieceList button { transform:none; display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 4px; font-size:12.5px; line-height:1.2; }
+#pieceList canvas, #pieceList i { width:32px; height:32px; font-size:23px; line-height:32px; font-style:normal; }
+#pieceList [aria-disabled="true"] { opacity:.45; }
+@media (max-width:640px) { .builder { grid-template-columns:minmax(0, 1fr); gap:10px; } #buildMap { width:min(100%, 230px); margin:0 auto; } }
 .panel .trackpick { transform:none; display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 6px; font-size:14px; line-height:1.25; }
 .trackpick canvas { width:72px; height:72px; }
 .trackpick small { color:var(--soft); font-weight:600; font-variant-numeric:tabular-nums; }

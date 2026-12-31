@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Build a track
+
+- New on the title screen: put a track together from 12 kinds of pieces (bends, climbs, jumps, tunnels and more), choose the place and the weather, and race it. "Surprise me" builds one for you.
+- Finish your track and Share result gives a link that holds the whole track and your time to beat. Nothing is stored on a server.
+- The last eight built tracks you raced are kept, to race again or change. There is a new badge, Road Builder.
+- A challenge link pasted into a tab where the game is already open now loads.
+
 ## 2026-12-31: Daily places take turns
 
 - From 8 January 2027 the daily track goes through all nine places before any comes back, and never picks the same place two days running.

@@ -36,6 +36,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/lesson.js` | The driving lesson for new players |
 | `src/night.js` | Night in the open maps: darker sky, street lamps and headlights |
 | `src/smash.js` | Pins, crates, barrels and cones to knock over in the open maps |
+| `src/builder.js`, `src/pieces.js` | Building a track: the screen, and the pieces with their rules |
 | `src/marathon.js` | The marathon: track after track against the clock |
 | `src/units.js` | Kilometres or miles, for every speed and distance on screen |
 | `src/turns.js` | Taking turns on one screen: whose go it is and the points |
