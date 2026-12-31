@@ -1,0 +1,13 @@
+/* The guide page. It is loaded after privacy.css and adds pictures and tables. */
+main { max-width:760px; }
+h1 { font-size:34px; font-style:italic; font-weight:900; text-transform:uppercase; margin:8px 0; }
+h2 { font-size:23px; font-style:italic; font-weight:900; margin-top:44px; border-left:5px solid #ffd21f; padding-left:12px; }
+h3 { font-size:17px; margin:22px 0 4px; }
+figure { margin:20px 0; }
+figure img { display:block; width:100%; height:auto; border-radius:3px; }
+figcaption { font-size:14px; color:#b9c3d6; margin-top:6px; }
+table { width:100%; border-collapse:collapse; font-size:15px; }
+th, td { text-align:left; padding:8px 10px 8px 0; border-bottom:1px solid #2c3446; vertical-align:top; }
+.play { display:inline-block; margin:8px 0; padding:12px 22px; background:#ffd21f; color:#10141c; font-weight:900; font-style:italic; text-decoration:none; border-radius:3px; }
+.play:hover { background:#ffe066; }
+.wide { overflow-x:auto; }

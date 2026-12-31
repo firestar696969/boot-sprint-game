@@ -2,6 +2,10 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: A guide
+
+- A how-to-play page with pictures: controls for keyboard, phone and controller, drifting, every track, cup and car, the open maps and common questions. It also gives search engines something to read.
+
 ## 2026-12-31: Traffic and duels
 
 - The open maps have other cars on the roads. They keep to their lane, brake for you, honk if you park in front of them, and squeezing past one at speed is a near miss.

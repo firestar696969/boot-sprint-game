@@ -1,6 +1,10 @@
 # Boot Sprint
 
 A 3D racing game for ages 13 and up: a new track every day, 18 permanent tracks (also mirrored and in storms), two open maps and private rooms for friends.
+
+![A red car drifting on a volcano road](pics/drift.jpg)
+
+[Play it here](https://firestar696969.github.io/boot-sprint-game/) or read [how to play](https://firestar696969.github.io/boot-sprint-game/guide.html).
 It is a static website: any web host can serve this folder as it is.
 
 ## Files
@@ -18,6 +22,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/events.js` | Events in the open maps: time trials, drift zones, speed traps, jumps |
 | `src/records.js` | Daily goals, stars, badges and everything that is counted |
 | `src/keys.js`, `src/save.js` | Which key does what, and moving saved progress to another device |
+| `guide.html`, `guide.css`, `pics/` | The how-to-play page and its pictures |
 | `sw.js`, `manifest.webmanifest`, `icon-*.png` | Playing without a connection, and adding the game to a home screen |
 | `src/replay.js`, `photo.js` | Replays with their cameras, and saving a photo |
 | `src/cups.js`, `podium.js` | Cups: races in a row for points, and the podium at the end |

@@ -2,7 +2,7 @@
 // Fresh files are always tried first, so an update to the game shows up straight away. The copies
 // kept here are only used when there is no connection, or a very slow one.
 const CACHE = "boot-sprint-1";
-const FILES = ["./", "index.html", "style.css", "game.js", "friends.js", "favicon.svg", "manifest.webmanifest", "icon-192.png", "privacy.html", "privacy.css", "THIRD-PARTY-LICENSES.txt"];
+const FILES = ["./", "index.html", "style.css", "game.js", "friends.js", "favicon.svg", "manifest.webmanifest", "icon-192.png", "guide.html", "guide.css", "privacy.html", "privacy.css", "THIRD-PARTY-LICENSES.txt"];
 
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 // Remove copies left by an older version of this file (and nobody else's).
