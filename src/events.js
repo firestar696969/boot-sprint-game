@@ -5,7 +5,7 @@
 // { id, kind, name, medals: [bronze, silver, gold], x, z, h }, where x, z and h are a good place to
 // start from and the way to face.
 import * as THREE from "three";
-import { clamp, label, store } from "./util.js";
+import { clamp, label, store, bothSides } from "./util.js";
 import { speedText, nearText } from "./units.js";
 
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
@@ -65,7 +65,7 @@ export function makeEvents(world, map) {
   function sign(words, x, z, h, width, high, colour, across) {
     const g = new THREE.Group(), steel = map.steel, reach = width / 2 - .3;
     for (const s of [-reach, reach]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(across ? .5 : .16, high, across ? .5 : .16), steel); leg.position.set(s, high / 2, 0); g.add(leg); }
-    const face = label(words, width, across ? 2 : 1.1, "#11141d", colour); face.position.y = high; face.material.side = THREE.DoubleSide; g.add(face);
+    const face = label(words, width, across ? 2 : 1.1, "#11141d", colour); face.position.y = high; g.add(bothSides(face));
     g.position.set(x, 0, z); g.rotation.y = h + Math.PI; world.add(g);
   }
   const padRing = new THREE.RingGeometry(3.1, 4, 36), padBeam = new THREE.CylinderGeometry(.5, .5, 26, 8, 1, true), cyan = glow(CYAN), faint = glow(CYAN, .2);

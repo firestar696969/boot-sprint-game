@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Night in the open maps
+
+- Free roam can be driven by day or by night. At night there are stars, street lamps light the roads, and every car has its headlights on.
+- Lamp posts line the roads. They fall over when you hit them and hardly slow you down.
+- Signs over the roads can now be read from both sides.
+
 ## 2026-12-31: Miles and mph
 
 - Speeds and distances are shown in miles, mph and feet for players in the United States and the United Kingdom, and in kilometres and metres for everyone else. A switch in Settings changes it.

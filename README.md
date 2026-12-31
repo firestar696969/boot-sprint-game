@@ -34,6 +34,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/music.js` | The music, played live by code. Each place's speed, key and chords are in `MOODS` |
 | `src/coach.js`, `progress.js`, `pad.js` | Tips for new players, streaks, challenge links and the result to share, game controllers |
 | `src/lesson.js` | The driving lesson for new players |
+| `src/night.js` | Night in the open maps: darker sky, street lamps and headlights |
 | `src/smash.js` | Pins, crates, barrels and cones to knock over in the open maps |
 | `src/marathon.js` | The marathon: track after track against the clock |
 | `src/units.js` | Kilometres or miles, for every speed and distance on screen |

@@ -14,6 +14,7 @@
  *   records.js  daily goals, badges and everything that is counted
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
+ *   night.js    night in the open maps: street lamps and headlights
  *   smash.js    pins, crates, barrels and cones to knock over in the open maps
  *   traffic.js  other cars in the open maps, and duels with the rivals
  *   effects.js  smoke, dust, flames, tyre marks, speed lines
@@ -156,6 +157,7 @@ const buzz = ms => { if (touch && !calm) navigator.vibrate?.(ms); };
 // "Accelerate for me": on by default on phones, where two thumbs are already busy.
 let auto = store.get("auto") ?? touch;
 // Two more driving choices: steering help, and whether the brake starts a drift as well as Space.
+let nightOn = !!store.get("night");                      // night time in the open maps (src/night.js)
 let matched = store.get("matched") ?? true;            // rivals drive at about your own pace
 let help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? true;
 let challenge = readChallenge(location.hash);   // a friend's time to beat, if the link had one
@@ -198,8 +200,8 @@ const rearWheels = [-1.05, 1.05];   // how far each rear wheel sits to the side 
 
 // Build a track (a date, a practice code or "roam") unless it is the one already loaded.
 function load(id) {
-  if (track?.id === id) return;
-  track = id.startsWith("roam") ? buildWorld(scene, track, id, name => fx.air(name), rivals) : buildTrack(scene, id, track);
+  const dark = id.startsWith("roam") && nightOn; if (track?.id === id && !!track.night === dark) return;
+  track = id.startsWith("roam") ? buildWorld(scene, track, id, name => fx.air(name), rivals, dark) : buildTrack(scene, id, track);
   fx.air({ rain: "rain", snow: "snowstorm", sand: "sandstorm", ash: "ashfall", meteors: "meteors" }[track.biome.storm] || track.biome.air);
   if (!track.roam) planRivals(rivals, track);
   for (const r of rivals) { r.car.visible = !track.roam && !room && !party; r.car.scale.setScalar(1); }
@@ -407,7 +409,7 @@ function roamStep(dt, gas) {
   if (far > track.edge) glance(-P.x / far, -P.z / far, far - track.edge);
   fall(dt, track.heightAt(P.x, P.z), Math.atan2(P.vx, P.vz));
   suspend(dt);
-  const news = track.update(P, dt), fell = track.smash.count();
+  const news = track.update(P, dt), fell = track.fallen();
   if (fell) { add("smash", fell); crunch(fell); shake = Math.max(shake, .12); if (gfx.settings.particles) for (let k = 0; k < 4; k++) fx.spark(P.x + Math.sin(P.h) * 2, P.y + .8, P.z + Math.cos(P.h) * 2, P.vx * .7, P.vz * .7); }
   if (news?.nitro) P.nitro = Math.min(1, P.nitro + news.nitro);
   if (news?.strike) { add("strike"); confetti = 1.2; }
@@ -1394,6 +1396,10 @@ function nextView() { view = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]; st
 $("#view").onclick = nextView; viewLabel();
 // What each menu button does.
 $("#daily").onclick = () => start(challenge?.id || today());
+// Day or night for the open maps.
+const showTime = () => { $("#byDay").ariaPressed = String(!nightOn); $("#byNight").ariaPressed = String(nightOn); };
+for (const [button, dark] of [["#byDay", false], ["#byNight", true]]) $(button).onclick = () => { nightOn = dark; store.set("night", dark); showTime(); };
+showTime();
 $("#roam").onclick = () => start("roam");
 $("#isles").onclick = () => start("roam-isles");
 $("#tourOpen").onclick = () => { showTour(); show("tour"); };

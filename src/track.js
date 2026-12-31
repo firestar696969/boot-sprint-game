@@ -70,8 +70,8 @@ export function makeSky(biome, R) {
 
   // The low sun and the glow around it.
   const sunAt = new V(190, 115, 600);
-  const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.sun, fog: false, transparent: true, opacity: biome.storm ? .22 : biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
-  halo.position.copy(sunAt); halo.scale.set(biome.clear ? 170 : 420, biome.clear ? 170 : 300, 1); g.add(halo);
+  const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.sun, fog: false, transparent: true, opacity: biome.storm ? .22 : biome.night ? .2 : biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
+  halo.position.copy(sunAt); halo.scale.set(...(biome.clear || biome.night ? [170, 170, 1] : [420, 300, 1])); g.add(halo);
   const sun = new THREE.Mesh(new THREE.CircleGeometry(30, 32), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.sun).multiplyScalar(biome.stars ? 1.3 : 3), fog: false })));
   sun.position.copy(sunAt); sun.lookAt(0, 0, 0); if (!biome.storm) g.add(sun);           // hidden behind the storm
 

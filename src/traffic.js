@@ -9,6 +9,7 @@ import { shape, cube, cyl } from "./places.js";
 import { solid } from "./track.js";
 import { clamp, lerp, turnTo } from "./util.js";
 import { nearText } from "./units.js";
+import { pool } from "./night.js";
 
 const SIDE = 3.4;                 // how far from the middle of the road they drive
 const SEE = 26;                   // how far ahead a driver looks, in metres
@@ -25,7 +26,7 @@ const BODIES = [
   () => shape([[cube(1.9, .6, 4.9), 0xffffff, 0, .85], [cube(1.7, .75, 1.6), 0x1b2230, 0, 1.45, .45], [cube(1.6, .12, 1.4), 0xffffff, 0, 1.86, .4], [cube(1.5, .1, 1.9), 0x2a2f3a, 0, 1.17, -1.4], ...lights(2.47, 2.47, .9), ...wheels(.86, 1.55)])
 ];
 
-// map = { ring roads, spokes (angles of the roads out), ring = the main ring's radius, random }.
+// map = { ring roads, spokes (angles of the roads out), ring = the main ring's radius, random, night: are the lights on }.
 export function makeTraffic(world, map, rivals) {
   /* ---------- the loops they drive ---------- */
   const TURN = Math.PI * 2, polar = (a, r) => [Math.sin(a) * r, Math.cos(a) * r];
@@ -47,6 +48,15 @@ export function makeTraffic(world, map, rivals) {
   /* ---------- the cars ---------- */
   const R = map.random, dummy = new THREE.Object3D(), COUNT = 21;
   const kinds = BODIES.map(b => { const m = new THREE.InstancedMesh(b(), solid, COUNT / 3); m.castShadow = true; m.frustumCulled = false; world.add(m); return m; });
+  // After dark their lamps shine and light the road in front. These shapes share the cars' own places.
+  const beamGeo = far => new THREE.PlaneGeometry(6, 17).rotateX(-Math.PI / 2).translate(0, .085, far + 8), warm = map.night && pool(0xfff0cc, .3);
+  const follow = (geo, material, places, count) => { const m = new THREE.InstancedMesh(geo, material, count); m.instanceMatrix = places; m.frustumCulled = false; world.add(m); return m; };
+  const cruiserAt = new THREE.InstancedBufferAttribute(new Float32Array(3 * 16), 16);
+  if (map.night) {
+    const lamp = Object.assign(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.2, 2.2, 2.2) }), { userData: { own: true } });
+    [[2.06, .78], [2.37, .8], [2.51, .9]].forEach(([z, y], k) => { follow(shape(lights(z, z, y)), lamp, kinds[k].instanceMatrix, COUNT / 3); follow(beamGeo(z), warm, kinds[k].instanceMatrix, COUNT / 3); });
+    follow(beamGeo(2), warm, cruiserAt, 3);
+  }
   const cars = Array.from({ length: COUNT }, (_, n) => {
     const kind = n % 3, slot = Math.floor(n / 3), road = loops[n % loops.length]; kinds[kind].setColorAt(slot, new THREE.Color(PAINT[Math.floor(R() * PAINT.length)]));
     return { kind, slot, road, at: R() * road.N, v: 0, top: 15 + R() * 8, x: 0, z: 0, h: 0, size: 1, knock: [0, 0], shove: [0, 0], stuck: 0, side: 9 };
@@ -171,6 +181,7 @@ export function makeTraffic(world, map, rivals) {
         for (const k of [0, 1]) { c.shove[k] *= Math.exp(-dt * .9); c.knock[k] += (c.shove[k] - c.knock[k]) * Math.min(1, dt * 16); } const h = c.h; sit(c); c.turn = dt ? turnTo(h, c.h) / dt : 0;
         if (c.blocked && away < 14) { c.stuck += dt; if (c.stuck > 1.6) { c.stuck = -5; honk(); } } else if (c.stuck > 0) c.stuck = 0; else c.stuck = Math.min(0, c.stuck + dt);
         if (!c.rival) { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.h, 0); dummy.scale.setScalar(Math.max(.001, c.size)); dummy.updateMatrix(); kinds[c.kind].setMatrixAt(c.slot, dummy.matrix); continue; }
+        if (map.night) { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.h, 0); dummy.scale.setScalar(Math.max(.001, c.size)); dummy.updateMatrix(); dummy.matrix.toArray(cruiserAt.array, cruisers.indexOf(c) * 16); cruiserAt.needsUpdate = true; }
         // A rival's real car: wheels, lean, brake lights and, in a duel, flames.
         const { car } = c.rival, u = car.userData; car.visible = c.size > .02; car.position.set(c.x, 0, c.z); car.scale.setScalar(Math.max(.02, c.size)); car.rotation.set(0, c.h, 0); c.rival.v = c.v;
         u.body.rotation.z = clamp(c.v * c.turn / 42, -1, 1) * .085; u.body.rotation.x = -clamp(c.push / 36, -1, 1) * .065;

@@ -49,6 +49,9 @@ export function label(text, w, h, bg = DARK, fg = WHITE) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), signFace(c));
 }
 
+// Make a sign readable from behind too. (Showing the one face from both sides would mirror its words.)
+export function bothSides(face) { const back = new THREE.Mesh(face.geometry, face.material); back.rotation.y = Math.PI; back.position.z = -.02; face.add(back); return face; }
+
 // All the signs of one track painted onto a single sheet, so they can be drawn together.
 // Call sign() for each one, then paint() once at the end; "surface" is the painted sheet.
 export function signSheet() {
