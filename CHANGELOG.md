@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Two new cars
+
+- Pebble, a tiny bubble car with a suitcase on its roof, fills its nitro tank faster than any other car.
+- Mammoth, a pickup on huge wheels, hardly slows down when it hits a barrier.
+
 ## 2026-12-31: Patterns
 
 - Seven patterns to paint over your car's colour, from racing stripes to checks, each in a second colour you pick. Two are there from the start and the rest come with badges. The three rivals wear patterns of their own.

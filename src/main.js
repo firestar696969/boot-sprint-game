@@ -431,7 +431,7 @@ function step(dt) {
     }
     if (P.drifting && Math.abs(P.steer) > .3) {             // only real sliding counts
       const rate = dt * (.6 + .4 * Math.abs(P.steer));
-      const was = P.charge; P.charge += rate; P.nitro = Math.min(1, P.nitro + rate * TUNE.fill);
+      const was = P.charge; P.charge += rate; P.nitro = Math.min(1, P.nitro + rate * TUNE.fill * (mine.fill || 1));
       if (was < TUNE.longDrift && P.charge >= TUNE.longDrift) beep(990, .09, .05);   // boost is ready
     }
     const drifting = P.drifting;
@@ -566,7 +566,7 @@ function step(dt) {
     const d = Math.hypot(hz.x - P.x, hz.z - P.z), level = P.y - hz.y < 1.6;
     if (!hz.hit && level && d < 2.3) {                       // a crash costs speed, but not the race
       hz.hit = true; hz.fly = { x: P.vx * .7, y: 9, z: P.vz * .7 }; hits.push({ at: clock, hz, fly: { ...hz.fly } });
-      P.vx *= .55; P.vz *= .55; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); beep(70, .35, .14); buzz(60);
+      const keep = CARS[model].tough ? .85 : .55; P.vx *= keep; P.vz *= keep; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); beep(70, .35, .14); buzz(60);
     } else if (!hz.hit && !hz.passed && P.i > hz.i) {
       hz.passed = true;
       if (level && d < 4.2 && Math.hypot(P.vx, P.vz) > 30) {

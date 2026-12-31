@@ -76,6 +76,20 @@ const BODIES = {
     shoulder: [[TAIL, .78], [-1.9, .92], [-1.3, 1.06], [-.7, .98], [-.15, .88], [.55, .86], [1.35, .98], [1.85, .78], [NOSE, .52]],
     deck: [[TAIL, .84], [-1.9, .95], [-1.3, 1.04], [-.7, 1.05], [-.15, 1.0], [.55, .92], [1.35, .8], [1.85, .66], [NOSE, .5]],
     roof: [[-1.75, .98], [-1.1, 1.27], [-.45, 1.43], [.1, 1.4], [1.15, .82]], from: -1.75, front: 1.15, glassTail: -1.3, lift: .02, wheel: .98, spokes: 9
+  },
+  // Little round bubble car. "size" shrinks the whole thing.
+  Pebble: {
+    width: [[TAIL, .8], [-1.9, 1.02], [-1.3, 1.18], [-.7, 1.16], [-.15, 1.14], [.55, 1.14], [1.35, 1.16], [1.9, 1.0], [NOSE, .74]],
+    shoulder: [[TAIL, .86], [-1.9, 1.02], [-1.3, 1.12], [-.7, 1.08], [-.15, 1.04], [.55, 1.02], [1.35, 1.08], [1.9, .96], [NOSE, .74]],
+    deck: [[TAIL, .94], [-1.9, 1.08], [-1.3, 1.16], [-.7, 1.16], [-.15, 1.14], [.55, 1.12], [1.35, 1.06], [1.9, .94], [NOSE, .74]],
+    roof: [[-1.8, 1.08], [-1.3, 1.62], [-.6, 1.94], [.1, 1.94], [.75, 1.62], [1.4, 1.04]], from: -1.8, front: 1.4, glassTail: -1.2, lift: 0, wheel: .96, spokes: 6, size: .8
+  },
+  // Pickup on huge wheels, with an open bed behind the cabin.
+  Mammoth: {
+    width: [[TAIL, 1.08], [-1.9, 1.1], [-1.3, 1.12], [-.7, 1.1], [-.15, 1.08], [.55, 1.08], [1.35, 1.12], [1.9, 1.1], [NOSE, 1.0]],
+    shoulder: [[TAIL, .9], [-1.9, .92], [-1.3, .94], [-.75, .95], [-.5, 1.02], [.55, 1.04], [1.35, 1.06], [1.9, 1.02], [NOSE, .9]],
+    deck: [[TAIL, .9], [-1.9, .9], [-1.3, .9], [-.75, .92], [-.5, 1.06], [.55, 1.08], [1.35, 1.06], [1.9, 1.02], [NOSE, .9]],
+    roof: [[-.62, 1.0], [-.5, 1.62], [-.1, 1.76], [.35, 1.72], [1.05, 1.08]], from: -.62, front: 1.05, glassTail: -.48, lift: .26, wheel: 1.34, spokes: 6
   }
 };
 // The outlines of one body, as smooth functions of z.
@@ -180,9 +194,12 @@ function buildShapes(kind) {
   const nose = width(2.2), blunt = deck(NOSE) - .43;        // blunt = how much taller the nose is than the Comet's
   P.add("trim", cube(nose * 1.85, .05, .24), 0, .29, 2.2);
   P.add("trim", cube(nose * 1.1, .1 + blunt * .7, .05), 0, .38 + blunt * .3, 2.31);
-  if (kind === "Badger" || kind === "Thumper") {            // round lamps in the grille
+  if (kind === "Pebble") {                                  // two big round eyes and a small grille
+    for (const s of [-1, 1]) { P.add("chrome", tube(.2, .1, 20), s * .56, .82, 2.14, Math.PI / 2 - .12); P.add("head", tube(.155, .1, 20), s * .56, .825, 2.16, Math.PI / 2 - .12); }
+    P.add("chrome", cube(.5, .03, .03), 0, .62, 2.32); P.add("chrome", cube(.38, .03, .03), 0, .54, 2.32);
+  } else if (["Badger", "Thumper", "Mammoth"].includes(kind)) {   // round lamps in the grille
     P.add("trim", cube(nose * 1.8, .2, .04), 0, deck(NOSE) - .13, 2.3);
-    for (const x of kind === "Badger" ? [-.62, .62] : [-.76, -.5, .5, .76]) { P.add("chrome", tube(.115, .05, 18), x, deck(NOSE) - .13, 2.32, Math.PI / 2); P.add("head", tube(.09, .05, 18), x, deck(NOSE) - .13, 2.335, Math.PI / 2); }
+    for (const x of kind !== "Thumper" ? [-.66, .66] : [-.76, -.5, .5, .76]) { P.add("chrome", tube(.115, .05, 18), x, deck(NOSE) - .13, 2.32, Math.PI / 2); P.add("head", tube(.09, .05, 18), x, deck(NOSE) - .13, 2.335, Math.PI / 2); }
     for (const y of [-.2, -.13, -.06]) P.add("chrome", cube(.74, .014, .03), 0, deck(NOSE) + y, 2.325);
   } else if (kind === "Wisp") P.add("head", cube(1.16, .045, .05), 0, deck(2.2) + .005, 2.24, .5);                      // one long strip
   else for (const x of [-.54, .54]) {                       // slim lights lying along the slope
@@ -200,7 +217,7 @@ function buildShapes(kind) {
   // Tail: a dark panel with this body's own lights, a number plate, diffuser fins and twin exhausts.
   const back = width(TAIL), ty = deck(TAIL) - .16;          // ty = the height of the lights
   P.add("trim", cube(back * 1.8, .26, .05), 0, ty - .02, TAIL - .015);
-  if (kind === "Badger") for (const s of [-1, 1]) for (const y of [0, .15]) P.add("brake", tube(.075, .05, 16), s * (back - .2), ty - .08 + y, TAIL - .04, Math.PI / 2);
+  if (kind === "Badger" || kind === "Pebble") for (const s of [-1, 1]) for (const y of [0, .15]) P.add("brake", tube(.075, .05, 16), s * (back - .2), ty - .08 + y, TAIL - .04, Math.PI / 2);
   else if (kind === "Thumper") for (const s of [-1, 1]) for (let k = 0; k < 3; k++) P.add("brake", cube(.15, .16, .04), s * (back - .2 - k * .2), ty, TAIL - .045);
   else {
     P.add("brake", cube(back * 1.67, .085, .04), 0, ty + .02, TAIL - .045);
@@ -247,6 +264,25 @@ function buildShapes(kind) {
     // Featherweight: a slim ring of a wing that flows out of the tail, and covers over the rear wheels.
     P.add("paint", cube(1.7, .045, .3), 0, 1.16, -2.0, -.1);
     for (const s of [-1, 1]) { P.add("paint", cube(.045, .32, .3), s * .84, 1.02, -1.98, -.15); P.add("trim", cube(.03, .1, 1.1), s * (width(1.36) - .02), .4, .55); }
+  } else if (kind === "Pebble") {
+    // Bubble car: a suitcase strapped to the roof rack, and an aerial with a ball on top.
+    for (const s of [-1, 1]) P.add("chrome", cube(.04, .04, .9), s * .42, 1.98, -.3);
+    for (const z of [-.62, 0]) P.add("chrome", cube(.88, .03, .04), 0, 2.0, z);
+    P.add("caliper", cube(.66, .22, .44), 0, 2.12, -.32); for (const s of [-1, 1]) P.add("trim", cube(.05, .235, .455), s * .2, 2.12, -.32);
+    P.add("trim", tube(.012, .7, 6), .6, 1.75, -1.4, -.3); P.add("head", new THREE.IcosahedronGeometry(.055, 1), .6, 2.1, -1.51);
+  } else if (kind === "Mammoth") {
+    // Pickup: walls round the bed, a roll bar with lamps, a bull bar, a snorkel and black arches.
+    for (const s of [-1, 1]) { P.add("paint", cube(.1, .34, 1.5), s * 1.03, 1.05, -1.38); P.add("trim", cube(.13, .04, 1.52), s * 1.03, 1.235, -1.38); }
+    P.add("paint", cube(2.0, .34, .09), 0, 1.05, -2.1); P.add("trim", cube(1.94, .03, 1.42), 0, .925, -1.38);
+    for (const s of [-1, 1]) { P.add("trim", tube(.05, .72, 10), s * .82, 1.52, -.86); P.add("trim", tube(.045, .95, 10), s * .82, 1.45, -1.18, .72); }
+    P.add("trim", tube(.05, 1.7, 10), 0, 1.86, -.86, 0, 0, Math.PI / 2);
+    for (const x of [-.54, -.18, .18, .54]) { P.add("trim", tube(.12, .1, 14), x, 1.98, -.86, Math.PI / 2); P.add("head", tube(.095, .1, 14), x, 1.98, -.84, Math.PI / 2); }
+    for (const x of [-.42, .42]) P.add("chrome", tube(.04, .62, 10), x, .62, 2.44);
+    for (const y of [.4, .66, .92]) P.add("chrome", tube(.04, y > .9 ? .9 : 1.5, 10), 0, y, 2.45, 0, 0, Math.PI / 2);
+    P.add("trim", tube(.05, .95, 10), 1.0, 1.42, .78); P.add("trim", cube(.13, .13, .16), 1.0, 1.9, .82);
+    const flare = new THREE.TorusGeometry(.64, .07, 6, 16, Math.PI); flare.rotateY(Math.PI / 2);
+    for (const [z] of AXLES) for (const s of [-1, 1]) P.add("trim", flare, s * (width(z) - .01), WHEEL - .02, z);
+    P.add("caliper", tube(.3, .16, 16), -.35, 1.03, -1.5); P.add("rubber", new THREE.TorusGeometry(.36, .14, 8, 18), -.35, 1.06, -1.5, Math.PI / 2);     // the spare wheel
   } else {
     // Speedster: two tail fins instead of a wing, and a pair of humps behind the seats.
     const fin = new THREE.Shape(); fin.moveTo(-.5, 0); fin.lineTo(.45, 0); fin.lineTo(-.4, .42); fin.lineTo(-.55, .4);
@@ -287,7 +323,7 @@ export function paintRims(car, color) {
 const FAR = 85;              // metres from the camera
 const farPaint = new THREE.MeshLambertMaterial({ vertexColors: true });
 function farCopy(shapes, style, paint, art) {
-  const second = art.uSecond.value, mixed = new THREE.Color(), colours = { paint, trim: 0x14161b, glass: 0x2b3850, chrome: 0xb9bec8, head: 0xffffff, brake: 0xff2a1e }, list = [], c = new THREE.Color();
+  const second = art.uSecond.value, mixed = new THREE.Color(), colours = { paint, trim: 0x14161b, glass: 0x2b3850, chrome: 0xb9bec8, head: 0xffffff, brake: 0xff2a1e, caliper: 0xd7262e, rubber: 0x101114 }, list = [], c = new THREE.Color();
   const part = (geo, colour, x = 0, y = 0, z = 0, size = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, colors = new Float32Array(n * 3); c.set(colour);
     for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
@@ -296,7 +332,7 @@ function farCopy(shapes, style, paint, art) {
   };
   for (const [key, geo] of Object.entries(shapes.body)) if (colours[key] !== undefined) part(geo, colours[key], 0, style.lift, 0);
   for (const [z, out] of AXLES) for (const s of [-1, 1]) { const at = [s * out, WHEEL * style.wheel, z, style.wheel]; part(shapes.tyre, 0x101114, ...at); part(shapes.rim, 0xc9cdd6, ...at); }
-  const mesh = new THREE.Mesh(mergeGeometries(list), farPaint); mesh.castShadow = true; mesh.visible = false; list.forEach(g => g.dispose());
+  const mesh = new THREE.Mesh(mergeGeometries(list).scale(style.size || 1, style.size || 1, style.size || 1), farPaint); mesh.castShadow = true; mesh.visible = false; list.forEach(g => g.dispose());
   return mesh;
 }
 // Swap between the real car and its simple copy. Swapping back happens a little closer, so a car
@@ -317,15 +353,15 @@ export function repaint(car, colour, pattern = "Plain", second = 0xffffff) {
 
 export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   const style = BODIES[kind], shapes = shapeCache[kind] ||= buildShapes(kind);
-  const car = new THREE.Group(), body = new THREE.Group(); car.add(body);
-  const shell = new THREE.Group(); shell.position.y = style.lift; body.add(shell);   // the body, at its ride height
+  const car = new THREE.Group(), body = new THREE.Group(), size = style.size || 1; car.add(body);
+  const shell = new THREE.Group(); shell.position.y = style.lift; shell.scale.setScalar(size); body.add(shell);   // the body, at its ride height
   car.rotation.order = "YXZ";                           // turn first, then tilt with the banked road
   // One material for all the painted panels, so the colour can be changed later.
   const skin = shiny({ color: paint, metalness: .55, roughness: .34, clearcoat: 1, clearcoatRoughness: .03 });
   const art = patterned(skin);
   // The tail light has its own material so it can brighten when braking.
   const brake = new THREE.MeshStandardMaterial({ color: 0x8c0f0f, emissive: 0xff1a14, emissiveIntensity: 2, roughness: .35 });
-  const materials = { paint: skin, trim, glass, chrome, head, brake, caliper };
+  const materials = { paint: skin, trim, glass, chrome, head, brake, caliper, rubber };
   for (const [key, geo] of Object.entries(shapes.body)) {
     const m = new THREE.Mesh(geo, materials[key]); m.castShadow = key === "paint" || key === "trim"; m.receiveShadow = key === "paint"; shell.add(m);
   }
@@ -333,7 +369,7 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   // Four wheels. "hub" turns for steering, "spin" rolls as the car moves.
   const wheels = [], rims = [];
   for (const [z, out] of AXLES) for (const s of [-1, 1]) {
-    const hub = new THREE.Group(), spin = new THREE.Group(); hub.position.set(s * out, WHEEL * style.wheel, z); hub.scale.setScalar(style.wheel); hub.add(spin);
+    const hub = new THREE.Group(), spin = new THREE.Group(); hub.position.set(s * out * size, WHEEL * style.wheel * size, z * size); hub.scale.setScalar(style.wheel * size); hub.add(spin);
     const tyre = new THREE.Mesh(shapes.tyre, rubber); tyre.castShadow = true;
     const rim = new THREE.Mesh(shapes.rim, chrome); rims.push(rim); spin.add(tyre, rim);
     car.add(hub); wheels.push({ hub, spin, front: z > 0 });

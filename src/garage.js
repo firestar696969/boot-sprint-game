@@ -3,14 +3,16 @@
 import { store } from "./util.js";
 
 // top = extra top speed (m/s), accel = how hard it pulls, grip = on asphalt, loose = on dirt,
-// sand and ice. need = the ways to unlock it (any one of them is enough): the best medal won
+// sand and ice, fill = how fast the nitro tank fills, tough = barriers take little speed. need = the ways to unlock it (any one of them is enough): the best medal won
 // (1 bronze to 3 gold), gold wheels found in free roam, or medals or golds on the permanent tracks.
 export const CARS = {
   Comet: { about: "All-rounder coupe", top: 0, accel: 1, grip: 1, loose: 1, need: null },
   Badger: { about: "Rally hatch: grips loose ground", top: -2, accel: 1.1, grip: 1.15, loose: 1.45, need: { medal: 1, wheels: 3 } },
   Arrow: { about: "Speedster: fastest, slides more", top: 3, accel: .97, grip: .86, loose: .9, need: { medal: 3, wheels: 8 } },
   Thumper: { about: "Muscle car: huge launch, heavy in bends", top: 1, accel: 1.24, grip: .9, loose: 1, need: { medals: 4, wheels: 14 } },
-  Wisp: { about: "Featherweight: sticks to corners, lower top speed", top: -2, accel: 1.04, grip: 1.26, loose: .85, need: { golds: 5, wheels: 24 } }
+  Wisp: { about: "Featherweight: sticks to corners, lower top speed", top: -2, accel: 1.04, grip: 1.26, loose: .85, need: { golds: 5, wheels: 24 } },
+  Pebble: { about: "Tiny bubble car: nitro fills faster, lower top speed", top: -3, accel: 1.16, grip: 1.12, loose: 1, fill: 1.4, need: { medals: 7, wheels: 18 } },
+  Mammoth: { about: "Monster pickup: barriers barely slow it down", top: -1, accel: 1.06, grip: .96, loose: 1.4, tough: true, need: { medals: 11, wheels: 32 } }
 };
 
 // Wheel colours, as [colour, stars needed]. Stars come from the daily goals (records.js).
