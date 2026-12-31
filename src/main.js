@@ -928,6 +928,9 @@ addEventListener("keydown", e => {
 });
 addEventListener("keyup", e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
 addEventListener("blur", pause);
+// No right-click menu while driving. The menu eats the "key let go" message, so a steering
+// key that was held when it opened stayed on and the car kept turning.
+addEventListener("contextmenu", e => { if (state === "race") e.preventDefault(); });
 // Phones: show the on-screen buttons. Game controllers are read by pad.js.
 if (touch) document.body.classList.add("touch");
 const pollPad = makePad(keys, name => {
