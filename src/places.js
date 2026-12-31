@@ -108,14 +108,16 @@ export const TOUR = [
 // is how quickly things far off fade away.
 // On the Moon it is a meteor shower: slow glowing streaks high up.
 // There is no lightning: flashes can harm people who are sensitive to them.
-const STORMS = {
+export const STORMS = {
   rain: { emoji: "🌧️", label: "rain", sky: [0x3a444f, 0x65717c, 0xa0adb4], fog: 0x8f9ca4, light: 0xdfe8f0, dim: .42, slick: .84, mix: .92, haze: .0052, dust: 0xe2ecf4 },
   snow: { emoji: "🌨️", label: "snowstorm", sky: [0x7a86a2, 0xa9b4c8, 0xd8dfe9], fog: 0xc3ccda, light: 0xeef3ff, dim: .55, slick: .82, mix: .88, haze: .0062, dust: 0xf4f8ff },
   sand: { emoji: "🌪️", label: "sandstorm", sky: [0x7d5238, 0xc08450, 0xe2b374], fog: 0xd09a62, light: 0xffc890, dim: .55, slick: .88, mix: .8, haze: .0062, dust: 0xe0b47c },
   ash:  { emoji: "🌫️", label: "falling ash", sky: [0x16131a, 0x3d2b31, 0x8d5a45], fog: 0x5d4242, light: 0xffb890, dim: .7, slick: .88, mix: .7, haze: .0048, dust: 0x8d8388 },
   meteors: { emoji: "☄️", label: "meteor shower", sky: [0x0a0716, 0x24163a, 0x6b3a4e], fog: 0x3a2a40, light: 0xffd9b8, dim: .8, slick: .88, mix: .6, haze: .0034, dust: 0xcdd0da }
 };
-const STORM_OF = { desert: "sand", highlands: "snow", volcano: "ash", moon: "meteors" };      // everywhere else it rains
+export const STORM_OF = { desert: "sand", highlands: "snow", volcano: "ash", moon: "meteors" };      // everywhere else it rains
+// What falls or blows about in each kind of storm (effects.js).
+export const STORM_AIR = { rain: "rain", snow: "snowstorm", sand: "sandstorm", ash: "ashfall", meteors: "meteors" };
 // A place as it looks in its storm.
 export function stormy(place) {
   const kind = STORM_OF[place] || "rain", b = BIOMES[place], s = STORMS[kind], night = b.dim ? .6 : 1;

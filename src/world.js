@@ -6,17 +6,19 @@
 // Three roads run out from the middle to a ring road; everything off the road is loose ground.
 import * as THREE from "three";
 import { clearTrack, makeSky, solid, steel, grain } from "./track.js";
-import { shape, cube, glowing, BIOMES, nightOf, PLANTS, LANDMARKS } from "./places.js";
+import { shape, cube, glowing, BIOMES, nightOf, PLANTS, LANDMARKS, STORM_AIR } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot, bothSides } from "./util.js";
 import { makeEvents } from "./events.js";
 import { makeTraffic } from "./traffic.js";
 import { makeSmash } from "./smash.js";
 import { makeLamps, nightHaze } from "./night.js";
+import { makeWeather } from "./weather.js";
 
 const EDGE = 520;            // you can drive this far from the middle
 const RING = 300;            // how far out the ring road runs
 const HALF = 7;              // half the width of a road
 const CHUNK = 160;           // scenery is filed in squares this big, so far ones can be skipped
+const HAZE = .0023;               // how quickly things far away fade in fair weather
 const SPOKES = [0, 1, 2].map(k => (k + .5) * Math.PI * 2 / 3);     // the road through each region
 // The maps. names = the three places, sky = whose sky is overhead, rings = how far out the ring
 // roads run, ramps = [distance out, how far to the side, which way it points] in every region,
@@ -94,7 +96,8 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   const R = rng(hash(map.seed));                        // the same map every time
   const sunset = night ? nightOf(map.sky()) : map.sky(), haze = (into, k) => { into.set(BIOMES[NAMES[k]].fog); return night ? nightHaze(into) : into; };
   const sky = makeSky(sunset, rng(5)); scene.add(sky);
-  scene.fog = new THREE.FogExp2(sunset.fog, .0023);
+  scene.fog = new THREE.FogExp2(sunset.fog, HAZE);
+  const weather = makeWeather(sky, map.save ? "isles" : "lands", NAMES, night);
   // Small helpers: add a shape to the map, and build a coloured shape from a list of corners.
   const own = m => Object.assign(m, { userData: { own: true } });
   const add = (geo, material, shadows = false) => { const m = new THREE.Mesh(geo, material); m.receiveShadow = shadows; world.add(m); return m; };
@@ -292,7 +295,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     id: MAPS[id] ? id : "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
     biome, biomeName: NAMES[0], placeAt: p => NAMES[regionOf(p.x, p.z)], world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
     heightAt,
-    events, traffic, smash, lamps, night, fallen: () => smash.count() + lamps.count(), count: () => `${found.size}/${wheels.length} wheels, ${events.won()}/${events.events.length} events`,
+    events, traffic, smash, lamps, night, weather, fallen: () => smash.count() + lamps.count(), count: () => `${found.size}/${wheels.length} wheels, ${events.won()}/${events.events.length} events`,
     // What main.js reads: the map's size, its features and the functions below.
     // What the tyres are on: sets the grip and dust for this spot.
     surface(P) {
@@ -343,10 +346,10 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     // friends = are there friends in the room, few = fewer cars (Low graphics), honk = play a horn.
     frame(P, dt, friends, few, honk) {
       traffic.frame(P, dt, () => !friends && !(events.target), few, honk);
-      smash.frame(P); lamps.frame(P); spin += dt; const air = BIOMES[NAMES[regionOf(P.x, P.z)]].air; if (air !== floating) { floating = air; onAir(air); }
+      smash.frame(P); lamps.frame(P); spin += dt; weather.frame(regionOf(P.x, P.z), dt); const air = STORM_AIR[weather.kind] || BIOMES[NAMES[regionOf(P.x, P.z)]].air; if (air !== floating) { floating = air; onAir(air); }
       for (const p of wheels) p.spinner.rotation.y = spin * 2 + p.n;
       for (const c of chunks.values()) c.visible = Math.hypot(c.userData.x - P.x, c.userData.z - P.z) < 430;
-      scene.fog.color.lerp(haze(fog, regionOf(P.x, P.z)), Math.min(1, dt * 1.5));
+      scene.fog.color.lerp(weather.haze(haze(fog, regionOf(P.x, P.z))), Math.min(1, dt * 1.5)); scene.fog.density = weather.thick(HAZE);
     }
   };
 }

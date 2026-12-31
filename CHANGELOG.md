@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Changing weather in the open maps
+
+- Rain, sandstorms, snow and falling ash now come and go over the open maps, each in its own part of the map, by day and by night. It changes the look and the sound, not the way the car drives, so events stay fair. Friends in a room see the same weather.
+- It can be switched off on the Open maps screen.
+
 ## 2026-12-31: Tag against the rivals
 
 - Tag can be played alone: pick Tag on the Open maps screen, or Play tag on the pause screen there. The three rivals join in, on or off the road. They chase whoever is doing best, swerve when you come close and give up on a car they can't catch.

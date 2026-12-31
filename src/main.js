@@ -14,6 +14,7 @@
  *   records.js  daily goals, badges and everything that is counted
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
+ *   weather.js  rain, snow, sand and ash that come and go in the open maps
  *   night.js    headlights, and the street lamps of the open maps
  *   builder.js  the screen for building a track, and pieces.js: the pieces and their rules
  *   smash.js    pins, crates, barrels and cones to knock over in the open maps
@@ -48,7 +49,7 @@ import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { $, clamp, lerp, turnTo, store } from "./util.js";
 import { buildTrack, routeOf, grain, steel, tilt, ROAD, STEP } from "./track.js";
-import { BIOMES, TOUR, describe, lookOf } from "./places.js";
+import { BIOMES, TOUR, describe, lookOf, STORM_AIR } from "./places.js";
 import { carLights } from "./night.js";
 import { makeTach } from "./tach.js";
 import { buildWorld } from "./world.js";
@@ -164,6 +165,8 @@ const buzz = ms => { if (touch && !calm) navigator.vibrate?.(ms); };
 let auto = store.get("auto") ?? touch;
 // Two more driving choices: steering help, and whether the brake starts a drift as well as Space.
 let nightOn = !!store.get("night");                      // night time in the open maps (src/night.js)
+let fickle = store.get("weather") !== false;            // weather that comes and goes there (src/weather.js)
+const stormHere = () => track.roam ? track.weather.kind : track.biome.storm;     // the bad weather around the car, or nothing
 let matched = store.get("matched") ?? true;            // rivals drive at about your own pace
 let help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? true;
 let challenge = readChallenge(location.hash);   // a friend's time to beat, if the link had one
@@ -210,7 +213,7 @@ const lightCars = (on = !!track.night) => { for (const r of rivals) carLights(r.
 function load(id) {
   const dark = id.startsWith("roam") && nightOn; if (track?.id === id && !!track.night === dark) return;
   track = id.startsWith("roam") ? buildWorld(scene, track, id, name => fx.air(name), rivals, dark) : buildTrack(scene, id, track);
-  fx.air({ rain: "rain", snow: "snowstorm", sand: "sandstorm", ash: "ashfall", meteors: "meteors" }[track.biome.storm] || track.biome.air);
+  fx.air(STORM_AIR[track.biome.storm] || track.biome.air); if (track.roam) track.weather.on = fickle;
   if (!track.roam) planRivals(rivals, track);
   for (const r of rivals) { r.car.visible = !track.roam && !room && !party; r.car.scale.setScalar(1); }
   document.body.classList.toggle("roam", !!track.roam);
@@ -1154,7 +1157,7 @@ function draw(dt, now) {
   // Flames from the twin exhausts while boosting, flickering.
   for (const f of ud.flames) { f.visible = boosting; if (boosting) f.scale.set(.85 + Math.random() * .3, .85 + Math.random() * .3, calm ? 1 : .75 + Math.random() * .6); }
   // Effects the player switched on, and the wheels turning and steering.
-  const { particles, shake: shakes } = gfx.settings, biomeSpray = !!track.biome.storm;
+  const { particles, shake: shakes } = gfx.settings, biomeSpray = !!stormHere();
   const indoors = !track.roam && !!track.S[P.i].tunnel;
   for (const w of ud.wheels) { w.spin.rotation.x += speed * dt / .52; if (w.front) w.hub.rotation.y = clamp(P.steer * .42 - (P.drifting ? P.lead * .9 : 0), -.5, .5); }
 
@@ -1170,7 +1173,7 @@ function draw(dt, now) {
         if (Math.random() < dt * 40) fx.puff(wx, wy + .35, wz, P.charge > 2.4 ? 0xff7ab4 : P.charge > 1.7 ? 0xffac55 : P.charge >= TUNE.longDrift ? 0x86d8ff : 0xf4f5f8, -P.vx * .1, 1.4, -P.vz * .1, .7, 2.5, .7, .42);
         if (P.charge >= TUNE.longDrift && Math.random() < dt * 14) fx.spark(wx, wy + .1, wz, P.vx * .55, P.vz * .55);
       } else if (biomeSpray && speed > 16 && !track.S[P.i].tunnel) {        // spray (or snow and dust) thrown up in a storm
-        if (Math.random() < dt * speed * .5) fx.puff(wx, wy + .25, wz, track.biome.dust, P.vx * .35, 1.6, P.vz * .35, .5, 3, .4, .3);
+        if (Math.random() < dt * speed * .5) fx.puff(wx, wy + .25, wz, track.roam ? track.weather.dust : track.biome.dust, P.vx * .35, 1.6, P.vz * .35, .5, 3, .4, .3);
       } else if (track.S[P.i].patch && speed > 10) {
         if (Math.random() < dt * 25) fx.puff(wx, wy + .3, wz, track.biome.dust, -P.vx * .08, 1, -P.vz * .08);
       } else if (sharp && Math.random() < dt * 40) fx.puff(wx, wy + .25, wz, 0xdfe3ea, P.vx * .6, .7, P.vz * .6, .35, 2.6, .28, .34);
@@ -1187,10 +1190,10 @@ function draw(dt, now) {
     for (let i = 0; i < 3; i++) fx.puff(P.x + sin * 12 + (Math.random() - .5) * 14, P.y + 6 + Math.random() * 3, P.z + cos * 12 + (Math.random() - .5) * 14,
       [0xe5453b, 0x3d8bff, 0xf2b824, 0x2fbf71][Math.floor(Math.random() * 4)], (Math.random() - .5) * 4, -3, (Math.random() - .5) * 4, 1.6, -.2);
   }
-  fx.update(dt); fx.drift(dt, camera.position, !indoors && !calm && (particles || !!track.biome.storm), !particles);
+  fx.update(dt); fx.drift(dt, camera.position, !indoors && !calm && (particles || !!stormHere()), !particles);
   const heard = state === "race" || (film === "watch" && !reel.paused);      // engines and weather can be heard
-  stormSound(heard || state === "menu" ? track.biome.storm : "", indoors);
-  if (biomeSpray && particles && live && count <= 0) for (const r of rivalsNow()) if (Math.abs(r.i - P.i) < 45 && Math.random() < dt * 14) {
+  stormSound(heard || state === "menu" ? stormHere() : "", indoors);
+  if (biomeSpray && !track.roam && particles && live && count <= 0) for (const r of rivalsNow()) if (Math.abs(r.i - P.i) < 45 && Math.random() < dt * 14) {
     const t = track.S[r.i].t; fx.puff(r.x - t.x * 1.6, r.car.position.y + .4, r.z - t.z * 1.6, track.biome.dust, t.x * 14, 1.8, t.z * 14, .55, 3.4, .5, .3);
   }
 
@@ -1258,6 +1261,10 @@ function draw(dt, now) {
   drawFriends(dt, performance.now());
   track.sky.position.set(camera.position.x, 0, camera.position.z);
   if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room || !!bots, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); }); else track.lights?.frame(P);
+  if (track.roam) {                                        // clouds take some of the sun away
+    sun.intensity = 3.3 * (track.biome.dim || 1) * track.weather.light;
+    const word = track.weather.word(); if (word && state === "race") toast(word);
+  }
   for (const r of rivals) if (r.car.visible) pickDetail(r.car, camera);
   for (const c of friendCars.values()) if (c.visible) pickDetail(c, camera);
   // Only draw nearby scenery, and keep the sun (and its shadows) over the car.
@@ -1473,6 +1480,7 @@ $("#daily").onclick = () => start(challenge?.id || today());
 // Day or night for the open maps.
 const showTime = () => { $("#byDay").ariaPressed = String(!nightOn); $("#byNight").ariaPressed = String(nightOn); };
 for (const [button, dark] of [["#byDay", false], ["#byNight", true]]) $(button).onclick = () => { nightOn = dark; store.set("night", dark); showTime(); };
+$("#fickle").checked = fickle; $("#fickle").onchange = e => { fickle = e.target.checked; store.set("weather", fickle); };
 showTime();
 // Both maps can be explored, or used for a game of tag (against the computer, or with the room you are in).
 let tagNext = false;

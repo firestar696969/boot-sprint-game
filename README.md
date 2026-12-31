@@ -40,6 +40,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/marathon.js` | The marathon: track after track against the clock |
 | `src/tag.js` | The rules of tag in the open maps |
 | `src/bots.js` | The three rivals playing tag |
+| `src/weather.js` | Weather that comes and goes in the open maps |
 | `src/units.js` | Kilometres or miles, for every speed and distance on screen |
 | `src/turns.js` | Taking turns on one screen: whose go it is and the points |
 | `src/net.js`, `codes.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`), room codes |
