@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Knockout
+
+- Knockout races: four cars set off, and whoever is last at checkpoint 2 is out. The same goes for checkpoint 4, and the last two race to the finish. Win the round and the next one is on another track with rivals 3.5% faster. The number of rounds you win is kept in the record book.
+- Red signs mark the gates where a car goes out, your place turns red when you are last, and a heartbeat tells you the gate is close.
+- Marathon and Knockout now share a Challenges button on the title screen.
+- A new badge, Last One Standing, for winning five rounds in one knockout.
+
 ## 2026-12-31: Far Frontier, a third open map
 
 - A new open map at dusk, with a blue planet overhead: a neon city with real blocks to drive between, jungle ruins, and a part of the Moon with low gravity, where the longest jumps go past 100 metres. It has its own 24 gold wheels and ten events, and can be used for tag and with friends.

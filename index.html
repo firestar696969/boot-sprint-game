@@ -76,7 +76,7 @@
   <div class="modes" role="group" aria-label="Ways to play">
     <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>18 roads, by day, night or storm</small></button>
     <button data-go="maps"><b>Free roam</b> <small>Three open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button>
-    <button id="marathonGo"><b>Marathon</b> <small>Race against the clock</small></button><button id="buildOpen"><b>Build a track</b> <small>Race it and share it</small></button>
+    <button id="endlessOpen"><b>Challenges</b> <small>Marathon and knockout</small></button><button id="buildOpen"><b>Build a track</b> <small>Race it and share it</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals and records</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
   <p class="fine">For ages 13 and up. No account needed. <a href="guide.html">How to play</a></p>
@@ -124,9 +124,21 @@
   <div class="row"><button data-go="title">Back</button></div>
 </div></section>
 
-<!-- The end of a marathon. The rules are in src/marathon.js. -->
+<!-- The challenges that go on until you lose. The rules are in src/marathon.js and src/knockout.js. -->
+<section class="screen" id="endless"><div class="panel">
+  <h2>Challenges</h2>
+  <p>Both go on until you lose, and get harder as you go.</p>
+  <div class="modes" role="group" aria-label="Challenges">
+    <button id="marathonGo" class="wide"><b>Marathon</b> <small>One track after another against a clock that runs down. Checkpoints and passing cars add time.</small></button>
+    <button id="knockGo" class="wide"><b>Knockout</b> <small>The last car is out at checkpoint 2, at checkpoint 4 and at the finish. Win and the next round is faster.</small></button>
+  </div>
+  <p id="endlessBest"></p>
+  <div class="row"><button data-go="title">Back</button></div>
+</div></section>
+
+<!-- The end of a marathon, or of a round of knockout. -->
 <section class="screen side" id="over"><div class="panel">
-  <h2>Time's up</h2>
+  <h2 id="overTitle">Time's up</h2>
   <p class="big" id="overKm"></p>
   <p id="overStage"></p>
   <p id="overBest"></p>

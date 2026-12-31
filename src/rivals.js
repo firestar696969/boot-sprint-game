@@ -90,8 +90,11 @@ export function driveRivals(rivals, track, dt, playerI = 0, player = null) {
   // How far across the road the player is, so rivals can make room when someone is right beside them.
   const here = S[playerI], mine = player && { i: playerI, side: (player.x - here.pos.x) * here.r.x + (player.z - here.pos.z) * here.r.z };
   for (const r of rivals) {
-    if (dt === 0) { r.clock = 0; r.i = track.start; r.dodge = 0; r.chasing = false; }
-    else {
+    if (dt === 0) { r.clock = 0; r.i = track.start; r.dodge = 0; r.chasing = false; r.out = 0; }
+    else if (r.out) {                                      // knocked out (knockout.js): roll to a stop at the side of the road
+      const line = r.plan.line[r.i], side = line + r.dodge < 0 ? -6 : 6; r.out += dt; r.chasing = false;
+      r.clock += dt * Math.max(0, 1 - r.out / 2.4) * (r.form || 1); r.dodge += (side - line - r.dodge) * Math.min(1, dt * 1.6);
+    } else {
       const gap = (r.i - playerI) * STEP;                  // metres this rival is ahead of you
       const nudge = Math.sign(gap) * clamp((Math.abs(gap) - 30) / 1500, 0, .06);
       r.clock += dt * (1 - nudge * fade) * (r.form || 1);     // form = how this drive compares with the plan
@@ -117,7 +120,7 @@ export function seat(r, track) {
   const off = mix(p.line) + r.dodge, u = r.car.userData;
   r.x = lerp(a.pos.x + a.r.x * off, b.pos.x + b.r.x * off, f);
   r.z = lerp(a.pos.z + a.r.z * off, b.pos.z + b.r.z * off, f);
-  r.v = clock > 0 && i < S.length - 2 ? mix(p.v) : 0; r.slip = mix(p.slip); r.push = r.v ? mix(p.push) : 0;
+  r.v = clock > 0 && i < S.length - 2 ? mix(p.v) * (r.out ? Math.max(0, 1 - r.out / 2.4) : 1) : 0; r.slip = mix(p.slip); r.push = r.v ? mix(p.push) : 0;
   // Height: along the road, or through the air after a ramp.
   let y = lerp(a.y, b.lift < a.lift - 1 ? a.y : b.y, f) + tilt(a, off), nose = Math.abs(b.lift - a.lift) > 1 ? 0 : (b.y - a.y) / STEP; r.air = false;
   for (const j of p.jumps) { const t = clock - j.at, fly = j.y + j.up * t - p.pull / 2 * t * t; if (t > 0 && t < 4 && fly > y) { y = fly; nose = (j.up - p.pull * t) / Math.max(20, r.v) * .6; r.air = true; } }
