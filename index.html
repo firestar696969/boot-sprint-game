@@ -20,6 +20,9 @@
 <link rel="canonical" href="https://firestar696969.github.io/boot-sprint-game/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<!-- Lets phones and computers add the game to their home screen. -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 <!-- Describes the game to search engines. -->
 <script type="application/ld+json">
@@ -176,18 +179,18 @@
 <section class="screen" id="help"><div class="panel">
   <h2>Controls</h2>
   <ul>
-    <li>W or ↑: accelerate. S or ↓: brake and reverse.</li>
-    <li>A D or ← →: steer.</li>
+    <li><b data-key="gas">W or ↑</b>: accelerate. <b data-key="brake">S or ↓</b>: brake and reverse.</li>
+    <li><b data-key="left">A or ←</b> and <b data-key="right">D or →</b>: steer.</li>
     <li>Guardrails slow you down the longer you lean on them. Steering round a bend is always faster.</li>
-    <li>Drift: tap Space, S or ↓ while turning. Keep steering to stay sideways. Drifting fills your NITRO tank.</li>
-    <li>Shift: use a third of the tank for a boost.</li>
+    <li>Drift: tap <b data-key="drift">Space</b> or brake while turning. Keep steering to stay sideways. Drifting fills your NITRO tank.</li>
+    <li><b data-key="nitro">Shift</b>: use a third of the tank for a boost.</li>
     <li>Hold a long drift, then let go for a free boost (blue smoke, then orange, then pink, gets bigger).</li>
     <li>Press accelerate just before GO for a flying start.</li>
     <li>Drive over the blue arrows for speed. Dodge the barriers.</li>
     <li>Follow close behind a rival to slipstream, then slingshot past.</li>
     <li>Passing just beside a barrier gives a near-miss boost.</li>
     <li>Land straight after a jump for a bonus boost.</li>
-    <li>R: back to last checkpoint. F: restart. C: change camera. Esc: pause.</li>
+    <li><b data-key="reset">R</b>: back to last checkpoint. <b data-key="restart">F</b>: restart. <b data-key="camera">C</b>: change camera. Esc: pause. You can change the keys in Settings.</li>
     <li>On a phone, slide your thumb on the steering pad: further out turns harder. "Accelerate for me" holds the gas so you only steer, drift, brake and use nitro.</li>
     <li>Choppy or too shaky? Open Settings on the start screen or pause menu.</li>
     <li>Game controller: right trigger or A to go, left trigger or B to brake, X to drift, LB or RB for nitro, Y to reset, Start to pause.</li>
@@ -213,6 +216,7 @@
   <label class="check" id="autoRow"><input type="checkbox" id="auto"> Accelerate for me</label>
   <label class="check"><input type="checkbox" id="steerHelp"> Steering help: stops you turning across the road</label>
   <label class="check"><input type="checkbox" id="brakeDrift"> Braking in a bend starts a drift</label>
+  <div class="row"><button id="keysOpen">Change keys</button><button id="savesOpen">Saved progress</button></div>
   <h3>Graphics</h3>
   <div class="row presets" role="group" aria-label="Quality preset"><button data-preset="low">Low</button><button data-preset="medium">Medium</button><button data-preset="high">High</button></div>
   <label class="check"><input type="checkbox" id="gfx-shadows"> Shadows</label>
@@ -222,6 +226,25 @@
   <label class="check"><input type="checkbox" id="gfx-fps"> Show frame rate</label>
   <p id="gfxNote" role="status"></p>
   <div class="row"><button class="primary" id="gfxBack">Back</button><button id="gfxAuto" hidden>Pick for me</button></div>
+</div></section>
+
+<!-- Changing the keys. The list is in src/keys.js. -->
+<section class="screen" id="keys"><div class="panel">
+  <h2>Change keys</h2>
+  <ul id="keyRows" class="runs"></ul>
+  <p class="fine" id="keyNote" role="status"></p>
+  <div class="row"><button class="primary" id="keysBack">Back</button><button id="keysReset">Put them back</button></div>
+</div></section>
+
+<!-- Moving or deleting what is saved. The work is done in src/save.js. -->
+<section class="screen" id="saves"><div class="panel">
+  <h2>Saved progress</h2>
+  <p>Your times, medals and badges live in this browser only. To play on another device, copy them here and load them there. Loading keeps the better of the two and never takes anything away.</p>
+  <div class="row"><button class="primary" id="saveCopy">Copy my progress</button></div>
+  <label class="stack">Or paste progress from another device <textarea id="saveText" rows="4" spellcheck="false" autocomplete="off"></textarea></label>
+  <div class="row"><button id="saveLoad">Load</button></div>
+  <p class="fine" id="saveNote" role="status"></p>
+  <div class="row"><button id="savesBack">Back</button><button id="wipe">Delete everything saved</button></div>
 </div></section>
 
 <!-- The results screen after a race. -->

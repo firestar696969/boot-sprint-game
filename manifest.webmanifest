@@ -1,0 +1,16 @@
+{
+  "name": "Boot Sprint",
+  "short_name": "Boot Sprint",
+  "description": "A free 3D racing game with a new track every day.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#0b0e16",
+  "theme_color": "#0b0e16",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

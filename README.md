@@ -16,6 +16,8 @@ It is a static website: any web host can serve this folder as it is.
 | `src/places.js` | The seven places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
 | `src/events.js` | Events in the open maps: time trials, drift zones, speed traps, jumps |
 | `src/records.js` | Daily goals, stars, badges and everything that is counted |
+| `src/keys.js`, `src/save.js` | Which key does what, and moving saved progress to another device |
+| `sw.js`, `manifest.webmanifest`, `icon-*.png` | Playing without a connection, and adding the game to a home screen |
 | `src/replay.js`, `photo.js` | Replays with their cameras, and saving a photo |
 | `src/cups.js`, `podium.js` | Cups: races in a row for points, and the podium at the end |
 | `src/garage.js` | The five cars, their handling and how to unlock them |

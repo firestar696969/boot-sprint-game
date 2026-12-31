@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Your keys, offline play, moving your progress
+
+- Every key can be changed in Settings, and all the on-screen hints use the keys you picked. Names are right on keyboards that are not laid out like an American one.
+- The game opens and races without a connection once you have played it online, and can be added to a phone's or computer's home screen.
+- "Saved progress" in Settings copies your times, medals and badges as text to load on another device. Loading keeps the better of the two. One button deletes everything the game has saved.
+
 ## 2026-12-31: Events in the open maps
 
 - Ten events in each open map: three time trials through glowing gates, three drift zones, three speed traps and the longest jump. Each has bronze, silver and gold targets.

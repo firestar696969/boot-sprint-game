@@ -1,6 +1,7 @@
 // Short tips for new players, shown while racing. Each one goes away for good once the
 // player has done the thing it teaches, so people who know the game never see them.
 import { $, store } from "./util.js";
+import { keyNames } from "./keys.js";
 
 export function makeCoach(touch) {
   // Which tips this player no longer needs, and the wording for touch or keyboard.
@@ -8,7 +9,7 @@ export function makeCoach(touch) {
   // auto = the car accelerates by itself, brakes = the brake key also starts a drift.
   const wording = (byTouch, auto, brakes) => byTouch
     ? { start: auto ? "Hold Drift just before GO" : "Tap Gas just before GO", drift: "Tap Drift while you steer", release: "Let go to boost", nitro: "Tap Nitro to boost" }
-    : { start: "Press ↑ or W just before GO", drift: brakes ? "Tap Space or ↓ while you steer to drift" : "Tap Space while you steer to drift", release: "Let go to boost", nitro: "Press Shift to use nitro" };
+    : { start: `Press ${keyNames("gas").join(" or ")} just before GO`, drift: `Tap ${keyNames("drift")[0]}${brakes ? ` or ${keyNames("brake").at(-1)}` : ""} while you steer to drift`, release: "Let go to boost", nitro: `Press ${keyNames("nitro")[0]} to use nitro` };
   let words = wording(touch, touch, true);
   let shown = "";
   // Show one tip, or none.

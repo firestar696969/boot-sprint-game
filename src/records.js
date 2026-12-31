@@ -17,7 +17,9 @@ let day = keep("goals"), dirty = false;                 // today only: { day, n:
 function page() { const d = today(); if (day.day !== d) day = { day: d, n: {}, done: [] }; return day; }
 export function add(what, n = 1) { const p = page(); all[what] = (all[what] || 0) + n; p.n[what] = (p.n[what] || 0) + n; dirty = true; }
 export function most(what, v) { const p = page(); if (v > (all[what] || 0)) { all[what] = v; dirty = true; } if (v > (p.n[what] || 0)) { p.n[what] = v; dirty = true; } }
-export function save() { if (!dirty) return; dirty = false; store.set("stats", all); store.set("goals", day); }
+export function save() { if (!dirty || save.off) return; dirty = false; store.set("stats", all); store.set("goals", day); }
+// Forget what is not saved yet. Used just before the saved data is replaced or deleted.
+export function drop() { dirty = false; save.off = true; }
 export const total = what => all[what] || 0;
 
 /* ---------- three goals a day ---------- */

@@ -396,3 +396,7 @@ body.auto #touch [data-k=brake] { justify-self:end; }
 body:not(.roam) #events { display:none; }
 .runs small { display:block; color:var(--soft); }
 @media (max-width:480px) { #event { top:216px; font-size:13px; padding:6px 10px; } body.roam #toast { top:256px; } }
+
+/* ---------- changing keys and saved progress ---------- */
+.stack { display:block; margin-top:14px; font-weight:600; font-size:14px; }
+.stack textarea { display:block; width:100%; margin-top:6px; padding:8px 10px; font:12px/1.4 ui-monospace, Consolas, monospace; color:#fff; background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:3px; resize:vertical; }

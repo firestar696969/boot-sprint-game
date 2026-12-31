@@ -26,6 +26,8 @@
  *   codes.js    room codes and track ids
  *   net.js      private rooms for friends (built into its own file, friends.js)
  *   pad.js      game controllers
+ *   keys.js     which key does what
+ *   save.js     moving your progress to another device
  *   util.js     small helpers
  *
  * In 3D space x and z are flat on the ground and y is up. Speeds are metres per second.
@@ -48,7 +50,9 @@ import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreR
 import { makePodium } from "./podium.js";
 import { makeReplay, tapeRow, SHOTS } from "./replay.js";
 import { savePhoto } from "./photo.js";
-import { add, most, save as saveCounts, total, goals, newlyDone, stars, badges, newBadges, tidy } from "./records.js";
+import { ACTIONS, actionOf, bind, resetKeys, readLayout, keyNames } from "./keys.js";
+import { packSave, loadSave } from "./save.js";
+import { add, most, save as saveCounts, drop as dropCounts, total, goals, newlyDone, stars, badges, newBadges, tidy } from "./records.js";
 import { makeEffects } from "./effects.js";
 import { makeMap } from "./minimap.js";
 import { audioInit, beep, whoosh, engineSound, stormSound, sound, setSound } from "./audio.js";
@@ -575,7 +579,7 @@ function step(dt) {
   }
   // Tell the player if they are heading the wrong way.
   P.wrong = Math.abs(turnTo(P.h, roadAngle)) > 2 && Math.hypot(P.vx, P.vz) > 3 ? P.wrong + dt : 0;
-  if (P.wrong > 1) { say("WRONG WAY  (R to reset)", .3); }
+  if (P.wrong > 1) { say(touch ? "WRONG WAY" : `WRONG WAY  (${keyNames("reset")[0]} to reset)`, .3); }
 
   // Record the car 20 times a second so it can be replayed as the ghost.
   const k = Math.floor(clock * 20); while (rec.length <= k) { rec.push([+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +heading().toFixed(3)]); tape.push(tapeRow(P, sus, rivals)); }
@@ -994,7 +998,7 @@ function draw(dt, now) {
   const ready = P.nitro >= SHOT - .001 && state === "race" && count <= 0;
   $("#charge").style.width = P.nitro * 100 + "%";
   $("#meter").classList.toggle("ready", ready); $("#tNitro").classList.toggle("ready", ready);
-  const hint = ready ? (touch ? "NITRO READY" : padOn ? "NITRO · PRESS RB" : "NITRO · PRESS SHIFT") : "NITRO";
+  const hint = ready ? (touch ? "NITRO READY" : padOn ? "NITRO · PRESS RB" : `NITRO · PRESS ${keyNames("nitro")[0].toUpperCase()}`) : "NITRO";
   if ($("#meterName").textContent !== hint) $("#meterName").textContent = hint;
   $("#rush").classList.toggle("on", boosting && !calm);
   // Pace notes: read the bends coming up (further ahead the faster you go) and call them out.
@@ -1328,9 +1332,50 @@ for (const b of document.querySelectorAll("[data-preset]")) b.onclick = () => { 
 for (const k of SWITCHES) $("#gfx-" + k).onchange = e => { gfx.toggle(k, e.target.checked); gfxShow(); };
 $("#gfxAuto").onclick = () => { gfx.automatic(); gfxShow(); $("#gfxBack").focus(); };
 
+/* ---------- changing the keys, and moving or deleting saved progress ---------- */
+// waiting = the action whose new key is being asked for.
+let waiting = null;
+function showKeys(note = "") {
+  $("#keyRows").replaceChildren(...Object.entries(ACTIONS).map(([k, [words]]) => {
+    const li = document.createElement("li"), name = document.createElement("span"), key = document.createElement("b"), b = document.createElement("button");
+    name.textContent = words; key.textContent = keyNames(k).join(" or "); b.textContent = waiting === k ? "Press a key" : "Change"; b.ariaLabel = `${b.textContent}: ${words}`; b.dataset.action = k;
+    b.onclick = () => { waiting = k; showKeys(`Press the new key for "${words}". Esc cancels.`); $(`#keyRows [data-action=${k}]`).focus(); };
+    li.append(name, key, b); return li;
+  }));
+  $("#keyNote").textContent = note;
+  for (const e of document.querySelectorAll("[data-key]")) e.textContent = keyNames(e.dataset.key).join(" or ");   // the Controls screen
+  coach.words(touch, auto, brakeDrift);
+}
+function takeKey(e) {
+  e.preventDefault(); if (e.repeat) return;
+  const k = waiting, words = ACTIONS[k][0]; waiting = null;
+  if (e.code === "Escape") showKeys("Nothing changed."); else showKeys(bind(k, e.code) ? `"${words}" is now ${keyNames(k)[0]}.` : "That key can't be used. Try a letter, number, arrow, Space or Shift.");
+  $(`#keyRows [data-action=${k}]`).focus();
+}
+$("#keysOpen").onclick = () => { showKeys(); show("keys"); };
+$("#keysReset").onclick = () => { waiting = null; resetKeys(); showKeys("The keys are back to how they started."); };
+$("#keysBack").onclick = $("#savesBack").onclick = () => { waiting = null; gfxOpen(); };
+showKeys(); readLayout().then(() => showKeys());
+
+// Saved progress: copy it as text, load that text, or delete everything (pressed twice, to be sure).
+let sure = false;
+$("#savesOpen").onclick = () => { sure = false; $("#wipe").textContent = "Delete everything saved"; $("#saveNote").textContent = ""; $("#saveText").value = ""; show("saves"); };
+$("#saveCopy").onclick = async () => {
+  saveCounts(); const text = await packSave(); $("#saveText").value = text;
+  try { await navigator.clipboard.writeText(text); $("#saveNote").textContent = "Copied. Open the game on your other device, paste it here and press Load."; } catch { $("#saveText").select(); $("#saveNote").textContent = "Copy the text in the box, then paste it into the game on your other device."; }
+};
+$("#saveLoad").onclick = async () => {
+  const n = await loadSave($("#saveText").value); if (n < 0) return void ($("#saveNote").textContent = "That doesn't look like saved progress. Copy all of the text and paste it here.");
+  $("#saveNote").textContent = `Loaded. ${n ? `${n} best time${n === 1 ? "" : "s"} improved. ` : ""}Opening the game again…`; dropCounts(); setTimeout(() => location.reload(), 1400);
+};
+$("#wipe").onclick = () => {
+  if (!sure) { sure = true; $("#wipe").textContent = "Press again to delete it all"; $("#saveNote").textContent = "This removes every time, medal, badge and setting from this browser. It can't be undone."; return; }
+  dropCounts(); store.drop(() => true); location.reload();
+};
+
 /* ---------- controls: keyboard and touch both just flip the switches in "keys" ---------- */
-// Which keys do what.
-const MAP = { KeyW: "gas", ArrowUp: "gas", KeyS: "brake", ArrowDown: "brake", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "drift" };
+// Which key does what is in keys.js. These are held down; the other actions happen once per press.
+const HELD = ["gas", "brake", "left", "right", "drift"];
 addEventListener("keydown", e => {
   // The film screen has its own keys: arrows look around, + and - move closer or away.
   if ($("#film").classList.contains("on")) {
@@ -1340,6 +1385,7 @@ addEventListener("keydown", e => {
     else if (e.code === "Space" && film === "watch" && !e.target.closest?.("button, input")) { e.preventDefault(); $("#filmPlay").click(); }
     return;
   }
+  if (waiting) return void takeKey(e);                    // the "Change keys" screen is listening
   if (e.code === "Escape") {
     if ($("#gfx").classList.contains("on")) return gfxClose();
     return void (state === "paused" ? resume() : pause());
@@ -1350,17 +1396,19 @@ addEventListener("keydown", e => {
     if (state === "menu" && $("#title").classList.contains("on")) return start(challenge?.id || today());
   }
   if (state !== "race" && state !== "done") return;
-  if (e.code === "KeyF" && !(cup && state === "done")) return start(track.id);     // a finished cup race counts
+  const what = actionOf(e.code);
+  if (e.target.closest?.("textarea, select, input[type=text]")) return;
+  if (what === "restart" && !(cup && state === "done")) return start(track.id);     // a finished cup race counts
   if (state !== "race") return;
-  if (e.code === "KeyC") return nextView();
-  if (e.code === "KeyR" && count <= 0) return respawn();
-  if (e.code === "ShiftLeft" || e.code === "ShiftRight") { e.preventDefault(); if (!e.repeat) fireNitro(); return; }
-  if (MAP[e.code]) {
-    keys[MAP[e.code]] = true; e.preventDefault(); if (touch) useTouch(false);
-    if (!e.repeat && (MAP[e.code] === "drift" || (MAP[e.code] === "brake" && brakeDrift))) P.tap = .2;   // a quick tap counts
+  if (what === "camera") return nextView();
+  if (what === "reset" && count <= 0) return respawn();
+  if (what === "nitro") { e.preventDefault(); if (!e.repeat) fireNitro(); return; }
+  if (HELD.includes(what)) {
+    keys[what] = true; e.preventDefault(); if (touch) useTouch(false);
+    if (!e.repeat && (what === "drift" || (what === "brake" && brakeDrift))) P.tap = .2;   // a quick tap counts
   }
 });
-addEventListener("keyup", e => { if (MAP[e.code]) keys[MAP[e.code]] = false; });
+addEventListener("keyup", e => { const what = actionOf(e.code); if (HELD.includes(what)) keys[what] = false; });
 addEventListener("blur", pause);
 // No right-click menu while driving. The menu eats the "key let go" message, so a steering
 // key that was held when it opened stayed on and the car kept turning.
@@ -1479,6 +1527,8 @@ goMenu();                       // start on the title screen with today's track 
 const invited = location.hash.startsWith("#room=") && readCode(location.hash);
 if (invited) { $("#mpCode").value = invited; show("mp"); roomScreen(CONFIG.multiplayer.url ? "You've been invited. Press Join." : undefined); }
 requestAnimationFrame(frame);
+// Keep a copy of the game for playing without a connection (sw.js). Only on a real web address.
+if (/^https?:$/.test(location.protocol) && location.hash !== "#test") navigator.serviceWorker?.register("sw.js").catch(() => { /* not allowed here: the game still works online */ });
 
 // Used by the automated play-test (only when the address ends in #test).
 if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer };
