@@ -80,7 +80,7 @@ import { packSave, loadSave, freshTimes } from "./save.js";
 import { add, most, rest, save as saveCounts, drop as dropCounts, total, goals, newlyDone, stars, badges, newBadges, tidy } from "./records.js";
 import { makeEffects } from "./effects.js";
 import { makeMap } from "./minimap.js";
-import { audioInit, beep, whoosh, crunch, engineSound, otherEngine, stormSound, sound, setSound } from "./audio.js";
+import { audioInit, beep, chime, whoosh, crunch, hit as thump, engineSound, otherEngines, stormSound, sound, setSound } from "./audio.js";
 import { music, setMusic, playMusic, makeBand } from "./music.js";
 import { makeCoach } from "./coach.js";
 import { makeLesson } from "./lesson.js";
@@ -215,7 +215,7 @@ let splitT = 0;                                          // how long the split t
 const say = (t, s = 1.4) => { $("#msg").textContent = t; msgT = s; };
 // Best times and ghosts are saved under a new name whenever the driving rules change, because
 // times set under the old rules would not be a fair race. The old ones are cleared away.
-const bestKey = id => "best5." + id;
+const bestKey = id => "best6." + id;
 freshTimes();
 const rearWheels = [-1.05, 1.05];   // how far each rear wheel sits to the side of the car
 
@@ -224,6 +224,7 @@ const lightCars = (on = !!track.night) => { for (const r of rivals) carLights(r.
 // Build a track (a date, a practice code or "roam") unless it is the one already loaded.
 function load(id) {
   const dark = id.startsWith("roam") && nightOn; if (track?.id === id && !!track.night === dark) return;
+  cutFilm();                                             // first, or the end of a replay would give the rivals the old track's plan back
   track = id.startsWith("roam") ? buildWorld(scene, track, id, name => fx.air(name), rivals, dark) : buildTrack(scene, id, track);
   fx.air(STORM_AIR[track.biome.storm] || track.biome.air); if (track.roam) track.weather.on = fickle;
   if (!track.roam) planRivals(rivals, track);
@@ -385,7 +386,7 @@ function fall(dt, ground, aim) {
   }
   if (P.air && P.airTime > .25) {
     if (gfx.settings.particles) for (let k = 0; k < 10; k++) fx.spark(P.x, P.y + .2, P.z, P.vx * .6, P.vz * .6);
-    beep(90, .2); shake = .35;
+    thump("landing", clamp(-P.vy / 16, .25, 1)); shake = .35;
     sus.yV -= Math.min(3.4, -P.vy * .22); sus.pitchV += Math.min(.7, -P.vy * .05);     // the springs take the landing
     if (Math.abs(turnTo(P.h, aim)) < .25 && P.airTime > .45) boost(.6, "CLEAN LANDING");
   }
@@ -435,7 +436,7 @@ function roamStep(dt, gas) {
     if (left > 1 && left < keep) { P.vx *= keep / left; P.vz *= keep / left; }
     // Swing the nose clear, so the car can never stay pinned.
     if (gas || speed > 8) P.h += Math.sign(turnTo(P.h, Math.atan2(left > 1 ? P.vx : nz, left > 1 ? P.vz : -nx))) * 3 * dt;
-    if (-into > 9 && P.scrape <= 0) { beep(110, .12); shake = Math.min(.5, -into / 40); P.scrape = .25; }
+    if (-into > 9 && P.scrape <= 0) { thump("rail", -into / 34); shake = Math.min(.5, -into / 40); P.scrape = .25; }
   };
   for (const s of track.near(P.x, P.z)) {
     const dx = P.x - s.x, dz = P.z - s.z, d = Math.hypot(dx, dz), room = s.r + 1.1;
@@ -610,7 +611,7 @@ function step(dt) {
       else if ((noseIn || speed < 8) && (gas || speed > 8)) P.h += Math.sign(diff) * Math.min(Math.abs(diff), 2.8 * dt);
       if (hit > 4) P.pride = Math.max(P.pride, speed * .95);
       if (hit > 7 && slides) saveChain();
-      if (hit > 9 && P.scrape <= 0) { beep(110, .12); shake = Math.min(.5, hit / 40); }
+      if (hit > 9 && P.scrape <= 0) { thump("rail", hit / 34); shake = Math.min(.5, hit / 40); }
       if (hit > 16 && P.drifting) endDrift(false);
     }
     if (Math.hypot(P.vx, P.vz) > 8) {                       // sparks while scraping
@@ -642,7 +643,7 @@ function step(dt) {
     const d = Math.hypot(hz.x - P.x, hz.z - P.z), level = P.y - hz.y < 1.6;
     if (!hz.hit && level && d < 2.3) {                       // a crash costs speed, but not the race
       hz.hit = true; hz.fly = { x: P.vx * .7, y: 9, z: P.vz * .7 }; hits.push({ at: clock, hz, fly: { ...hz.fly } });
-      const keep = barge(CARS[model]); P.pride = Math.hypot(P.vx, P.vz); P.vx *= keep; P.vz *= keep; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); beep(70, .35, .14); buzz(60); loseChain();
+      const keep = barge(CARS[model]); P.pride = Math.hypot(P.vx, P.vz); P.vx *= keep; P.vz *= keep; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); thump("barrier", .9); buzz(60); loseChain();
     } else if (!hz.hit && !hz.passed && P.i > hz.i) {
       hz.passed = true;
       if (level && d < 4.2 && Math.hypot(P.vx, P.vz) > 30) {
@@ -674,7 +675,7 @@ function step(dt) {
     P.x += nx * deep * mine; P.z += nz * deep * mine; let jolt = 0;
     if (meet < 0) { jolt = -meet * 1.15; P.vx += nx * jolt * mine * .8; P.vz += nz * jolt * mine * .8; }                          // you keep a little more speed than you should: being shoved about is no fun
     shove(r, track, -nx * jolt * (1 - mine), -nz * jolt * (1 - mine), -nx * deep * (1 - mine), -nz * deep * (1 - mine));
-    shake = Math.max(shake, Math.min(.4, .08 + jolt * .02)); if (jolt > 2.5 && P.scrape <= 0) { P.scrape = .2; beep(100, .1, .07); if (gfx.settings.particles) for (let k = 0; k < 5; k++) fx.spark((P.x + r.x) / 2, P.y + .6, (P.z + r.z) / 2, P.vx * .8, P.vz * .8); }
+    shake = Math.max(shake, Math.min(.4, .08 + jolt * .02)); if (jolt > 2.5 && P.scrape <= 0) { P.scrape = .2; thump("car", jolt / 12); if (gfx.settings.particles) for (let k = 0; k < 5; k++) fx.spark((P.x + r.x) / 2, P.y + .6, (P.z + r.z) / 2, P.vx * .8, P.vz * .8); }
   }
 
   if (knock && !knock.over && knockStep(dt)) return;       // over the line first
@@ -685,13 +686,13 @@ function step(dt) {
     lesson.update(dt, { speed: Math.hypot(P.vx, P.vz), steer: P.steer, drifting: P.drifting, braking: keys.brake && Math.hypot(P.vx, P.vz) > 6 }, P, { touch, auto, pad: padOn });
     if (state !== "race") return;                          // that was the last step
   } else if (cpNext < track.cps.length && bi >= track.cps[cpNext]) {
-    if (slides) { lastCp = track.cps[cpNext++]; splits.push(clock); beep(780); return; }
+    if (slides) { lastCp = track.cps[cpNext++]; splits.push(clock); chime(); return; }
     if (knock) {
-      lastCp = track.cps[cpNext++]; splits.push(clock); beep(780); if (!knock.over && knock.told !== clock) say(cutsAt(cpNext - 1) ? "You are through!" : "LAST CAR OUT NEXT", 1.6); return;
+      lastCp = track.cps[cpNext++]; splits.push(clock); chime(); if (!knock.over && knock.told !== clock) say(cutsAt(cpNext - 1) ? "You are through!" : "LAST CAR OUT NEXT", 1.6); return;
     }
     if (marathon) {
       lastCp = track.cps[cpNext++]; splits.push(clock); const more = stretch(marathon, track, rivals[0], cpNext); addTime(marathon, more);
-      say(`Checkpoint  +${more.toFixed(0)} s`); beep(780); return;
+      say(`Checkpoint  +${more.toFixed(0)} s`); chime(); return;
     }
     lastCp = track.cps[cpNext]; const g = best?.splits?.[cpNext]; splits.push(clock); cpNext++;
     say(`Checkpoint ${cpNext} · ${ordinal(position())}`);
@@ -701,7 +702,7 @@ function step(dt) {
     const gap = clock - (g || rivals[0].times[lastCp]), ahead = gap < 0;
     $("#split").textContent = `${ahead ? "−" : "+"}${Math.abs(gap).toFixed(2)}`;
     if (!g) { const to = document.createElement("span"); to.textContent = " to gold"; $("#split").append(to); }   // left out on narrow phones
-    $("#split").className = ahead ? "gain" : "loss"; splitT = 3; beep(ahead ? 780 : 560);
+    $("#split").className = ahead ? "gain" : "loss"; splitT = 3; chime(ahead);
   }
   // Tell the player if they are heading the wrong way.
   P.wrong = Math.abs(turnTo(P.h, roadAngle)) > 2 && Math.hypot(P.vx, P.vz) > 3 ? P.wrong + dt : 0;
@@ -1389,7 +1390,7 @@ function draw(dt, now) {
   const kmh = Math.round(speed * 3.6);
   $("#speed").textContent = Math.round(speedNumber(speed * 3.6));
   // The engine as it is now. A replay only knows the speed, so there it is guessed from that.
-  const motor = film && film !== "photo" ? { ...revs(kmh, CARS[model].gears), pull: .8 } : { gear: P.gear, rpm: P.rpm, pull: P.shift > 0 ? 0 : keys.gas || (auto && !keys.brake) ? 1 : .15 };
+  const motor = film && film !== "photo" ? { ...revs(kmh, CARS[model].gears), pull: .8, body: model } : { body: model, gear: P.gear, rpm: P.rpm, pull: P.shift > 0 ? 0 : keys.gas || (auto && !keys.brake) ? 1 : .15 };
   if (count > 0 && state === "race") motor.rpm = keys.gas || (auto && touch && keys.drift) ? .8 + Math.sin(now * .03) * .06 : .12;      // revving on the start line
   motor.mass = CARS[model].mass;
   $("#gear").textContent = tach.draw(kmh, motor, boosting, dt);
@@ -1431,21 +1432,17 @@ function draw(dt, now) {
   // Before they let go they already sing a little: when they spin, push wide or brake at their limit.
   const singing = Math.max(P.spin * .6, speed > 12 ? P.wide * .45 : 0, keys.brake && speed > 10 && P.longG < -G * .7 ? .3 : 0, clamp((Math.abs(P.latG) / G - .82) * 1.6, 0, .28));
   const slide = P.air || (state !== "race" && !film) ? 0 : P.drifting ? clamp(.12 + Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz))) * 1.8, 0, 1) : film ? 0 : singing * (track.S[P.i].patch ? .3 : 1);
-  engineSound(heard, speed, slide, boosting, state === "race" && P.scrape > 0, motor);
+  engineSound(heard, speed, slide, boosting, state === "race" && P.scrape > 0, motor, { loose: !!track.S?.[P.i]?.patch && !track.roam, wet: stormHere() === "rain" || !!track.wet, air: P.air });
   hearOthers(heard && count <= 0, dt, sin, cos);
   score();
 }
-// The engine of the closest rival or friend, louder as they come near and from the side they are on.
-let farWas = 0;
+// The engines of the three closest rivals or friends, louder as they come near and from the side they are on.
 function hearOthers(on, dt, sin, cos) {
-  let far = 99, who = null;
-  const others = room ? [...friendCars.values()].filter(c => c.visible).map(c => ({ x: c.position.x, z: c.position.z, v: Math.hypot(P.vx, P.vz) })) : bots ? bots.all : track.roam ? track.traffic.heard : rivals.filter(r => r.car.visible);
-  for (const c of others) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < far) { far = d; who = c; } }
-  if (!who || !on) { otherEngine(false); farWas = 0; return; }
-  const dx = who.x - P.x, dz = who.z - P.z;
-  // Their left or right as you see it from behind your car (your right is towards -cos, +sin).
-  otherEngine(true, far, (dz * sin - dx * cos) / Math.max(4, far), who.v || 0, farWas && dt > 0 && Math.abs(farWas - far) < 6 ? (farWas - far) / dt : 0);
-  farWas = far;
+  if (!on) return otherEngines([]);
+  const others = room ? [...friendCars.values()].filter(c => c.visible).map(c => ({ who: c, x: c.position.x, z: c.position.z, v: Math.hypot(P.vx, P.vz) })) : bots ? bots.all : track.roam ? track.traffic.heard : rivals.filter(r => r.car.visible);
+  const near = []; for (const c of others) { const far = Math.hypot(c.x - P.x, c.z - P.z); if (far < 50) near.push({ c, far }); }
+  // side = their left or right as you see it from behind your car (your right is towards -cos, +sin).
+  otherEngines(near.sort((a, b) => a.far - b.far).slice(0, 3).map(({ c, far }) => ({ who: c.who || c, far, side: ((c.z - P.z) * sin - (c.x - P.x) * cos) / Math.max(4, far), speed: c.v || 0, body: c.body || c.rival?.body })), dt);
 }
 // How exciting the music should be: calm in menus, building up through a race, and loudest on
 // nitro, in a long drift and on the way to the finish.
@@ -1632,7 +1629,7 @@ function showRecords() {
   const got = badges(); $("#badgeCount").textContent = `Badges: ${got.filter(b => b.won).length} of ${got.length}`;
   $("#badges").replaceChildren(...got.map(b => { const li = el("li", "", b.won ? "won" : ""); li.append(el("i", b.icon), el("b", b.name), el("small", b.how + (b.won ? "" : b.far)), el("small", b.won ? "Earned" : "Not yet", "sr")); return li; }));
   // Best runs: the permanent tracks in order, then the daily ones, newest first.
-  const ids = store.names().filter(k => /^best5\.(tour-|\d{4}-)/.test(k)).map(k => k.slice(6)), won = tourMedals();
+  const ids = store.names().filter(k => /^best6\.(tour-|\d{4}-)/.test(k)).map(k => k.slice(6)), won = tourMedals();
   const order = [...ids.filter(id => id[0] === "t").sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)) || a.length - b.length), ...ids.filter(id => id[0] !== "t").sort().reverse().slice(0, 14)];
   $("#bestNone").hidden = !!order.length;
   $("#bestRuns").replaceChildren(...order.map(id => {

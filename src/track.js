@@ -256,8 +256,40 @@ function plotPieces(pieces) {
 // The same road seen in a mirror: left and right change places.
 const flip = (pts, on) => { if (on) for (const p of pts) p.x = -p.x; return pts; };
 const SKIP = 391;            // random numbers passed over first: keeps every day's road exactly as it was
-// Just the points of a road, for drawing its shape on the Tracks screen.
-export function routeOf(id) { const { base, layout, mirror, pieces } = describe(id); if (pieces) return plotPieces(pieces); const R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R(); return flip(plot(R, shapeOf(layout)), mirror); }
+// Lay the road through its points: a smooth line, cut into a sample every STEP metres, with the bends opened up so the
+// cars can take them at a good speed. Each sample is { pos, t }: where it is and which way it points.
+// The points alone can ask for a bend that is hardly wider than the road, or for one that starts from
+// nothing. So the turning is worked out sample by sample first. Where it is tighter than the shape
+// allows (L.tight, a radius in metres), the part that is too much is handed on to the samples on both
+// sides, over and over, so the same bend becomes longer and wider. L.ease then rounds off how bends
+// begin and end. The road never points further sideways than it did, so it still cannot cross itself.
+export const TIGHT = 46, EASE = 7;
+function lay(pts, { tight = TIGHT, ease = EASE }) {
+  const line = new THREE.CatmullRomCurve3(pts, false, "centripetal"), n = Math.floor(line.getLength() / STEP);
+  const at = [], way = []; for (let i = 0; i <= n; i++) at.push(line.getPointAt(i / n));
+  for (let i = 0; i < n; i++) way.push(Math.atan2(at[i + 1].x - at[i].x, at[i + 1].z - at[i].z));
+  let turn = way.map((w, i) => i ? turnTo(way[i - 1], w) : 0); const most = STEP / tight * .97;
+  for (let round = 0, over = true; over && round < 900; round++) {
+    over = false; const next = turn.slice();
+    for (let i = 3; i < n - 3; i++) { const extra = turn[i] - clamp(turn[i], -most, most); if (Math.abs(extra) > most * .02) { over = true; next[i] -= extra; next[i - 3] += extra / 6; next[i - 2] += extra / 6; next[i - 1] += extra / 6; next[i + 1] += extra / 6; next[i + 2] += extra / 6; next[i + 3] += extra / 6; } }
+    turn = next;
+  }
+  for (let k = 0; k < 2; k++) turn = turn.map((_, i) => { let sum = 0, many = 0; for (let j = Math.max(0, i - ease); j <= Math.min(n - 1, i + ease); j++) { sum += turn[j]; many++; } return sum / many; });
+  let h = way[0], x = at[0].x, z = at[0].z; const out = [];
+  for (let i = 0; i <= n; i++) {
+    const was = h; if (i && i < n) h += turn[i];
+    out.push({ pos: new V(x, at[i].y, z), t: new V(Math.sin((was + h) / 2), 0, Math.cos((was + h) / 2)) }); x += Math.sin(h) * STEP; z += Math.cos(h) * STEP;
+  }
+  out.at = at; return out;                               // at = where the samples were before the bends were opened up
+}
+// Just the points of a road, for drawing its shape on the Tracks screen. They are kept, because the screen asks for all of them each time.
+const drawn = new Map();
+export function routeOf(id) {
+  if (drawn.has(id)) return drawn.get(id);
+  const { base, layout, mirror, pieces } = describe(id), R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R();
+  const pts = lay(pieces ? plotPieces(pieces) : flip(plot(R, shapeOf(layout)), mirror), shapeOf(layout)).filter((_, i) => i % 8 === 0).map(s => s.pos);
+  drawn.set(id, pts); return pts;
+}
 
 // Build the whole track for one id. The numbered steps below go in order.
 export function buildTrack(scene, id, old) {
@@ -281,13 +313,8 @@ export function buildTrack(scene, id, old) {
   // 1. Place control points.
   const pts = pieces ? plotPieces(pieces) : flip(plot(R, L), mirror);
 
-  // 2. Draw a smooth line through them and cut it into evenly spaced samples.
-  const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
-  const n = Math.floor(curve.getLength() / STEP), S = [];
-  for (let i = 0; i <= n; i++) {
-    const u = i / n, pos = curve.getPointAt(u), t = curve.getTangentAt(u).setY(0).normalize();
-    S.push({ pos, t, r: new V(t.z, 0, -t.x), patch: false, lift: 0, curve: 0, bank: 0 });
-  }
+  // 2. Draw a smooth line through them, cut into evenly spaced samples.
+  const road = lay(pts, L), n = road.length - 1, S = road.map(({ pos, t }) => ({ pos, t, r: new V(t.z, 0, -t.x), patch: false, lift: 0, curve: 0, bank: 0 }));
   for (let i = 3; i < n - 3; i++) S[i].curve = turnTo(Math.atan2(S[i - 3].t.x, S[i - 3].t.z), Math.atan2(S[i + 3].t.x, S[i + 3].t.z)) / (6 * STEP);
 
   // The race runs between two sample numbers, leaving road to line up on and to slow down on.
@@ -295,13 +322,18 @@ export function buildTrack(scene, id, old) {
   const along = f => Math.floor(start + span * f);         // sample number at a fraction of the race
 
   // 3. Features on the road.
+  // Neither belongs in a sharp bend, where they would throw a car off the road. So each may move up to 90 m, to where the
+  // road is straightest. bends = how much the road turns from a few samples before one to some way after it.
+  const bends = (i, after) => { let sum = 0; for (let j = i - 10; j < i + after; j++) sum += Math.abs(S[clamp(j, 0, n)].curve); return sum; };
+  const gates = [1, 2, 3, 4].map(k => along(k / 5) + 10);   // the checkpoints stay clear of both
+  const calm = (a, after, reach = 45) => { let best = a, least = Infinity; for (let i = Math.max(start + 40, a - reach); i <= a + reach; i++) { if (gates.some(g => g > i - 16 && g < i + 30)) continue; const sum = bends(i, after) + Math.abs(i - a) * .004; if (sum < least) { least = sum; best = i; } } return best; };
   // Patches of dirt, sand or ice, then jump ramps.
-  for (let k = 0; k < 6 && !L.plain && !pieces; k++) { const a = along(.08 + k * .15 + R() * .05); for (let i = a; i < a + 30; i++) if (S[i]) S[i].patch = true; }
+  for (let k = 0; k < 6 && !L.plain && !pieces; k++) { const a = calm(along(.08 + k * .15 + R() * .05), 30); for (let i = a; i < a + 30; i++) if (S[i]) S[i].patch = true; }
   for (let k = 0; k < L.ramps; k++) {                       // ramps rise over 8 samples, then drop
-    const a = along(.14 + k * .9 / L.ramps + R() * .03); for (let i = 0; i < 8; i++) S[a + i].lift = 2.6 * (i + 1) / 8;
+    const a = calm(along(.14 + k * .9 / L.ramps + R() * .03), 62); for (let i = 0; i < 8; i++) if (S[a + i]) S[a + i].lift = 2.6 * (i + 1) / 8;
   }
   // On a built track the pieces say what goes where. nearest = the sample closest to a point of the road.
-  const tunnels = [], nearest = p => { let b = 0, far = Infinity; S.forEach((s, i) => { const d = (s.pos.x - p.x) ** 2 + (s.pos.z - p.z) ** 2; if (d < far) { far = d; b = i; } }); return b; };
+  const tunnels = [], nearest = p => { let b = 0, far = Infinity; road.at.forEach((q, i) => { const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (d < far) { far = d; b = i; } }); return b; };
   [...pieces || ""].forEach((c, k) => {
     const has = PIECES[c].has, from = has && nearest(pts[2 + k * 3]), to = has && nearest(pts[5 + k * 3]), mid = Math.round((from + to) / 2);
     if (has === "ramp") for (let i = 0; i < 8; i++) S[mid + i].lift = 2.6 * (i + 1) / 8;
@@ -312,7 +344,7 @@ export function buildTrack(scene, id, old) {
 
   // Sample numbers of the four checkpoints.
   const clearAt = i => S.slice(i - 12, i + 12).every(s => !s.lift && !s.tunnel);
-  const cps = [1, 2, 3, 4].map(k => { const i = along(k / 5) + 10; for (let d = 0; pieces && d < 90; d++) { if (clearAt(i + d)) return i + d; if (clearAt(i - d)) return i - d; } return i; });
+  const cps = [1, 2, 3, 4].map(k => { const i = gates[k - 1]; for (let d = 0; pieces && d < 90; d++) { if (clearAt(i + d)) return i + d; if (clearAt(i - d)) return i - d; } return i; });
   // Tunnels go on gentle stretches, away from ramps, checkpoints and each other.
   for (let k = 0; k < 60 && !classic && tunnels.length < L.tunnels; k++) {
     const a = along(.07 + F() * .8), b = a + 34 + Math.floor(F() * 26);
@@ -661,12 +693,12 @@ export function buildTrack(scene, id, old) {
     pads.push({ i, x: g.position.x, z: g.position.z });
   }
 
-  // 7. Obstacles: striped road barriers. Steer around them.
+  // 7. Obstacles: striped road barriers. Steer around them. They keep out of the sharpest part of a bend too.
   const stripes = [.65, 1.3].flatMap(y => [0, 1, 2, 3, 4, 5].map(n => [cube(.4, .42, .2), n % 2 ? 0xf7f4ee : 0xe0262c, -1 + n * .4, y, 0]));
   const legs = [-1, 1].flatMap(x => [[cube(.14, 1.55, .14), 0x2a2f38, x, .78, .14], [cube(.3, .1, .8), 0x2a2f38, x, .05, .14], [cube(.22, .22, .22), 0xffb21f, x, 1.66, .14]]);
   const hazards = [], barrier = shape([...stripes, ...legs]);
   for (let k = 0; k < 10 && !L.plain; k++) {
-    const i = along(.1 + k * .088 + R() * .02), s = S[i];
+    const i = calm(along(.1 + k * .088 + R() * .02), 12, 22), s = S[i];
     if (S.slice(i - 25, i + 8).some(q => q.lift || q.tunnel) || cps.some(c => Math.abs(c - i) < 8)) continue;
     const off = (s.curve > 0 ? -1 : s.curve < 0 ? 1 : R() < .5 ? 1 : -1) * (2.5 + R() * 3), g = new THREE.Mesh(barrier, solid); g.castShadow = true;
     g.position.copy(s.pos).addScaledVector(s.r, off); g.position.y = s.y + tilt(s, off); g.rotation.y = Math.atan2(s.t.x, s.t.z); g.userData.moving = true; world.add(g);

@@ -30,7 +30,7 @@ export function makeRivals(scene) {
 // The time of a very strong lap, in seconds. Pretend drivers were run through drive.js on all 18 permanent tracks, and
 // these limits land within about 2% of the best of them on every one.
 const middle = track => soften(track.S.map(s => s.curve), 7);                    // drivers cut across small wiggles
-const strongLap = (track, bends) => timing(track, pacing(track, bends, { top: 57, corner: 26, brake: 14, accel: 15 }))[track.finish] * .994;
+const strongLap = (track, bends) => timing(track, pacing(track, bends, { top: 57, corner: 26, brake: 14, accel: 15 }))[track.finish] * .955;
 
 export function planRivals(rivals, track) {
   const bends = middle(track), strong = strongLap(track, bends), base = racingLine(track);

@@ -48,7 +48,7 @@ li { font-size:14px; margin-top:4px; }
 #meter { position:absolute; bottom:62px; left:50%; transform:translateX(-50%); width:190px; height:10px; border-radius:6px; background:rgba(16,20,28,.6); overflow:hidden; }
 #charge { height:100%; width:0; }
 body.touch #meter { bottom:auto; top:112px; }
-#rush { position:absolute; inset:0; opacity:0; transition:opacity .2s; background:radial-gradient(ellipse at center, transparent 52%, rgba(70,200,255,.38) 100%); }
+#rush { position:absolute; inset:0; opacity:0; transition:opacity .2s; background:radial-gradient(ellipse at center, transparent 52%, rgba(70,200,255,.26) 100%); }
 #rush.on { opacity:1; }
 /* Links, the age checkbox and small screens. */
 a { color:#1559c7; }
@@ -178,11 +178,6 @@ body.frosted #speedChip::before { content:""; position:absolute; inset:2px; bord
 #tip { bottom:164px; }
 
 /* screen-edge speed lines while boosting */
-#rush { overflow:hidden; }
-#rush::after { content:""; position:absolute; inset:-30%; background:repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,0) 0deg 4.2deg, rgba(255,255,255,.34) 4.6deg 5deg, rgba(255,255,255,0) 5.4deg 9deg);
-  -webkit-mask-image:radial-gradient(closest-side, transparent 46%, #000 80%); mask-image:radial-gradient(closest-side, transparent 46%, #000 80%); }
-#rush.on::after { animation:rush .24s steps(3) infinite; }
-@keyframes rush { to { transform:rotate(9deg); } }
 
 /* on phones the speedometer and boost bar move to the top, away from the thumbs */
 body.touch #speedChip { bottom:auto; top:52px; width:108px; height:108px; }

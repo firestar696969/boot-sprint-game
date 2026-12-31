@@ -2,6 +2,19 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Smoother tracks, better sound
+
+- Every track has been opened up. The tightest bends used to be hardly wider than the road; now each one is long and wide enough to take at speed, and starts gradually. The tracks keep their overall shape, length, name and character: the twisty ones are still the twistiest.
+- Jumps, loose ground and barriers no longer sit in sharp bends.
+- Because the tracks are quicker, best times start fresh and the medal times are a little lower. Medals, cars, badges and drift scores stay.
+- New engine sound: every car has its own, from the three cylinders of the Pebble to the rumbling eight of the Thumper. It opens up on the gas, dips at each gear change and pops when you lift off at high revs.
+- Tyres, loose ground, wet road, wind, nitro and the rumble of the road each have a sound that follows what the car is doing.
+- Guardrails and other cars ring like metal, barriers crack, landings thump.
+- You hear up to three other cars at once, each from its own side, and they swish past.
+- Tunnels echo.
+- The last white speed lines, the ones round the edge of the screen on nitro, are gone too.
+- Fixed: starting another track from the results could leave the rivals with the previous track's plan, which made them drive strangely and could even freeze the race.
+
 ## 2026-12-31: Drifts that swing, real rivals, kinder driving
 
 - A drift is a swing now, not a switch. The back of the car takes a little over half a second to come round, goes slightly too wide and settles, and it swings across with some weight when you change sides. Smoke, tyre marks, sound and camera build up with it.
