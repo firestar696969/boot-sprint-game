@@ -39,6 +39,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/builder.js`, `src/pieces.js` | Building a track: the screen, and the pieces with their rules |
 | `src/marathon.js` | The marathon: track after track against the clock |
 | `src/knockout.js` | Knockout: rounds where the last car goes out at every other checkpoint, with quicker rivals each round |
+| `src/driftrun.js` | Drift runs: the points, chains and medals |
 | `src/tag.js` | The rules of tag in the open maps |
 | `src/bots.js` | The three rivals playing tag |
 | `src/weather.js` | Weather that comes and goes in the open maps |

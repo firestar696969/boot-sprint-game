@@ -17,7 +17,7 @@ const merge = (a, b, low = () => false) => {
 const together = (a, b, ok) => [...new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].filter(ok))].slice(0, 100);
 // Every saved thing that moves, and how two copies become one.
 const PARTS = {
-  tour: merge, stats: merge, eventWins: merge, cups: (a, b) => merge(a, b, () => true),
+  tour: merge, drifts: merge, stats: merge, eventWins: merge, cups: (a, b) => merge(a, b, () => true),
   // The later week wins, and the higher number of weeks won.
   week: (a, b) => !/^\d{4}-\d\d-\d\d$/.test(b?.week) || !isNum(b.won) || !isNum(b.place) ? a : { ...(!a || b.week > a.week || (b.week === a.week && b.place && b.place < (a.place || 9)) ? { week: b.week, place: b.place } : { week: a.week, place: a.place }), won: Math.max(a?.won || 0, b.won) },
   made: (a, b) => together(a, b, id => typeof id === "string" && !!readMade(id)).slice(0, 8),

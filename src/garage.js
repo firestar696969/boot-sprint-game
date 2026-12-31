@@ -29,6 +29,7 @@ export const winMedal = (name, id) => {
   const all = tourMedals();
   if (id.startsWith("tour-") && rank > (all[id] || 0)) store.set("tour", { ...all, [id]: rank });
 };
+export const rankOf = name => RANKS[name] || 0;
 export const medalName = rank => Object.keys(RANKS).find(k => RANKS[k] === rank) || "";
 // Gold wheels found on all the open maps.
 const wheelsFound = () => ENDINGS.reduce((n, end) => n + (store.get("wheels" + end)?.length || 0), 0);

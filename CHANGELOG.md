@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Drift runs
+
+- Every track, in every version, can be driven for drift points instead of a time: switch on Drift on the All tracks screen, or pick Drift run under Challenges. You are alone on the road.
+- Points go by how far, how sideways and how fast you slide. Slides that follow each other closely form a chain that is multiplied by up to five. A knock against the rail ends the chain, and hitting a barrier loses it.
+- Bronze is 2,500 points, silver 5,500 and gold 9,000. Best scores are kept for each track and move with your saved progress.
+- A new badge, Slide Show, for drift medals on six tracks.
+
 ## 2026-12-31: Knockout
 
 - Knockout races: four cars set off, and whoever is last at checkpoint 2 is out. The same goes for checkpoint 4, and the last two race to the finish. Win the round and the next one is on another track with rivals 3.5% faster. The number of rounds you win is kept in the record book.

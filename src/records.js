@@ -8,6 +8,7 @@ import { ENDINGS } from "./codes.js";
 import { TOUR, BIOMES } from "./places.js";
 import { CUPS, trophies, weekly } from "./cups.js";
 import { tourMedals } from "./garage.js";
+import { driftBests, driftMedal } from "./driftrun.js";
 import { today } from "./progress.js";
 import { goalText, speedText, farText } from "./units.js";
 
@@ -80,6 +81,7 @@ const BADGES = [
   ["🎳", "Strike", "Knock over all 10 pins in one go in an open map", () => total("strike"), 1], ["🔨", "Wrecking Ball", "Knock over 300 things in the open maps", () => total("smash"), 300],
   ["🏃", "Long Haul", () => `Drive ${goalText(15)} in one marathon`, () => total("marathonKm"), 15, goalOf],
   ["🥊", "Last One Standing", "Win 5 rounds in one knockout", () => total("knockRounds"), 5],
+  ["🌪️", "Slide Show", "Win a drift medal on 6 tracks", () => Object.values(driftBests()).filter(driftMedal).length, 6],
   ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1], ["🏷️", "Untouchable", "Win a game of tag", () => total("tagWins"), 1], ["🛸", "Pathfinder", "Find all 72 gold wheels in the open maps", wheels, 72]
 ];
 export const badges = () => BADGES.map(([icon, name, how, have, n, show = Math.floor]) => ({ far: n === 1 ? "" : ` (${String(show(Math.min(n, have()))).split(" ")[0]} of ${show(n)})`, icon, name, how: how.call ? how() : how, n, have: Math.min(n, have()), won: have() >= n }));

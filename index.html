@@ -47,6 +47,8 @@
   <div id="turn"></div>
   <div id="msg" aria-live="polite"></div>
   <div id="toast" aria-live="polite"></div>
+  <!-- A drift run's chain: the points at risk and what they are multiplied by (src/driftrun.js). -->
+  <div id="chain" aria-hidden="true" hidden><span id="chainPoints"></span> <b id="chainTimes"></b></div>
   <div id="event"></div>
   <div id="tip" aria-live="polite"></div>
   <!-- The driving lesson's current step (src/lesson.js). -->
@@ -76,7 +78,7 @@
   <div class="modes" role="group" aria-label="Ways to play">
     <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>18 roads, by day, night or storm</small></button>
     <button data-go="maps"><b>Free roam</b> <small>Three open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button>
-    <button id="endlessOpen"><b>Challenges</b> <small>Marathon and knockout</small></button><button id="buildOpen"><b>Build a track</b> <small>Race it and share it</small></button>
+    <button id="endlessOpen"><b>Challenges</b> <small>Marathon, knockout, drift</small></button><button id="buildOpen"><b>Build a track</b> <small>Race it and share it</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals and records</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
   <p class="fine">For ages 13 and up. No account needed. <a href="guide.html">How to play</a></p>
@@ -88,7 +90,7 @@
 <!-- The permanent tracks. The list itself is TOUR in src/places.js. -->
 <section class="screen" id="tour"><div class="panel wide">
   <h2>All tracks</h2>
-  <div class="row toggles" role="group" aria-label="Versions"><button id="tourMirror" aria-pressed="false">🪞 Mirrored</button><button id="tourNight" aria-pressed="false">🌃 Night</button><button id="tourStorm" aria-pressed="false">⛈️ Storm</button></div>
+  <div class="row toggles" role="group" aria-label="Versions"><button id="tourMirror" aria-pressed="false">🪞 Mirrored</button><button id="tourNight" aria-pressed="false">🌃 Night</button><button id="tourStorm" aria-pressed="false">⛈️ Storm</button><button id="tourDrift" aria-pressed="false">🌀 Drift</button></div>
   <p id="tourCount"></p>
   <div id="tourList" role="group" aria-label="Tracks"></div>
   <div class="row"><button data-go="title">Back</button></div>
@@ -127,10 +129,11 @@
 <!-- The challenges that go on until you lose. The rules are in src/marathon.js and src/knockout.js. -->
 <section class="screen" id="endless"><div class="panel">
   <h2>Challenges</h2>
-  <p>Both go on until you lose, and get harder as you go.</p>
+  <p>Marathon and Knockout go on until you lose. Drift runs have medals on every track.</p>
   <div class="modes" role="group" aria-label="Challenges">
     <button id="marathonGo" class="wide"><b>Marathon</b> <small>One track after another against a clock that runs down. Checkpoints and passing cars add time.</small></button>
     <button id="knockGo" class="wide"><b>Knockout</b> <small>The last car is out at checkpoint 2, at checkpoint 4 and at the finish. Win and the next round is faster.</small></button>
+    <button id="slideGo" class="wide"><b>Drift run</b> <small>No rivals and no hurry. Slide for points, and link your slides to multiply them.</small></button>
   </div>
   <p id="endlessBest"></p>
   <div class="row"><button data-go="title">Back</button></div>
@@ -142,8 +145,9 @@
   <p class="big" id="overKm"></p>
   <p id="overStage"></p>
   <p id="overBest"></p>
+  <ul id="overMedals" class="medals" aria-label="Medal scores"></ul>
   <ul id="overNews" class="news" aria-label="Goals and badges" hidden></ul>
-  <div class="row stay"><button class="primary" id="overAgain">Go again</button><button id="overShare">Share result</button><button data-go="title">Menu</button></div>
+  <div class="row stay"><button class="primary" id="overAgain">Go again</button><button id="overShare">Share result</button><button id="overTracks" hidden>All tracks</button><button data-go="title">Menu</button></div>
 </div></section>
 
 <!-- Between two goes when taking turns: who is next, the times on this track and the points. -->

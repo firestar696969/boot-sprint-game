@@ -30,6 +30,7 @@
  *   lesson.js   the driving lesson
  *   marathon.js track after track against the clock
  *   knockout.js rounds where the last car goes out at every other checkpoint
+ *   driftrun.js any track driven for drift points
  *   turns.js    taking turns on one screen: whose go it is and the points
  *   progress.js daily streak, times per stretch, "race my time" links, the result to share
  *   tag.js      the rules of tag in the open maps, and bots.js: the computer drivers who play it
@@ -61,7 +62,7 @@ import { makeBots } from "./bots.js";
 import { packGhost, unpackGhost } from "./ghostlink.js";
 import { makeCar, paintRims, repaint, pickDetail } from "./car.js";
 import { PATTERNS } from "./paint.js";
-import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName, RIMS } from "./garage.js";
+import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName, rankOf, RIMS } from "./garage.js";
 import { makeRivals, planRivals, matchPace, driveRivals, seat } from "./rivals.js";
 import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards, cupInfo, WEEK, WEEK_STARS } from "./cups.js";
 import { makePodium } from "./podium.js";
@@ -78,6 +79,7 @@ import { makeCoach } from "./coach.js";
 import { makeLesson } from "./lesson.js";
 import { makeBuilder } from "./builder.js";
 import { newKnockout, nextRound, setPace, gateAhead, cutsAt, carsLeft, judge, makeWarnings } from "./knockout.js";
+import { newDriftRun, slideOn, bank, lose, times, GAP, DRIFT_MEDALS, driftMedal, driftBests, saveDrift } from "./driftrun.js";
 import { newMarathon, nextStage, stretch, addTime, far as gone, AHEAD, CRUISE, PASS } from "./marathon.js";
 import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTrack, table } from "./turns.js";
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
@@ -197,7 +199,8 @@ let lesson = null;                                       // the driving lesson, 
 let party = null; const partyCars = new Map();           // taking turns on one screen (turns.js), and everyone's ghost car
 let marathon = null;                                     // the marathon being driven (marathon.js), or null
 let knock = null; const warnings = makeWarnings(scene);  // the knockout being driven (knockout.js), or null, and its red signs
-const noRivals = () => !!(room || lesson || party);      // computer cars stay home when friends play and in the lesson
+let slides = null;                                       // the drift run being driven (driftrun.js), or null
+const noRivals = () => !!(room || lesson || party || slides);   // computer cars stay home when friends play, in the lesson and in drift runs
 const rivalsNow = () => noRivals() ? [] : rivals;
 // Friends who are on the same track as you, and whose position has arrived.
 // say() puts a big message in the middle of the screen for a moment.
@@ -260,7 +263,7 @@ const podium = makePodium(scene);
 // their place in CARS and PAINTS, so new ones must be added at the end of those lists.
 let guest = null;
 function inviteGhost() {
-  const g = challenge?.id === track.id ? challenge.ghost : null, kind = Object.keys(CARS)[g?.car], colour = Object.keys(PAINTS)[g?.paint];
+  const g = !slides && challenge?.id === track.id ? challenge.ghost : null, kind = Object.keys(CARS)[g?.car], colour = Object.keys(PAINTS)[g?.paint];
   if (guest) { scene.remove(guest.car); guest = null; }
   const path = kind && colour && unpackGhost(g.run, challenge.time, track); if (!path) return;
   guest = { path, colour, car: makeCar(PAINTS[colour], true, kind) }; scene.add(guest.car);
@@ -273,15 +276,16 @@ function start(id) {
   if (party && id !== trackNow(party)) endParty();
   if (marathon && id !== marathon.id) marathon = null;
   if (knock && id !== knock.id) knock = null;
+  if (slides) slides = id === slides.id ? newDriftRun(id) : null;
   if (id !== tag.map) stopTag();                        // drove off somewhere else
   for (const r of rivals) r.form = cup ? formOf(cup, r) : 1;
   if (!cup && !marathon && !knock && !track.roam && matched) matchPace(rivals, store.get("pace") ?? 1.2, store.get(bestKey(id))?.time);
   podium.hide(); inviteGhost(); cutFilm(); raceNo++; setLesson(id === "lesson");
-  best = track.roam || marathon || knock ? null : party ? leader(party) : store.get(bestKey(id)); run = { boosts: 0, crashes: 0 }; $("#split").textContent = ""; rec = []; tape = []; hits = []; splits = []; clock = 0; count = track.roam || lesson || marathon?.stage > 1 ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
+  best = track.roam || marathon || knock || slides ? null : party ? leader(party) : store.get(bestKey(id)); run = { boosts: 0, crashes: 0 }; $("#split").textContent = ""; rec = []; tape = []; hits = []; splits = []; clock = 0; count = track.roam || lesson || marathon?.stage > 1 ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
   place(track.roam ? 0 : track.start - 3); fx.clear(); if (!track.roam) driveRivals(rivals, track, 0); resetHazards(); confetti = 0;
   for (const r of rivals) { if (!track.roam) r.car.visible = !noRivals(); r.ahead = false; }
   state = "race"; show(null);
-  $("#where").textContent = track.roam ? "" : (cup ? `Race ${cup.race + 1} of ${cupInfo(cup).tracks.length}: ` : knock ? `Round ${knock.round}: ` : party ? `${seatNow(party)}'s turn: ` : "") + track.name + extrasOf(track);
+  $("#where").textContent = track.roam ? "" : (cup ? `Race ${cup.race + 1} of ${cupInfo(cup).tracks.length}: ` : knock ? `Round ${knock.round}: ` : slides ? "Drift run: " : party ? `${seatNow(party)}'s turn: ` : "") + track.name + extrasOf(track);
   if (track.roam) { track.moved(); say("Find the gold wheels", 2.2); } else if (marathon?.stage > 1) say(`Stage ${marathon.stage}`, 1.6); else if (!lesson) say("3", 1);
   if (marathon) paceMarathon();
   if (knock) { setPace(knock, rivals); warnings.show(track); } else warnings.hide();
@@ -308,6 +312,7 @@ function putAt(x, z, h) {
 // Put the car back after a crash or a wrong turn (the R key). Your nitro is kept.
 function respawn() {
   const { nitro, x, z } = P;
+  loseChain();
   if (track.roam) {                                        // back to the closest road
     const q = track.nearestRoad(x, z); putAt(q.x, q.z, q.h);
   } else place(lastCp);
@@ -345,6 +350,7 @@ const ordinal = n => n + (["th", "st", "nd", "rd"][n] || "th");
 // The closest rival ahead of you, or if you are leading, the closest one behind.
 function gapText() {
   if (room) return "";
+  if (slides) return "";
   if (marathon) return farText(gone(marathon, track, P.i));
   if (party) { const top = leader(party); return top ? `${top.seat}: ${fmt(top.time)}` : ""; }
   const ahead = rivals.filter(r => r.i > P.i).sort((a, b) => a.i - b.i)[0];
@@ -598,6 +604,7 @@ function step(dt) {
       const noseIn = side * (Math.sin(P.h) * q.r.x + Math.cos(P.h) * q.r.z) > .05;
       if (hit > 7 && noseIn) P.h += diff * .7;              // a real impact knocks the car straight
       else if ((noseIn || speed < 8) && (gas || speed > 8)) P.h += Math.sign(diff) * Math.min(Math.abs(diff), 2.8 * dt);
+      if (hit > 7 && slides) saveChain();
       if (hit > 9 && P.scrape <= 0) { beep(110, .12); shake = Math.min(.5, hit / 40); }
       if (hit > 22 && P.drifting) endDrift(false);
     }
@@ -627,7 +634,7 @@ function step(dt) {
     const d = Math.hypot(hz.x - P.x, hz.z - P.z), level = P.y - hz.y < 1.6;
     if (!hz.hit && level && d < 2.3) {                       // a crash costs speed, but not the race
       hz.hit = true; hz.fly = { x: P.vx * .7, y: 9, z: P.vz * .7 }; hits.push({ at: clock, hz, fly: { ...hz.fly } });
-      const keep = CARS[model].tough ? .85 : .55; P.vx *= keep; P.vz *= keep; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); beep(70, .35, .14); buzz(60);
+      const keep = CARS[model].tough ? .85 : .55; P.vx *= keep; P.vz *= keep; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); beep(70, .35, .14); buzz(60); loseChain();
     } else if (!hz.hit && !hz.passed && P.i > hz.i) {
       hz.passed = true;
       if (level && d < 4.2 && Math.hypot(P.vx, P.vz) > 30) {
@@ -659,12 +666,14 @@ function step(dt) {
   }
 
   if (knock && !knock.over && knockStep(dt)) return;       // over the line first
+  if (slides) { slideOn(slides, P, dt); if (slides.gap > GAP) saveChain(); }
   // Checkpoints, with the time difference against your best.
   if (lesson) {
     if (bi >= track.cps[cpNext]) lastCp = track.cps[cpNext++];
     lesson.update(dt, { speed: Math.hypot(P.vx, P.vz), steer: P.steer, drifting: P.drifting }, P, { touch, auto, pad: padOn });
     if (state !== "race") return;                          // that was the last step
   } else if (cpNext < track.cps.length && bi >= track.cps[cpNext]) {
+    if (slides) { lastCp = track.cps[cpNext++]; splits.push(clock); beep(780); return; }
     if (knock) {
       lastCp = track.cps[cpNext++]; splits.push(clock); beep(780); if (!knock.over && knock.told !== clock) say(cutsAt(cpNext - 1) ? "You are through!" : "LAST CAR OUT NEXT", 1.6); return;
     }
@@ -686,7 +695,7 @@ function step(dt) {
 
   // Record the car 20 times a second so it can be replayed as the ghost.
   const k = Math.floor(clock * 20); while (rec.length <= k) { rec.push([+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), +heading().toFixed(3)]); tape.push(tapeRow(P, sus, rivals)); }
-  if (bi >= track.finish) lesson ? lapLesson() : knock ? endKnockout() : finish();
+  if (bi >= track.finish) lesson ? lapLesson() : knock ? endKnockout() : slides ? endSlides() : finish();
 }
 
 // What makes this version of the track special, for after its name: ", mirrored, rain" or nothing.
@@ -874,12 +883,11 @@ function passStage() {
 // The clock ran out and the car has rolled to a stop.
 function endMarathon() {
   const km = gone(marathon, track, P.i), was = total("marathonKm"), better = km > was; most("marathonKm", km); most("marathonStage", marathon.stage);
-  state = "done"; filmWait = 1e9; if (better) confetti = 1.6;
-  $("#overTitle").textContent = "Time's up"; $("#overAgain").textContent = "Go again"; $("#overShare").hidden = false;
-  $("#overKm").textContent = farText(km, 2); $("#overStage").textContent = `You reached stage ${marathon.stage}, ${track.name}.`;
-  $("#overBest").textContent = better ? (was ? `New best, ${farText(km - was, 2)} further` : "Your first marathon. Now try to beat it.") : `Your best is ${farText(was, 2)}, on stage ${total("marathonStage")}.`;
+  if (better) confetti = 1.6;
+  overScreen("Time's up", farText(km, 2), `You reached stage ${marathon.stage}, ${track.name}.`,
+    better ? (was ? `New best, ${farText(km - was, 2)} further` : "Your first marathon. Now try to beat it.") : `Your best is ${farText(was, 2)}, on stage ${total("marathonStage")}.`);
   lastShare = `${CONFIG.gameName} marathon: ${farText(km, 2)}, stage ${marathon.stage}\nHow far can you get?\n${challengeLink("", 0).split("#")[0]}`;
-  $("#overShare").textContent = "Share result"; reward("#overNews"); show("over"); [523, 440, 392].forEach((n, i) => setTimeout(() => beep(n, .25), i * 150));
+  [523, 440, 392].forEach((n, i) => setTimeout(() => beep(n, .25), i * 150));
 }
 
 /* ---------- knockout (knockout.js) ---------- */
@@ -898,22 +906,48 @@ function knockStep(dt) {
   if (out === "you") { knock.over = 2; P.boost = 0; say("KNOCKED OUT", 2); beep(196, .5, .1); return false; }
   say(`${out.name} is out!`, 1.6); beep(660, .12); setTimeout(() => beep(880, .2), 120); return false;
 }
-// The screen after a round. It is the marathon's, with other words.
-function knockScreen(title, big, note, best) {
+// The screen after a marathon, a knockout round or a drift run: a heading, the result, and two lines about it.
+function overScreen(title, big, note, best) {
   state = "done"; filmWait = 1e9; warnings.hide();
   $("#overTitle").textContent = title; $("#overKm").textContent = big; $("#overStage").textContent = note; $("#overBest").textContent = best;
-  $("#overAgain").textContent = knock.won ? "Next round" : "Go again"; $("#overShare").hidden = knock.won; $("#overShare").textContent = "Share result"; reward("#overNews"); show("over");
+  $("#overAgain").textContent = knock?.won ? "Next round" : "Go again"; $("#overShare").hidden = !!knock?.won; $("#overShare").textContent = "Share result";
+  $("#overMedals").replaceChildren(); $("#overTracks").hidden = !slides; reward("#overNews"); show("over");
 }
 function wonRound() {
   const was = total("knockRounds"); knock.won = true; add("races"); add("wins"); add("knockWins"); most("knockRounds", knock.round); confetti = 1.6;
-  knockScreen(`Round ${knock.round} won`, fmt(clock), `The last car running on ${track.name}. The next round is a little faster.`, knock.round > was ? (was ? "That is your best knockout so far." : "") : `Your best is ${was} ${was === 1 ? "round" : "rounds"}.`);
+  overScreen(`Round ${knock.round} won`, fmt(clock), `The last car running on ${track.name}. The next round is a little faster.`, knock.round > was ? (was ? "That is your best knockout so far." : "") : `Your best is ${was} ${was === 1 ? "round" : "rounds"}.`);
   [523, 659, 784].forEach((n, i) => setTimeout(() => beep(n, .2), i * 130));
 }
 function endKnockout() {
   const wins = knock.round - 1, best = total("knockRounds"), rounds = n => `${n} ${n === 1 ? "round" : "rounds"}`; add("races");
   lastShare = `${CONFIG.gameName} knockout: ${rounds(wins)} won\nHow long can you stay in?\n${challengeLink("", 0).split("#")[0]}`;
-  knockScreen("Knocked out", `${rounds(wins)} won`, `You went out ${ordinal(carsLeft(knock))} in round ${knock.round}, on ${track.name}.`, best > wins ? `Your best is ${rounds(best)}.` : best ? "That equals your best." : "Win a round and the next one is a little faster.");
+  overScreen("Knocked out", `${rounds(wins)} won`, `You went out ${ordinal(carsLeft(knock))} in round ${knock.round}, on ${track.name}.`, best > wins ? `Your best is ${rounds(best)}.` : best ? "That equals your best." : "Win a round and the next one is a little faster.");
   [523, 440, 392].forEach((n, i) => setTimeout(() => beep(n, .25), i * 150));
+}
+
+/* ---------- drift runs (driftrun.js) ---------- */
+function startSlides(id) { slides = newDriftRun(id); start(id); }
+// The chain is over, after a rail or too long without a slide: its points are safe.
+function saveChain() {
+  const got = bank(slides); if (got) { say(`+${got.toLocaleString("en")}`, .9); beep(880, .1); }
+}
+// Hit a barrier, or went back to a checkpoint: whatever wasn't safe yet is gone.
+function loseChain() {
+  if (!slides || state !== "race") return;
+  const gone = lose(slides); if (gone) { say(`CHAIN LOST  −${gone.toLocaleString("en")}`, 1.2); beep(150, .25); }
+}
+function endSlides() {
+  saveChain(); const was = driftBests()[slides.id] || 0, { score } = slides, medal = driftMedal(score), next = [...DRIFT_MEDALS].reverse().find(([, n]) => n > score), n = v => v.toLocaleString("en");
+  saveDrift(slides); most("driftScore", score); most("driftChain", slides.top); add("races");
+  state = "done"; filmWait = 1e9; if (medal && score > was) confetti = 1.6;
+  overScreen(medal ? `${medal} drift medal` : "Drift run", n(score), `points on ${track.name}${extrasOf(track)}. ${slides.top ? `Your best chain was ${n(slides.top)}.` : "Drift through the bends to score."}`,
+    [score > was ? (was ? `New best, ${n(score - was)} more.` : "") : `Your best here is ${n(was)}.`, next && `${n(next[1] - score)} more for ${next[0].toLowerCase()}.`].filter(Boolean).join(" "));
+  $("#overMedals").replaceChildren(...DRIFT_MEDALS.map(([name, pts]) => medalBox({ medal: name }, score >= pts, `${name}
+${n(pts)}`)));
+  lastShare = `${CONFIG.gameName} drift run: ${n(score)} points on ${track.name}${medal ? `, ${medal.toLowerCase()} medal` : ""}
+Can you slide further?
+${challengeLink("", 0).split("#")[0]}`;
+  (medal ? [523, 659, 784] : [523, 440]).forEach((f, i) => setTimeout(() => beep(f, .2), i * 130));
 }
 
 /* ---------- taking turns on one screen (turns.js) ---------- */
@@ -1330,9 +1364,13 @@ function draw(dt, now) {
   const kmh = Math.round(speed * 3.6);
   $("#speed").textContent = Math.round(speedNumber(speed * 3.6));
   $("#gear").textContent = tach.draw(kmh, boosting, dt);
-  $("#place").textContent = track.roam ? track.count() : marathon ? `Stage ${marathon.stage}` : knock ? `${ordinal(position())} of ${carsLeft(knock)}` : ordinal(position());
+  $("#place").textContent = track.roam ? track.count() : slides ? `${slides.score.toLocaleString("en")} points` : marathon ? `Stage ${marathon.stage}` : knock ? `${ordinal(position())} of ${carsLeft(knock)}` : ordinal(position());
   const last = !!knock && state === "race" && count <= 0 && position() === carsLeft(knock); $("#partsChip").classList.toggle("last", last);
   if (knock && state === "race" && !knock.over) { $("#split").textContent = `${gateAhead(track, P.i) < track.finish ? "Cut" : "Finish"} in ${nearText(Math.max(0, gateAhead(track, P.i) - P.i) * STEP, 10)}`; $("#split").className = last ? "loss" : "gain"; }
+  // The chain of a drift run, near the car. It fades while you are not sliding, to show how soon it ends.
+  const chain = slides && state === "race" && slides.chain >= 1; $("#chain").hidden = !chain;
+  if (chain) { $("#chainPoints").textContent = Math.round(slides.chain).toLocaleString("en"); $("#chainTimes").textContent = `×${times(slides)}`; $("#chain").dataset.n = times(slides); $("#chain").style.opacity = clamp(1.15 - slides.gap / GAP, .25, 1); }
+  if (slides && state === "race") { const to = [...DRIFT_MEDALS].reverse().find(([, n]) => n > slides.score); $("#split").textContent = to ? `${to[0]} ${to[1].toLocaleString("en")}` : "Gold!"; $("#split").className = to ? "" : "gain"; }
   if ((gapWait -= dt) <= 0) { gapWait = .2; $("#gap").textContent = state === "race" && count <= 0 && !track.roam ? gapText() : ""; }
   $("#progress").style.width = clamp((P.i - track.start) / (track.finish - track.start), 0, 1) * 100 + "%";
   // The NITRO tank, and how to use it once there is enough for a press.
@@ -1409,7 +1447,7 @@ function titleLines() {
   $("#toToday").hidden = !theirs || track.id === today();
 }
 // Back to the title screen, with the track sitting behind the menu. Pause and resume below.
-function goMenu() { stopTag(); cutFilm(); saveCounts(); state = "menu"; cup = null; marathon = knock = null; warnings.hide(); endParty(); setLesson(false); podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
+function goMenu() { stopTag(); cutFilm(); saveCounts(); state = "menu"; cup = null; marathon = knock = slides = null; warnings.hide(); endParty(); setLesson(false); podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
 const pause = () => { if (state !== "race") return; saveCounts(); state = "paused"; for (const k in keys) keys[k] = false; $("#tagGo").hidden = !track.roam || (tag.on && !!room); $("#tagGo").textContent = tag.on ? "New game of tag" : "Play tag"; $("#restart").hidden = tag.on; $("#events").classList.toggle("off", tag.on); show("pause"); };   // (false counts as 0 for "axis")
 const resume = () => { if (state === "paused") { state = "race"; show(null); } };
 
@@ -1552,7 +1590,7 @@ function showRecords() {
   $("#goalList").replaceChildren(...goals().map(g => { const li = el("li", `${g.done ? "⭐" : "☆"} ${g.text} `); li.append(el("small", g.done ? "Done" : g.far), bar(g.have, g.n, g.text)); return li; }));
   const mins = t => t < 60 ? `${t.toFixed(0)} s` : t < 3600 ? `${Math.floor(t / 60)} min` : `${(t / 3600).toFixed(1)} h`;
   $("#totals").replaceChildren(...[["Races", total("races")], ["First places", total("wins")], ["Distance", farText(total("km"), total("km") < 10 ? 1 : 0)], ["Time driving", mins(total("secs"))], ["Top speed", speedText(total("top"))],
-    ["Longest drift", `${total("longDrift").toFixed(1)} s`], ["Longest jump", `${total("longAir").toFixed(1)} s`], ["Near misses", total("near")], ["Rivals passed", total("passed")], ["Things knocked over", total("smash")], ["Strikes", total("strike")], ["Longest marathon", farText(total("marathonKm"))], ["Best knockout", total("knockRounds")]].map(([k, v]) => { const li = el("li", ""); li.append(el("b", v), el("small", k)); return li; }));
+    ["Longest drift", `${total("longDrift").toFixed(1)} s`], ["Longest jump", `${total("longAir").toFixed(1)} s`], ["Near misses", total("near")], ["Rivals passed", total("passed")], ["Things knocked over", total("smash")], ["Strikes", total("strike")], ["Longest marathon", farText(total("marathonKm"))], ["Best knockout", total("knockRounds")], ["Best drift run", total("driftScore").toLocaleString("en")]].map(([k, v]) => { const li = el("li", ""); li.append(el("b", v), el("small", k)); return li; }));
   const got = badges(); $("#badgeCount").textContent = `Badges: ${got.filter(b => b.won).length} of ${got.length}`;
   $("#badges").replaceChildren(...got.map(b => { const li = el("li", "", b.won ? "won" : ""); li.append(el("i", b.icon), el("b", b.name), el("small", b.how + (b.won ? "" : b.far)), el("small", b.won ? "Earned" : "Not yet", "sr")); return li; }));
   // Best runs: the permanent tracks in order, then the daily ones, newest first.
@@ -1569,22 +1607,26 @@ function showRecords() {
 }
 // The Tracks screen: a card for each permanent track, with its shape, your medal and your time.
 // The two switches at the top change every track to its mirrored or stormy version, each with its own times.
-let mirrored = false, weather = "";                      // weather: "s" for storms, "n" for night
+let mirrored = false, weather = "", sliding = false;     // weather: "s" for storms, "n" for night. sliding = drive them for drift points
 const version = () => (mirrored ? "m" : "") + weather;
 $("#tourMirror").onclick = () => { mirrored = !mirrored; showTour(); };
+$("#tourDrift").onclick = () => { sliding = !sliding; showTour(); };
+$("#slideGo").onclick = $("#overTracks").onclick = () => { if (room) leaveRoom(); sliding = true; showTour(); show("tour"); };
 for (const [button, s] of [["#tourNight", "n"], ["#tourStorm", "s"]]) $(button).onclick = () => { weather = weather === s ? "" : s; showTour(); };
 function showTour() {
-  const all = tourMedals(), won = Object.fromEntries(TOUR.map((_, k) => `tour-${k + 1}${version()}`).filter(id => all[id]).map(id => [id, all[id]]));
+  if (room) sliding = false;
+  $("#tourDrift").hidden = !!room; $("#tourDrift").ariaPressed = String(sliding);
+  const scores = driftBests(), all = sliding ? Object.fromEntries(Object.entries(scores).map(([id, s]) => [id, rankOf(driftMedal(s))])) : tourMedals(), won = Object.fromEntries(TOUR.map((_, k) => `tour-${k + 1}${version()}`).filter(id => all[id]).map(id => [id, all[id]]));
   $("#tourMirror").ariaPressed = String(mirrored); $("#tourNight").ariaPressed = String(weather === "n"); $("#tourStorm").ariaPressed = String(weather === "s");
-  $("#tourCount").textContent = `Medals on ${Object.keys(won).length} of ${TOUR.length} tracks, ${Object.values(won).filter(r => r === 3).length} of them gold.`;
+  $("#tourCount").textContent = `Medals on ${Object.keys(won).length} of ${TOUR.length} tracks, ${Object.values(won).filter(r => r === 3).length} of them gold.${sliding ? ` Drive alone and slide for points: ${[...DRIFT_MEDALS].reverse().map(([name, n]) => `${name.toLowerCase()} ${n.toLocaleString("en")}`).join(", ")}.` : ""}`;
   $("#tourList").replaceChildren(...TOUR.map(([name, place], k) => {
     const id = `tour-${k + 1}${version()}`, b = document.createElement("button"), best = store.get(bestKey(id)), medal = medalName(won[id]);
     const pic = document.createElement("canvas"), text = document.createElement("span"), info = document.createElement("small");
     pic.width = pic.height = 96; pic.ariaHidden = "true"; sketch(pic, id);
-    text.textContent = `${lookOf({ place, storm: weather === "s" }).emoji} ${name}`; info.textContent = best ? `${medal ? PACE[medal] + " " : ""}${fmt(best.time)}` : "Not raced yet";
+    text.textContent = `${lookOf({ place, storm: weather === "s" }).emoji} ${name}`; info.textContent = sliding ? (scores[id] ? `${medal ? PACE[medal] + " " : ""}${scores[id].toLocaleString("en")}` : "No score yet") : best ? `${medal ? PACE[medal] + " " : ""}${fmt(best.time)}` : "Not raced yet";
     b.type = "button"; b.className = "trackpick"; b.append(pic, text, " ", info);
     b.ariaLabel = `${text.textContent} ${info.textContent}, ${BIOMES[place].label}${medal ? `, ${medal.toLowerCase()} medal` : ""}`;   // starts with the words on the button, for voice control
-    b.onclick = () => { room?.go(id); start(id); };
+    b.onclick = () => { if (sliding) return startSlides(id); slides = null; room?.go(id); start(id); };
     return b;
   }));
 }
@@ -1955,4 +1997,4 @@ requestAnimationFrame(frame);
 if (/^https?:$/.test(location.protocol) && location.hash !== "#test") navigator.serviceWorker?.register("sw.js").catch(() => { /* not allowed here: the game still works online */ });
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw, moveFocus, tag: { get it() { return tag.it; }, get on() { return tag.on; }, get left() { return tag.left; }, players: () => playersHere(performance.now()), frame: dt => tagFrame(dt, performance.now()) } };
+if (location.hash === "#test") window.__bs = {  get slides() { return slides; }, startSlides, times, keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw, moveFocus, tag: { get it() { return tag.it; }, get on() { return tag.on; }, get left() { return tag.left; }, players: () => playersHere(performance.now()), frame: dt => tagFrame(dt, performance.now()) } };

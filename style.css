@@ -437,3 +437,13 @@ body.lesson #msg { top:42%; }
 @media (max-height:480px) and (min-width:481px) { #lesson { top:6px; padding:5px 14px; } #lesson span { font-size:15px; } body.touch #lesson { left:116px; right:196px; width:auto; transform:none; } body.lesson.touch #msg { top:110px; } }
 .callout button { margin-left:8px; }
 @media (max-width:480px) { .callout button { margin:8px 0 0; } }
+/* The chain in a drift run: points at risk, and the multiplier, which warms up as it grows. */
+#chain { position:absolute; bottom:min(26%, 190px); left:50%; transform:translateX(-50%); color:#fff; font-style:italic; font-weight:900; font-size:30px; font-variant-numeric:tabular-nums; text-shadow:0 2px 8px rgba(0,0,0,.7); white-space:nowrap; }
+#chain[hidden] { display:none; }
+#chain b { display:inline-block; padding:0 9px; margin-left:4px; color:#10141c; background:#cfe4ff; text-shadow:none; transform:skewX(-8deg); }
+#chain[data-n="2"] b { background:#ffe27a; }
+#chain[data-n="3"] b { background:#ffc23d; }
+#chain[data-n="4"] b { background:#ff9a3d; }
+#chain[data-n="5"] b { background:#ff7a5c; }
+@media (max-width:480px) { body.touch #chain { bottom:264px; font-size:24px; } }
+@media (max-height:480px) { #chain { bottom:112px; font-size:22px; } }
