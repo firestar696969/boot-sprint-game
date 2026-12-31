@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Smoother on phones and slow computers
+
+- The game asks the graphics chip for about 160 things per picture instead of about 400. Signs, barriers, lamps and boost pads are now drawn together, and rivals far down the road use a simple copy of the car.
+- The automatic graphics setting has more steps, can also draw a little less sharply, remembers what worked on your device for a week, and leaves the picture alone when the device simply holds every page to 30 pictures a second.
+- The pause screen rests instead of drawing at full speed, which saves battery.
+
 ## 2026-12-31: A guide
 
 - A how-to-play page with pictures: controls for keyboard, phone and controller, drifting, every track, cup and car, the open maps and common questions. It also gives search engines something to read.

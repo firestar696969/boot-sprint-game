@@ -17,6 +17,7 @@
  *   traffic.js  other cars in the open maps, and duels with the rivals
  *   effects.js  smoke, dust, flames, tyre marks, speed lines
  *   graphics.js Low/Medium/High settings, shadows, glow, reflections
+ *   tuner.js    finds the best automatic graphics setting for this device
  *   minimap.js  the little map in the corner
  *   audio.js    engine and sound effects
  *   music.js    the music, played live by code
@@ -44,7 +45,7 @@ import { buildWorld } from "./world.js";
 import { newCode, readCode, MAX_PLAYERS, LINES } from "./codes.js";
 import { makeMarks } from "./marks.js";
 import { packGhost, unpackGhost } from "./ghostlink.js";
-import { makeCar, paintRims } from "./car.js";
+import { makeCar, paintRims, repaint, pickDetail } from "./car.js";
 import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName, RIMS } from "./garage.js";
 import { makeRivals, planRivals, driveRivals, seat } from "./rivals.js";
 import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards } from "./cups.js";
@@ -772,7 +773,7 @@ function drawFriends(dt, now) {
   const here = new Set();
   for (const f of film && film !== "photo" ? [] : friendsHere()) {        // a replay is only your own race
     let c = friendCars.get(f.id);
-    if (c && c.userData.paint !== f.paint) { c.userData.skin.color.set(PAINTS[f.paint]); c.userData.paint = f.paint; }
+    if (c && c.userData.paint !== f.paint) { repaint(c, PAINTS[f.paint]); c.userData.paint = f.paint; }
     if (c && c.userData.kind !== f.car) { scene.remove(c); c = null; }   // they swapped cars
     if (!c) { c = makeCar(PAINTS[f.paint], false, f.car); c.userData.kind = f.car; c.userData.paint = f.paint; scene.add(c); friendCars.set(f.id, c); if (shownEnv) shine(c, shownEnv); c.position.set(f.p[0], f.p[1], f.p[2]); }
     const [x, y, z, h, vx, vz] = f.p, age = Math.min(.4, (now - f.seen) / 1000), tx = x + vx * age, tz = z + vz * age;
@@ -1014,6 +1015,8 @@ function draw(dt, now) {
   drawFriends(dt, performance.now());
   track.sky.position.set(camera.position.x, 0, camera.position.z);
   if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); });
+  for (const r of rivals) if (r.car.visible) pickDetail(r.car, camera);
+  for (const c of friendCars.values()) if (c.visible) pickDetail(c, camera);
   // Only draw nearby scenery, and keep the sun (and its shadows) over the car.
   // Scenery far behind, or lost in the haze ahead, is not drawn.
   for (const s of track.slices) s.visible = s.userData.z - P.z > -350 && s.userData.z - P.z < 750;
@@ -1519,16 +1522,16 @@ $("#tNitro").onclick = e => { if (e.detail === 0) fireNitro(); };     // keyboar
 $("#tReset").onclick = () => { if (state === "race" && count <= 0) respawn(); };
 
 /* ---------- slower computers and phones ---------- */
-// If racing stays under about 35 frames a second, step the graphics down. graphics.js
-// ignores this once the player has chosen their own settings.
+// Report the frame rate every 120 frames while racing, or every 3 seconds if that comes first.
+// If it stays low, graphics.js makes the picture simpler, unless the player has chosen their own
+// settings. After a change, the first 30 frames do not count, while the new picture gets ready.
 let frames = 0, spent = 0;
-// Check the frame rate every 120 frames while racing.
 function keepSmooth(dt) {
   if (state !== "race") return;
-  frames++; spent += dt;
-  if (frames < 120) return;
-  if (spent / frames > 1 / 35) gfx.slow();
-  frames = spent = 0;
+  if (++frames <= 0) return;
+  spent += Math.min(1, dt);
+  if (frames < 120 && spent < 3) return;
+  frames = gfx.report(frames / spent) ? -30 : 0; spent = 0;
 }
 
 /* ---------- optional frame rate readout (switched on in the Graphics screen) ---------- */
@@ -1547,7 +1550,7 @@ function countFrames(now) {
 // come. So a 60 Hz phone, a 144 Hz monitor and a struggling laptop all get exactly the same
 // steering, drift charge and race time. "late" is how far the picture is behind the newest step.
 const TICK = 1 / 120;
-let last = performance.now(), acc = 0, late = 0;
+let last = performance.now(), acc = 0, late = 0, pauseT = 0;
 // Where you and the rivals were one step ago, so the picture can be drawn part-way between steps.
 let was = null;
 const spots = rivals.map(r => ({ from: r.car.position.clone(), to: r.car.position.clone() }));
@@ -1571,8 +1574,8 @@ function drawSmooth(dt, now) {
 function frame(now) {
   // A very long frame (over a tenth of a second) slows the whole race for a moment instead of
   // making the car jump ahead.
-  const dt = Math.min(.1, (now - last) / 1000); last = now; acc += dt;
-  padOn = pollPad(); keepSmooth(dt); countFrames(now);
+  const real = (now - last) / 1000, dt = Math.min(.1, real); last = now; acc += dt;
+  padOn = pollPad(); keepSmooth(real); countFrames(now);
   while (acc >= TICK) { if (state === "race") tick(); acc -= TICK; }
   // A replay starts behind the results a moment after the finish (not with reduced motion on).
   if (state === "done" && !film && !room && !calm && (filmWait -= dt) < 0) rollFilm("back");
@@ -1581,7 +1584,9 @@ function frame(now) {
   else if (state !== "paused") drawSmooth(dt, now); else { engineSound(false, 0); score(); }
   if (msgT > 0 && (msgT -= dt) <= 0) $("#msg").textContent = "";
   if (toastT > 0 && (toastT -= dt) <= 0) $("#toast").textContent = "";
-  gfx.render();
+  // Nothing moves on the pause screen, so drawing it six times a second is enough. That keeps a
+  // phone cool and saves its battery.
+  if (state !== "paused" || film || (pauseT -= dt) <= 0) { gfx.render(); pauseT = 1 / 6; }
   requestAnimationFrame(frame);
 }
 tidy(); newBadges();            // badges already earned by an older save are not news
@@ -1594,4 +1599,4 @@ requestAnimationFrame(frame);
 if (/^https?:$/.test(location.protocol) && location.hash !== "#test") navigator.serviceWorker?.register("sw.js").catch(() => { /* not allowed here: the game still works online */ });
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer };
+if (location.hash === "#test") window.__bs = { keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw };

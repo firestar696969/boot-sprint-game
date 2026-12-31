@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
-import { clamp, mat, box, label, rng, hash, turnTo, softDot } from "./util.js";
+import { clamp, mat, box, signSheet, rng, hash, turnTo, softDot } from "./util.js";
 import { BIOMES, LAYOUTS, PLANTS, LANDMARKS, describe, stormy, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
 
 export const ROAD = 8;     // half the road width in metres
@@ -161,13 +161,15 @@ export function makeSky(biome, R) {
 }
 
 // Melt all the plain coloured boxes that never move (gantries, stands, sign posts) into one shape
-// per slice. Hundreds of little drawing jobs become a handful, which phones care about a lot.
-function bake(world, slice) {
+// per slice, and the same for the signs, lamps and boost pads, which each share one surface.
+// Hundreds of little drawing jobs become a handful, which phones care about a lot.
+function bake(world, slice, shared) {
   world.updateMatrixWorld(true);
-  const found = [];
+  const found = [], bright = new Set([lamp, ...shared]), flat = [];
   const walk = o => {
     if (o.userData.moving || o.userData.keep) return;
-    if (o.isMesh && !o.isInstancedMesh && o.material.isMeshLambertMaterial && !o.material.map && !o.material.vertexColors) found.push(o);
+    if (o.isMesh && bright.has(o.material)) flat.push(o);
+    else if (o.isMesh && !o.isInstancedMesh && o.material.isMeshLambertMaterial && !o.material.map && !o.material.vertexColors) found.push(o);
     o.children.forEach(walk);
   };
   walk(world);
@@ -187,6 +189,14 @@ function bake(world, slice) {
     const mesh = new THREE.Mesh(mergeGeometries(list), solid);
     mesh.castShadow = true; into.add(mesh); list.forEach(g => g.dispose());
   }
+  // The bright flat things: one shape per slice for each surface.
+  const piles = new Map();
+  for (const m of flat) {
+    const into = slice(at.setFromMatrixPosition(m.matrixWorld).z), key = into.id + "|" + m.material.id;
+    if (!piles.has(key)) piles.set(key, { into, material: m.material, list: [] });
+    piles.get(key).list.push(m.geometry.applyMatrix4(m.matrixWorld)); m.removeFromParent();
+  }
+  for (const { into, material, list } of piles.values()) { into.add(new THREE.Mesh(mergeGeometries(list), material)); list.forEach(g => g.dispose()); }
 }
 
 // Throw away the previous track (or the open map) so memory does not pile up.
@@ -473,6 +483,7 @@ export function buildTrack(scene, id, old) {
   for (let i = 0; i <= n; i += 2) for (const side of [-1, 1]) { const s = S[i], v = s.pos.clone().addScaledVector(s.r, side * (ROAD + 1.04)); v.y = (i && S[i - 1].lift > s.lift ? s.pos.y : s.y) + tilt(s, side * (ROAD + 1)) + .42; posts.push({ v, rot: Math.atan2(s.t.x, s.t.z) }); }
   scatter(cube(.12, 1.06, .16), mat(0x565d69), posts);
 
+  const signs = signSheet();
   // Gantries: steel frames over the road carrying the sponsors' signs.
   const gantry = (i, text, color, tall = 7.6) => {
     const s = S[i], g = new THREE.Group(), half = ROAD + 1.7; beside.push([i, 1, 3], [i, -1, 3]);
@@ -482,7 +493,7 @@ export function buildTrack(scene, id, old) {
     }
     for (const h2 of [tall - .2, tall + 2.1]) box(half * 2 + .55, .22, .3, 0x596170, 0, h2, .12, g);
     for (let x = -half + 1.2; x < half - 1; x += 2.4) { const brace = box(.12, 2.6, .12, 0x747d8d, x, tall + .95, .2, g); brace.rotation.z = (Math.round(x / 2.4) % 2 ? .75 : -.75); }
-    const face = label(text, ROAD * 2 - 1, 2.1, "#11141d", "#ffffff"); face.position.set(0, tall + .95, -.14); face.rotation.y = Math.PI; g.add(face);
+    const face = signs.sign(text, ROAD * 2 - 1, 2.1, "#11141d", "#ffffff"); face.position.set(0, tall + .95, -.14); face.rotation.y = Math.PI; g.add(face);
     box(ROAD * 2 - .7, .22, .12, color, 0, tall + 2.0, -.14, g); box(ROAD * 2 - .7, .22, .12, color, 0, tall - .1, -.14, g);
     for (const x of [-6, -2, 2, 6]) { const bulb = new THREE.Mesh(new THREE.BoxGeometry(.5, .14, .2), lamp); bulb.position.set(x, tall - .38, -.1); g.add(bulb); }
     g.position.set(s.pos.x, s.y, s.pos.z); g.lookAt(g.position.clone().add(s.t)); world.add(g);
@@ -529,7 +540,7 @@ export function buildTrack(scene, id, old) {
   const ring = () => { const t = new THREE.TorusGeometry(.55, .24, 5, 9); t.rotateX(Math.PI / 2); return t; };
   scatter(shape([[ring(), 0x17191f, 0, .25], [ring(), 0xe8ebf0, 0, .72], [ring(), 0x17191f, 0, 1.19]]), solid, tyres, { shadow: true });
   for (const { i, outside } of arrows) {
-    const s = S[i], face = label(s.curve > 0 ? "<<<" : ">>>", 3.2, 1.3, "#e5453b");
+    const s = S[i], face = signs.sign(s.curve > 0 ? "<<<" : ">>>", 3.2, 1.3, "#e5453b");
     face.position.copy(s.pos).addScaledVector(s.r, outside * (ROAD + 3.3)); face.position.y += 2.2 + tilt(s, outside * (ROAD + 1));
     face.rotation.y = Math.atan2(s.t.x, s.t.z) + Math.PI; world.add(face);
   }
@@ -540,7 +551,7 @@ export function buildTrack(scene, id, old) {
     if (inTunnel(i, 6)) continue;
     const s = S[i], side = k % 2 ? 1 : -1, g = new THREE.Group();
     box(.3, 4, .3, 0x2a2f38, -4, 2, 0, g); box(.3, 4, .3, 0x2a2f38, 4, 2, 0, g);
-    const face = label(slogans[k % slogans.length], 10, 2.8); face.position.set(0, 5.2, -.02); face.rotation.y = Math.PI; g.add(face);
+    const face = signs.sign(slogans[k % slogans.length], 10, 2.8); face.position.set(0, 5.2, -.02); face.rotation.y = Math.PI; g.add(face);
     box(10.2, 3, .1, 0x2a2f38, 0, 5.2, .07, g);
     g.position.copy(s.pos).addScaledVector(s.r, side * (ROAD + 7)); g.position.y -= 1.2;
     g.lookAt(g.position.clone().add(s.t)); world.add(g); beside.push([i, side, 5]);
@@ -569,22 +580,23 @@ export function buildTrack(scene, id, old) {
       const m = new THREE.Mesh(new THREE.ShapeGeometry(chevron), padMat);
       m.rotation.x = Math.PI / 2; m.position.z = a * 2 - 2; g.add(m);
     }
-    lie(g, i, off, .12); g.userData.moving = true;
+    lie(g, i, off, .12);
     pads.push({ i, x: g.position.x, z: g.position.z });
   }
 
   // 7. Obstacles: striped road barriers. Steer around them.
-  const hazards = [];
+  const stripes = [.65, 1.3].flatMap(y => [0, 1, 2, 3, 4, 5].map(n => [cube(.4, .42, .2), n % 2 ? 0xf7f4ee : 0xe0262c, -1 + n * .4, y, 0]));
+  const legs = [-1, 1].flatMap(x => [[cube(.14, 1.55, .14), 0x2a2f38, x, .78, .14], [cube(.3, .1, .8), 0x2a2f38, x, .05, .14], [cube(.22, .22, .22), 0xffb21f, x, 1.66, .14]]);
+  const hazards = [], barrier = shape([...stripes, ...legs]);
   for (let k = 0; k < 10; k++) {
     const i = along(.1 + k * .088 + R() * .02), s = S[i];
     if (S.slice(i - 25, i + 8).some(q => q.lift || q.tunnel) || cps.some(c => Math.abs(c - i) < 8)) continue;
-    const off = (s.curve > 0 ? -1 : s.curve < 0 ? 1 : R() < .5 ? 1 : -1) * (2.5 + R() * 3), g = new THREE.Group();
-    for (const y of [.65, 1.3]) for (let n = 0; n < 6; n++) box(.4, .42, .2, n % 2 ? 0xf7f4ee : 0xe0262c, -1 + n * .4, y, 0, g);
-    for (const x of [-1, 1]) { box(.14, 1.55, .14, 0x2a2f38, x, .78, .14, g); box(.3, .1, .8, 0x2a2f38, x, .05, .14, g); box(.22, .22, .22, 0xffb21f, x, 1.66, .14, g); }
+    const off = (s.curve > 0 ? -1 : s.curve < 0 ? 1 : R() < .5 ? 1 : -1) * (2.5 + R() * 3), g = new THREE.Mesh(barrier, solid); g.castShadow = true;
     g.position.copy(s.pos).addScaledVector(s.r, off); g.position.y = s.y + tilt(s, off); g.rotation.y = Math.atan2(s.t.x, s.t.z); g.userData.moving = true; world.add(g);
     hazards.push({ i, x: g.position.x, z: g.position.z, y: g.position.y, off, mesh: g });
   }
 
-  bake(world, slice);
+  signs.paint();
+  bake(world, slice, [padMat, signs.surface]);
   return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, mirror, wet, beside, world, sky, extra, slices: [...slices.values()] };
 }

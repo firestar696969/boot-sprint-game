@@ -2,13 +2,14 @@
 // effect and the reflections on the cars.
 //
 // Until the player touches a setting, the game picks one for the device and steps it down if
-// the race runs slowly. Once the player chooses, the game never changes it again.
+// the race runs slowly (tuner.js). Once the player chooses, the game never changes it again.
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { store } from "./util.js";
+import { makeTuner, stepsFor } from "./tuner.js";
 
 // sharp = the most screen pixels drawn per point, shadowSize = shadow detail.
 // detail = the extras that cost the most on small devices: the second row of trees, the full
@@ -37,6 +38,22 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
   let chosen = !!valid;                       // true once the player has picked something
   const settings = valid ? { ...preset(saved.level), ...Object.fromEntries(SWITCHES.map(k => [k, saved[k]])) } : preset(guess());
   let watcher = null;
+
+  // The automatic setting remembers what worked on this device for a week, then tries again.
+  const today = () => Math.floor(Date.now() / 864e5), KEEP = 7;
+  let tuner = null;
+  function startTuner() {
+    const steps = stepsFor(devicePixelRatio || 1), old = store.get("autogfx");
+    const kept = old && today() - old.day < KEEP ? steps.findIndex(([level, sharp]) => level === old.level && sharp === old.sharp) : -1;
+    const first = kept >= 0 ? kept : steps.findIndex(s => s[0] === guess());
+    const use = ([level, sharp]) => Object.assign(settings, preset(level), { sharp });
+    use(steps[first]);
+    // "settled" means changing the picture did not help last time, so there is nothing to look for.
+    tuner = kept >= 0 && old.settled ? null : makeTuner(steps, first, (step, settled) => {
+      use(step); store.set("autogfx", { level: step[0], sharp: step[1], settled, day: today() }); apply();
+    });
+  }
+  if (!valid) startTuner();
 
   let composer = null, env = null;
   function makeComposer() {
@@ -82,13 +99,9 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
     get match() { return SWITCHES.every(k => k === "shake" || settings[k] === PRESETS[settings.level][k]) ? settings.level : ""; },
     pick(level) { Object.assign(settings, PRESETS[level], { level }); save(); apply(); },
     toggle(key, on) { settings[key] = on; save(); apply(); },
-    automatic() { chosen = false; store.set("gfx", null); Object.assign(settings, preset(guess())); apply(); },
-    // Called when a race is running slowly. Only steps down while the setting is automatic.
-    slow() {
-      const next = { high: "medium", medium: "low" }[settings.level];
-      if (chosen || !next) return;
-      Object.assign(settings, preset(next)); apply();
-    },
+    automatic() { chosen = false; store.set("gfx", null); store.set("autogfx", null); startTuner(); apply(); },
+    // Told the frame rate during a race. Only changes the picture while the setting is automatic.
+    report(fps) { return !chosen && !!tuner?.report(fps); },
     // What the shiny parts of the cars reflect: this track's sky, ground and sun.
     // Builds a small imaginary room in the sky's colours and takes a 360 degree picture of it.
     reflections(biome) {

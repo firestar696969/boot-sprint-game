@@ -281,6 +281,38 @@ export function paintRims(car, color) {
   own.color.set(color);
 }
 
+// A simple one-piece copy of a car, drawn instead of the real one when it is far away. The real
+// one takes 15 drawing jobs, and from that distance nobody can tell.
+const FAR = 85;              // metres from the camera
+const farPaint = new THREE.MeshLambertMaterial({ vertexColors: true });
+function farCopy(shapes, style, paint) {
+  const colours = { paint, trim: 0x14161b, glass: 0x2b3850, chrome: 0xb9bec8, head: 0xffffff, brake: 0xff2a1e }, list = [], c = new THREE.Color();
+  const part = (geo, colour, x = 0, y = 0, z = 0, size = 1) => {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, colors = new Float32Array(n * 3); c.set(colour);
+    for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
+    g.deleteAttribute("uv"); g.scale(size, size, size); g.translate(x, y, z); g.setAttribute("color", new THREE.BufferAttribute(colors, 3)); list.push(g);
+  };
+  for (const [key, geo] of Object.entries(shapes.body)) if (colours[key] !== undefined) part(geo, colours[key], 0, style.lift, 0);
+  for (const [z, out] of AXLES) for (const s of [-1, 1]) { const at = [s * out, WHEEL * style.wheel, z, style.wheel]; part(shapes.tyre, 0x101114, ...at); part(shapes.rim, 0xc9cdd6, ...at); }
+  const mesh = new THREE.Mesh(mergeGeometries(list), farPaint); mesh.castShadow = true; mesh.visible = false; list.forEach(g => g.dispose());
+  return mesh;
+}
+// Swap between the real car and its simple copy. Swapping back happens a little closer, so a car
+// that hovers around the limit does not flicker between the two.
+export function pickDetail(car, camera) {
+  // A zoomed-in camera brings things closer, so the angle of its view counts too.
+  const u = car.userData, away = car.position.distanceTo(camera.position) * Math.tan(camera.fov * Math.PI / 360) / .6, simple = away > (u.far?.visible ? FAR - 10 : FAR);
+  if (!u.far && !simple) return;
+  if (!u.far) car.add(u.far = u.makeFar());
+  if (u.far.visible === simple) return;
+  u.far.visible = simple; u.body.visible = !simple; for (const w of u.wheels) w.hub.visible = !simple;
+}
+// Change the colour of a finished car.
+export function repaint(car, colour) {
+  const u = car.userData; u.skin.color.set(colour);
+  if (u.far) { u.far.geometry.dispose(); u.far.removeFromParent(); u.far = null; u.body.visible = true; for (const w of u.wheels) w.hub.visible = true; }
+}
+
 export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   const style = BODIES[kind], shapes = shapeCache[kind] ||= buildShapes(kind);
   const car = new THREE.Group(), body = new THREE.Group(); car.add(body);
@@ -318,6 +350,6 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
     const see = new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: .22, depthWrite: false });
     car.traverse(o => { if (o.isMesh) { o.material = see; o.castShadow = o.receiveShadow = false; } });
   }
-  car.userData = { body, wheels, rims, flames, halo, skin, brake, shiny: [skin, glass, chrome] };
+  car.userData = { makeFar: () => farCopy(shapes, style, skin.color), body, wheels, rims, flames, halo, skin, brake, shiny: [skin, glass, chrome] };
   return car;
 }

@@ -31,16 +31,47 @@ export function box(w, h, d, color, x = 0, y = 0, z = 0, parent) {
   m.position.set(x, y, z); m.castShadow = true; parent?.add(m); return m;
 }
 
-// Text drawn onto a flat sign.
-export function label(text, w, h, bg = "#10141c", fg = "#ffffff") {
-  const c = document.createElement("canvas"); c.width = 512; c.height = Math.round(512 * h / w);
-  const g = c.getContext("2d"); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = "#3d8bff"; g.fillRect(0, c.height - 10, c.width, 10);
-  let size = c.height * .5; g.font = `700 ${size}px system-ui, sans-serif`;
+// Paint one sign, 512 wide and "tall" high, with its top left corner at x, y.
+function paintSign(g, x, y, tall, text, bg, fg) {
+  g.fillStyle = bg; g.fillRect(x, y, 512, tall);
+  g.fillStyle = "#3d8bff"; g.fillRect(x, y + tall - 10, 512, 10);
+  let size = tall * .5; g.font = `700 ${size}px system-ui, sans-serif`;
   while (g.measureText(text).width > 470) g.font = `700 ${--size}px system-ui, sans-serif`;
-  g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, 256, c.height / 2);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, x + 256, y + tall / 2);
+}
+const signFace = c => { const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map }); };
+const DARK = "#10141c", WHITE = "#ffffff";
+
+// Text drawn onto a flat sign.
+export function label(text, w, h, bg = DARK, fg = WHITE) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = Math.round(512 * h / w);
+  paintSign(c.getContext("2d"), 0, 0, c.height, text, bg, fg);
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), signFace(c));
+}
+
+// All the signs of one track painted onto a single sheet, so they can be drawn together.
+// Call sign() for each one, then paint() once at the end; "surface" is the painted sheet.
+export function signSheet() {
+  const kinds = new Map(), faces = [];
+  return {
+    sign(text, w, h, bg = DARK, fg = WHITE) {
+      const tall = Math.round(512 * h / w), key = [text, tall, bg, fg].join("|");
+      if (!kinds.has(key)) kinds.set(key, { text, tall, bg, fg });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h)); faces.push([mesh, kinds.get(key)]); return mesh;
+    },
+    paint() {
+      // Stack the signs in two columns, always adding to the shorter one.
+      const ends = [0, 0];
+      for (const k of kinds.values()) { const col = ends[0] <= ends[1] ? 0 : 1; k.x = col * 516; k.y = ends[col]; ends[col] += k.tall + 4; }
+      const c = document.createElement("canvas"); c.width = 1028; c.height = Math.max(4, ...ends); const g = c.getContext("2d");
+      for (const k of kinds.values()) paintSign(g, k.x, k.y, k.tall, k.text, k.bg, k.fg);
+      const material = this.surface = signFace(c);
+      for (const [mesh, k] of faces) {
+        const uv = mesh.geometry.attributes.uv; mesh.material = material;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, (k.x + uv.getX(i) * 512) / c.width, 1 - (k.y + (1 - uv.getY(i)) * k.tall) / c.height);
+      }
+    }
+  };
 }
 
 // rng() gives "random" numbers that repeat exactly for the same seed, and hash() turns text

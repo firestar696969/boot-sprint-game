@@ -28,6 +28,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/cups.js`, `podium.js` | Cups: races in a row for points, and the podium at the end |
 | `src/garage.js` | The five cars, their handling and how to unlock them |
 | `src/graphics.js` | The Graphics screen: Low, Medium and High, shadows and glow |
+| `src/tuner.js` | Automatic graphics: finds the best picture a device can draw smoothly |
 | `src/effects.js`, `minimap.js`, `tach.js`, `audio.js` | Smoke, sparks and skid marks, the little map, the speedometer, sound |
 | `src/music.js` | The music, played live by code. Each place's speed, key and chords are in `MOODS` |
 | `src/coach.js`, `progress.js`, `pad.js` | Tips for new players, streaks, challenge links and the result to share, game controllers |
