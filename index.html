@@ -36,7 +36,7 @@
   <div id="rush"></div>
   <div id="bar"><div id="progress"></div></div>
   <div class="chip" id="partsChip"><span id="place">1st</span> <span id="gap"></span></div>
-  <div id="meter" aria-label="Nitro"><div id="charge"></div></div>
+  <div id="meter" role="group" aria-label="Nitro"><div id="charge"></div></div>
   <div id="meterName" aria-hidden="true">NITRO</div>
   <div class="chip" id="clockChip"><span id="time">0:00.00</span> <span id="split"></span></div>
   <div id="speedChip"><canvas id="tach" width="150" height="150" aria-hidden="true"></canvas><div class="read"><span id="gear" aria-hidden="true">N</span><span id="speed">0</span><small>km/h</small></div></div>
@@ -76,6 +76,7 @@
   <div class="modes" role="group" aria-label="Ways to play">
     <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>18 roads, mirrors and storms</small></button>
     <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button>
+    <button id="marathonGo" class="wide"><b>Marathon</b> <small>Track after track against the clock</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals and records</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
   <p class="fine">For ages 13 and up. No account needed. <a href="guide.html">How to play</a></p>
@@ -121,6 +122,16 @@
   <div id="cupList" role="group" aria-label="Cups"></div>
   <p id="cupNote" role="status"></p>
   <div class="row"><button data-go="title">Back</button></div>
+</div></section>
+
+<!-- The end of a marathon. The rules are in src/marathon.js. -->
+<section class="screen side" id="over"><div class="panel">
+  <h2>Time's up</h2>
+  <p class="big" id="overKm"></p>
+  <p id="overStage"></p>
+  <p id="overBest"></p>
+  <ul id="overNews" class="news" aria-label="Goals and badges" hidden></ul>
+  <div class="row stay"><button class="primary" id="overAgain">Go again</button><button id="overShare">Share result</button><button data-go="title">Menu</button></div>
 </div></section>
 
 <!-- Between two goes when taking turns: who is next, the times on this track and the points. -->

@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Marathon
+
+- A new way to play: one track after another against a clock that runs down. Checkpoints add time, and so does every car you pass.
+- Each stage gives a little less time than the one before. Later stages can be mirrored or stormy.
+- Your longest marathon is kept in the record book, and 15 km in one go earns the Long Haul badge.
+
 ## 2026-12-31: Full controller support
 
 - A game controller now works every menu: the arrow pad or stick to choose, A to press, B to go back.
