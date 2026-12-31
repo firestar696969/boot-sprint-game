@@ -2,6 +2,15 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Better light
+
+- Colours are graded like a film: cooler shadows, warmer sunlight.
+- Mist lies in the low ground and the haze lights up towards the sun.
+- The sea mirrors the sky and glitters under the sun. Grass that sways in the wind grows along the roads.
+- Trees are darker inside and at the foot, and no two have quite the same colour. The ground is no longer one flat colour.
+- On High, beams of light spread from the sun between the trees, shadows are sharper, and the glow is softer than before.
+- Low costs no more than it did. Medium draws half of the grass.
+
 ## 2026-12-31: Heavier driving
 
 - The way the cars drive was rebuilt from the ground up (`src/drive.js`). The front and rear tyres are now worked out apart, weight moves about when you brake, pull away and turn, and a tyre that is asked for too much slides. The engine has real gears that the car shifts through.

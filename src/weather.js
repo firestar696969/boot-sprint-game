@@ -37,7 +37,7 @@ export function makeWeather(sky, map, names, night) {
   return {
     on: true,
     // What it is doing here, once it is strong enough to notice ("" for fair weather).
-    get kind() { return level > .3 ? kind : ""; }, get level() { return level; }, get dust() { return STORMS[kind].dust; },
+    get kind() { return level > .3 ? kind : ""; }, get level() { return level; }, get fog() { return fog; }, get dust() { return STORMS[kind].dust; },
     force(want) { forced = want; },
     // Something to tell the player, once.
     word() { const w = word; word = ""; return w; },

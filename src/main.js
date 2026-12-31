@@ -21,6 +21,9 @@
  *   smash.js    pins, crates, barrels and cones to knock over in the open maps
  *   traffic.js  other cars in the open maps, and duels with the rivals
  *   effects.js  smoke, dust, flames, tyre marks, speed lines
+ *   look.js     colour grading, mist and wind, for every surface at once
+ *   shafts.js   beams of light from the sun, part of the glow on High
+ *   water.js    water that mirrors the sky
  *   graphics.js Low/Medium/High settings, shadows, glow, reflections
  *   tuner.js    finds the best automatic graphics setting for this device
  *   minimap.js  the little map in the corner
@@ -51,7 +54,7 @@
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
 import { $, clamp, lerp, turnTo, store } from "./util.js";
-import { buildTrack, routeOf, grain, steel, tilt, ROAD, STEP } from "./track.js";
+import { blades, buildTrack, routeOf, grain, steel, tilt, ROAD, STEP } from "./track.js";
 import { BIOMES, TOUR, describe, lookOf, STORM_AIR } from "./places.js";
 import { carLights } from "./night.js";
 import { makeTach, revs } from "./tach.js";
@@ -86,6 +89,7 @@ import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTr
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
 import { makePad, moveFocus, rumble } from "./pad.js";
 import { inMiles, useMiles, speedUnit, speedNumber, speedText, farText, nearText, weightText } from "./units.js";
+import { wind } from "./look.js";
 import { makeGraphics, SWITCHES } from "./graphics.js";
 import { drive, newDrive, NITRO_TOP, G } from "./drive.js";
 
@@ -113,7 +117,7 @@ try { renderer = new THREE.WebGLRenderer({ canvas: $("#game"), antialias: true }
 catch (e) { $("#nogl").hidden = false; throw e; }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;           // soft-edged shadows
-renderer.toneMapping = THREE.ACESFilmicToneMapping;    // film-like colour: bright lights roll off softly
+renderer.toneMapping = THREE.CustomToneMapping;        // film-like colour, graded in look.js
 renderer.toneMappingExposure = 1;
 grain.anisotropy = renderer.capabilities.getMaxAnisotropy();   // keeps the road sharp into the distance
 const scene = new THREE.Scene();
@@ -230,8 +234,9 @@ function load(id) {
   dress(gfx.settings); lightCars();
 }
 // The extras that follow the graphics setting.
-function dress({ detail }) {
+function dress({ detail, lawn }) {
   if (track) track.extra.visible = detail;
+  track?.extra.traverse(o => { if (o.material === blades) { o.userData.all ??= o.count; o.count = Math.ceil(o.userData.all * lawn); } });     // the grass
   for (const c of [car, ...rivals.map(r => r.car)]) c.userData.skin.clearcoat = detail ? 1 : 0;
 }
 gfx.watch(dress);
@@ -1313,7 +1318,8 @@ function draw(dt, now) {
   if (film) reel.film(P, dt);
 
   drawFriends(dt, performance.now());
-  track.sky.position.set(camera.position.x, 0, camera.position.z);
+  track.sky.position.set(camera.position.x, 0, camera.position.z); if (!calm && state !== "paused") wind.value += dt;
+  gfx.shafts(track.biome.storm || (!track.roam && track.S[P.i].tunnel) || (track.roam && track.weather.kind) ? 0 : track.biome.night ? .35 : track.biome.stars ? .3 : 1, track.biome.sun);
   if (track.roam) track.frame(P, state === "paused" ? 0 : dt, !!room || !!bots, gfx.settings.level === "low", () => { beep(392, .35, .05); beep(494, .35, .05); }); else track.lights?.frame(P);
   if (track.roam) {                                        // clouds take some of the sun away
     sun.intensity = 3.3 * (track.biome.dim || 1) * track.weather.light;

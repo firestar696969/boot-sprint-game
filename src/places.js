@@ -13,6 +13,7 @@ import { rng, hash } from "./util.js";
 // patch = the loose or slippery stretches of road; a lower "grip" means the car slides more
 // tuft = colours of the little plants beside the road       air = what floats about in the air
 // thick = how solid [first plant, second plant, rock] are when you hit them in free roam
+// lawn = grass along the road: [clumps for every 4 metres, how tall in metres].
 // Some places also have: sea (water around the road), river (a stream or lava beside the road),
 // peak (one big mountain), skyline (towers instead of hills), stars, a planet in the sky, clear (no
 // clouds) or gravity (how hard things are pulled down; everywhere else it is 30).
@@ -21,25 +22,25 @@ export const BIOMES = {
     label: "Pine Woods", emoji: "🌲", names: [["Fern", "Mossy", "Timber", "Owl", "Bracken", "Acorn"], ["Hollow", "Trail", "Bend", "Dash", "Run", "Chase"]],
     sky: [0x2a5bb8, 0x7db8e8, 0xffd59a], sun: 0xffd58a, light: 0xffdcae, fill: [0xcfe3ff, 0x4c6a34], fog: 0xd9d3ac,
     cloud: 0xfff0dc, ground: 0x3f9448, hills: [0x86a5b8, 0x4f8a86, 0x2c6450], road: 0x666e7e, patch: 0x96714a, patchName: "dirt", grip: 4.2, dust: 0x9c7c55,
-    tuft: [0x57a845, 0x7cbb47], air: "fireflies", thick: [.6, .75, 1.5]
+    lawn: [6, .8], tuft: [0x57a845, 0x7cbb47], air: "fireflies", thick: [.6, .75, 1.5]
   },
   desert: {
     label: "Red Desert", emoji: "🏜️", names: [["Dusty", "Copper", "Cactus", "Mesa", "Scorched", "Tumble"], ["Flats", "Canyon", "Dash", "Drift", "Run", "Trail"]],
     sky: [0x3a3f9c, 0xf0707c, 0xffc163], sun: 0xffa640, light: 0xffbd78, fill: [0xffd0b0, 0x8a4a30], fog: 0xf0a26c,
     cloud: 0xffc3b0, ground: 0xd9914f, hills: [0xc9707a, 0xa8505a, 0x7e3a44], road: 0x596480, patch: 0xd29a58, patchName: "sand", grip: 3.5, dust: 0xe0b47c,
-    tuft: [0x9a8a3c, 0xb59a48], air: "sand", thick: [.6, 2.2, 1.6]
+    lawn: [.8, .6], tuft: [0x9a8a3c, 0xb59a48], air: "sand", thick: [.6, 2.2, 1.6]
   },
   highlands: {
     label: "Snow Highlands", emoji: "🏔️", names: [["Frosty", "Glacier", "Icicle", "Avalanche", "Silver", "Snowcap"], ["Pass", "Ridge", "Climb", "Slide", "Run", "Descent"]],
     sky: [0x1f2466, 0x8d6cc4, 0xffb4a8], sun: 0xffc9c0, light: 0xffd2cc, fill: [0xc3c6ff, 0x55607e], fog: 0xc7a6c6,
     cloud: 0xf3c9e0, ground: 0xb6c4d4, hills: [0x9d8cc0, 0x6b649c, 0x474a78], road: 0x586178, patch: 0xbfe6f7, patchName: "ice", grip: 1.8, dust: 0xe8f4ff,
-    tuft: [0xdfe8f2, 0xc4d3e4], air: "snow", thick: [.6, 2.2, 1.7]
+    lawn: [.6, .5], tuft: [0xdfe8f2, 0xc4d3e4], air: "snow", thick: [.6, 2.2, 1.7]
   },
   coast: {
     label: "Palm Coast", emoji: "🌴", names: [["Palm", "Lagoon", "Coral", "Driftwood", "Seagull", "Sandy"], ["Bay", "Breeze", "Boulevard", "Dash", "Run", "Shore"]],
     sky: [0x1d74d1, 0x62c4ee, 0xffe6b8], sun: 0xffe2a0, light: 0xffe9c4, fill: [0xd6f0ff, 0x9a8a5c], fog: 0xcfe6dd,
     cloud: 0xffffff, ground: 0xe3cb90, hills: [0x8fc0c4, 0x5a9f98, 0x3f8a76], tall: [70, 45, 22], road: 0x6b7284, patch: 0xe8cf96, patchName: "sand", grip: 3.8, dust: 0xeedcae,
-    tuft: [0x6fae46, 0xa3c257], air: "spray", thick: [.5, .9, 1.5], sea: { y: -23, color: 0x1f9dc0 }
+    lawn: [5, .75], tuft: [0x6fae46, 0xa3c257], air: "spray", thick: [.5, .9, 1.5], sea: { y: -23, color: 0x1f9dc0 }
   },
   city: {
     label: "Neon City", emoji: "🌃", names: [["Neon", "Midnight", "Downtown", "Electric", "Rooftop", "Subway"], ["Mile", "Avenue", "Dash", "Rush", "Crossing", "Run"]],
@@ -51,7 +52,7 @@ export const BIOMES = {
     label: "Blossom Valley", emoji: "🌸", names: [["Petal", "Lantern", "Willow", "Rosy", "Garden", "Spring"], ["Lane", "Stream", "Valley", "Dash", "Run", "Path"]],
     sky: [0x4d8fdc, 0xa9d2f5, 0xffdbe2], sun: 0xfff0d0, light: 0xffeedd, fill: [0xe6ecff, 0x7b8f5a], fog: 0xecd6dc,
     cloud: 0xffffff, ground: 0x7dae5c, hills: [0xa9b7d6, 0x7fa39c, 0x557f62], road: 0x6d7080, patch: 0xc9a98a, patchName: "gravel", grip: 4, dust: 0xd8c0a6,
-    tuft: [0xe88fb0, 0x8fc05e], air: "petals", thick: [.6, .9, .8], river: { color: 0x4fb4e6, glow: 1 }, peak: { x: -170, r: 210, h: 235, color: 0x7f93c4, top: 0xf7f9ff }
+    lawn: [6, .75], tuft: [0xe88fb0, 0x8fc05e], air: "petals", thick: [.6, .9, .8], river: { color: 0x4fb4e6, glow: 1 }, peak: { x: -170, r: 210, h: 235, color: 0x7f93c4, top: 0xf7f9ff }
   },
   volcano: {
     label: "Ember Peak", emoji: "🌋", names: [["Cinder", "Magma", "Ashen", "Ember", "Obsidian", "Furnace"], ["Climb", "Rush", "Crater", "Dash", "Run", "Trail"]],
@@ -69,7 +70,7 @@ export const BIOMES = {
     label: "Jungle Ruins", emoji: "🦜", names: [["Vine", "Jade", "Monsoon", "Parrot", "Mango", "Canopy"], ["Falls", "Steps", "Trail", "Dash", "Run", "Path"]],
     sky: [0x1d7f9c, 0x86d2bd, 0xfff0b4], sun: 0xfff0b0, light: 0xfff2c8, fill: [0xd8ffe8, 0x3f6a2c], fog: 0xbfdcae,
     cloud: 0xffffff, ground: 0x2c7a3c, hills: [0x7fb5a4, 0x46896c, 0x235c42], tall: [120, 85, 50], road: 0x656c74, patch: 0x7a5230, patchName: "mud", grip: 3.6, dust: 0x8a6440,
-    tuft: [0x43a047, 0x9ccc3c], air: "leaves", thick: [.7, .7, 1.3], river: { color: 0x35c2b0, glow: 1 }
+    lawn: [7, 1.2], tuft: [0x43a047, 0x9ccc3c], air: "leaves", thick: [.7, .7, 1.3], river: { color: 0x35c2b0, glow: 1 }
   }
 };
 
@@ -183,6 +184,27 @@ export function shape(parts) {
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     return g;
   }));
+}
+// Light that never reaches the inside and the foot of a tree, painted into its colours once. It costs nothing while racing.
+export function shaded(geo, dark = .5) {
+  geo.computeBoundingBox(); const { min, max } = geo.boundingBox, p = geo.attributes.position, c = geo.attributes.color, wide = Math.max(max.x, max.z, .01), high = max.y - Math.max(0, min.y) || 1;
+  for (let i = 0; i < p.count; i++) {
+    const up = Math.min(1, Math.max(0, p.getY(i) / high)), out = Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / wide), k = dark + (1.12 - dark) * Math.min(1, up * .75 + out * .45);
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k * (1.06 - up * .08));
+  }
+  return geo;
+}
+// A clump of grass: thin blades that lean out from one spot, dark at the foot and bright at the tip.
+export function grass(low, high, blades = 9, tall = 1) {
+  const pos = [], col = [], a = new THREE.Color(low).multiplyScalar(.7), b = new THREE.Color(high), R = rng(31);
+  for (let i = 0; i < blades; i++) {
+    const turn = i / blades * 6.283 + R(), r = R() * .55, h = tall * (.55 + R() * .45), lean = .12 + R() * .3, x = Math.sin(turn) * r, z = Math.cos(turn) * r, w = .07 + R() * .05;
+    pos.push(x + Math.cos(turn) * w, 0, z - Math.sin(turn) * w, x - Math.cos(turn) * w, 0, z + Math.sin(turn) * w, x + Math.sin(turn) * lean * h, h, z + Math.cos(turn) * lean * h);
+    const tip = b.clone().multiplyScalar(1 + R() * .35); col.push(a.r, a.g, a.b, a.r, a.g, a.b, tip.r, tip.g, tip.b);
+  }
+  const g = new THREE.BufferGeometry(), up = new Float32Array(blades * 9); for (let i = 1; i < up.length; i += 3) up[i] = 1;      // lit like the ground it stands on
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("normal", new THREE.BufferAttribute(up, 3));
+  return g;
 }
 export const cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
 export const cone = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);

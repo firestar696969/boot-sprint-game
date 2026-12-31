@@ -30,6 +30,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/drive.js` | How a car drives: weight, tyres, engine and gears |
 | `src/garage.js` | The cars, what each one is made of and how to unlock them |
 | `src/graphics.js` | The Graphics screen: Low, Medium and High, shadows and glow |
+| `src/look.js`, `shafts.js`, `water.js` | Colour grading, mist and wind, the light beams of High, and water that mirrors the sky |
 | `src/tuner.js` | Automatic graphics: finds the best picture a device can draw smoothly |
 | `src/effects.js`, `minimap.js`, `tach.js`, `audio.js` | Smoke, sparks and skid marks, the little map, the speedometer, sound |
 | `src/music.js` | The music, played live by code. Each place's speed, key and chords are in `MOODS` |
@@ -70,7 +71,7 @@ Add a line to the **end** of `TOUR` in `src/places.js`: a name, a place and a ro
 
 ## Settings
 
-Players pick Low, Medium or High and can switch shadows, glow, camera shake and smoke off, or show the frame rate. Low also skips the second row of trees, part of the crowd, the glossy coat on car paint and the frosted glass behind the speed display. The game guesses a level for the device and steps it down if the race runs slowly, but never changes a level the player picked. Camera shake starts off for people whose device asks for less motion. The presets are at the top of `src/graphics.js`.
+Players pick Low, Medium or High and can switch shadows, glow, camera shake and smoke off, or show the frame rate. Low also skips the grass (Medium draws half of it), the second row of trees, part of the crowd, the glossy coat on car paint and the frosted glass behind the speed display. The game guesses a level for the device and steps it down if the race runs slowly, but never changes a level the player picked. Camera shake starts off for people whose device asks for less motion. The presets are at the top of `src/graphics.js`.
 
 ## Sharing a result
 

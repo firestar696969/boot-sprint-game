@@ -5,13 +5,14 @@
 // The ground is flat. x and z are across the ground, the middle of the map is (0, 0).
 // Three roads run out from the middle to a ring road; everything off the road is loose ground.
 import * as THREE from "three";
-import { clearTrack, makeSky, solid, steel, grain } from "./track.js";
-import { shape, cube, glowing, BIOMES, nightOf, PLANTS, LANDMARKS, STORM_AIR, makeTowers } from "./places.js";
+import { clearTrack, makeSky, solid, steel, grain, blades, tinted } from "./track.js";
+import { shape, shaded, grass, cube, glowing, BIOMES, nightOf, PLANTS, LANDMARKS, STORM_AIR, makeTowers } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot, bothSides } from "./util.js";
 import { makeEvents } from "./events.js";
 import { makeTraffic } from "./traffic.js";
 import { makeSmash } from "./smash.js";
 import { makeLamps, nightHaze } from "./night.js";
+import { makeWater } from "./water.js";
 import { makeWeather } from "./weather.js";
 
 const EDGE = 520;            // you can drive this far from the middle
@@ -111,6 +112,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   const dusk = new THREE.Color(sunset.fog), sky = makeSky(sunset, rng(5)); scene.add(sky);
   scene.fog = new THREE.FogExp2(sunset.fog, HAZE);
   const weather = makeWeather(sky, map.save.slice(1) || "lands", NAMES, night);
+  let water = null;                                     // the sea, on an island
   // Small helpers: add a shape to the map, and build a coloured shape from a list of corners.
   const own = m => Object.assign(m, { userData: { own: true } });
   const add = (geo, material, shadows = false) => { const m = new THREE.Mesh(geo, material); m.receiveShadow = shadows; world.add(m); return m; };
@@ -140,7 +142,7 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     }
     painted(pos, col);
     if (map.sea) {                                          // an island: water all the way round
-      const sea = add(new THREE.CircleGeometry(3000, 40), own(new THREE.MeshPhongMaterial({ color: map.sea, specular: 0xffe9c0, shininess: 38 })));
+      const sea = add(new THREE.CircleGeometry(3000, 40), water = makeWater(sunset, { color: map.sea }));
       sea.rotation.x = -Math.PI / 2; sea.position.y = -1.2;
     }
   }
@@ -178,17 +180,17 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   // Scenery, filed in squares so only the ones near you are drawn.
   const chunks = new Map(), solids = new Map(), dummy = new THREE.Object3D();
   const cell = (x, z, size) => Math.floor(x / size) + "," + Math.floor(z / size);
-  const chunk = (x, z, parent) => {
-    const key = (parent === extra ? "x" : "w") + cell(x, z, CHUNK);
-    if (!chunks.has(key)) { const g = new THREE.Group(); g.userData = { x: (Math.floor(x / CHUNK) + .5) * CHUNK, z: (Math.floor(z / CHUNK) + .5) * CHUNK }; parent.add(g); chunks.set(key, g); }
+  const chunk = (x, z, parent, near = 0) => {             // near = how close you must be to see it, if not the usual distance
+    const key = (parent === extra ? "x" : "w") + near + cell(x, z, CHUNK);
+    if (!chunks.has(key)) { const g = new THREE.Group(); g.userData = { near, x: (Math.floor(x / CHUNK) + .5) * CHUNK, z: (Math.floor(z / CHUNK) + .5) * CHUNK }; parent.add(g); chunks.set(key, g); }
     return chunks.get(key);
   };
-  const scatter = (geo, list, { parent = world, shadow = false, material = solid } = {}) => {
+  const scatter = (geo, list, { parent = world, shadow = false, material = solid, vary = 0, near = 0 } = {}) => {
     const groups = new Map();
-    for (const s of list) { const g = chunk(s.x, s.z, parent); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }
+    for (const s of list) { const g = chunk(s.x, s.z, parent, near); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }
     for (const [g, items] of groups) {
       const m = new THREE.InstancedMesh(geo, material, items.length);
-      items.forEach((s, i) => { dummy.position.set(s.x, 0, s.z); dummy.rotation.set(0, s.rot || 0, 0); dummy.scale.setScalar(s.sc || 1); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
+      items.forEach((s, i) => { dummy.position.set(s.x, 0, s.z); dummy.rotation.set(0, s.rot || 0, 0); dummy.scale.setScalar(s.sc || 1); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); if (vary) m.setColorAt(i, tinted(s.x, s.z, vary)); });
       m.castShadow = shadow; m.computeBoundingSphere(); g.add(m);
     }
   };
@@ -224,14 +226,21 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   }
   // Extra trees are hidden on Low, so they sit outside the ring where you rarely drive into them.
   NAMES.forEach((name, k) => {
-    const [a, b, rock, glowB, glowRock] = PLANTS[name]();
+    const [a, b, rock, glowB, glowRock] = PLANTS[name](), look = { shadow: true, vary: .22 }; shaded(a); shaded(b); shaded(rock, .6);
     const inner = lists[k][3].filter(s => Math.hypot(s.x, s.z) < RING), outer = lists[k][3].filter(s => Math.hypot(s.x, s.z) >= RING);
     for (const s of inner) { const key = cell(s.x, s.z, 20); if (!solids.has(key)) solids.set(key, []); solids.get(key).push({ x: s.x, z: s.z, r: thick[k][0] * s.sc }); }
-    scatter(a, [...lists[k][0], ...inner], { shadow: true }); scatter(a, outer, { parent: extra });
-    scatter(b, lists[k][1], { shadow: true }); scatter(rock, lists[k][2]);
+    scatter(a, [...lists[k][0], ...inner], look); scatter(a, outer, { parent: extra, vary: .22 });
+    scatter(b, lists[k][1], look); scatter(rock, lists[k][2]);
     if (glowB) scatter(glowB, lists[k][1], { material: glowing });
     if (glowRock) scatter(glowRock, lists[k][2], { material: glowing });
   });
+  // Grass beside the roads, where the place has any. It is small, so only the part close to the car is drawn.
+  const G = rng(hash(map.seed + " grass")), lawns = NAMES.map(() => []);
+  const sow = (x, z) => { const { lawn } = BIOMES[NAMES[regionOf(x, z)]]; if (lawn && G() * 7 < lawn[0] && road(x, z).d > HALF + 1.2 && !nearRamp(x, z) && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 1) lawns[regionOf(x, z)].push({ x, z, sc: .7 + G() * .7, rot: G() * 7 }); };
+  const aside = () => (HALF + 1.4 + G() ** 1.8 * 12) * (G() < .5 ? -1 : 1);
+  for (const r of map.rings) for (let run = 0; run < Math.PI * 2 * r; run += .7) { const a = run / r, far = r + aside(); sow(Math.sin(a) * far, Math.cos(a) * far); }
+  for (const a of SPOKES) for (let far = 40; far < RING; far += .7) { const off = aside(); sow(Math.sin(a) * far + Math.cos(a) * off, Math.cos(a) * far - Math.sin(a) * off); }
+  lawns.forEach((list, k) => { const b = BIOMES[NAMES[k]]; if (list.length) scatter(grass(b.ground, b.tuft[1], 9, b.lawn[1]), list.sort((a, b) => a.rot - b.rot), { parent: extra, material: blades, vary: .2, near: 150 }); });
   // A red and white fence marks the edge of the map.
   const posts = Array.from({ length: 360 }, (_, i) => ({ x: Math.sin(i / 360 * Math.PI * 2) * (EDGE + 2), z: Math.cos(i / 360 * Math.PI * 2) * (EDGE + 2), rot: i / 360 * Math.PI * 2 }));
   scatter(shape([[cube(.4, 1.4, .4), 0xe0262c, 0, .7], [cube(9, .2, .1), 0xf7f4ee, 0, 1]]), posts);
@@ -384,8 +393,9 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
       traffic.frame(P, dt, () => !friends && !(events.target), few, honk);
       smash.frame(P); lamps.frame(P); spin += dt; weather.frame(regionOf(P.x, P.z), dt); const air = STORM_AIR[weather.kind] || BIOMES[NAMES[regionOf(P.x, P.z)]].air; if (air !== floating) { floating = air; onAir(air); }
       for (const p of wheels) p.spinner.rotation.y = spin * 2 + p.n;
-      for (const c of chunks.values()) c.visible = Math.hypot(c.userData.x - P.x, c.userData.z - P.z) < 430;
+      for (const c of chunks.values()) c.visible = Math.hypot(c.userData.x - P.x, c.userData.z - P.z) < (c.userData.near || 430);
       scene.fog.color.lerp(weather.haze(haze(fog, regionOf(P.x, P.z))), Math.min(1, dt * 1.5)); scene.fog.density = weather.thick(HAZE);
+      if (water) water.userData.veil(weather.fog, weather.level * .8);
     }
   };
 }

@@ -85,6 +85,16 @@ export function rng(seed) {
 }
 export function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
 
+// The wide glow round the sun: strongest in the middle and gone long before the edge, so no circle shows in the sky.
+let glowTex = null;
+export function softGlow() {
+  if (glowTex) return glowTex;
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"), fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (let i = 0; i <= 12; i++) { const a = i / 12; fade.addColorStop(a, `rgba(255,255,255,${((1 - a) ** 2.4).toFixed(3)})`); }
+  g.fillStyle = fade; g.fillRect(0, 0, 128, 128);
+  return glowTex = new THREE.CanvasTexture(c);
+}
 // A soft round dot, drawn once and shared by smoke, clouds and light halos.
 let dotTex = null;
 export function softDot() {

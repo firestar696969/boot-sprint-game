@@ -9,12 +9,14 @@
 //   tunnel true inside a tunnel
 // The places themselves (colours, plants, landmarks) and the list of tracks are in places.js.
 import * as THREE from "three";
+import { sway, SUN } from "./look.js";
+import { makeWater } from "./water.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
-import { clamp, mat, box, signSheet, rng, hash, turnTo, softDot } from "./util.js";
+import { clamp, mat, box, signSheet, rng, hash, turnTo, softDot, softGlow } from "./util.js";
 import { PIECES, pointsOf } from "./pieces.js";
 import { pool, makeHeadlights } from "./night.js";
-import { BIOMES, shapeOf, PLANTS, LANDMARKS, describe, lookOf, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
+import { shaded, grass, BIOMES, shapeOf, PLANTS, LANDMARKS, describe, lookOf, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
 
 export const ROAD = 8;     // half the road width in metres
 export const STEP = 2;     // metres between samples
@@ -52,6 +54,10 @@ export const grain = asphalt();       // main.js turns its filtering up as high 
 // Materials shared by every track.
 export const steel = new THREE.MeshStandardMaterial({ color: 0xdfe4ec, metalness: .8, roughness: .38, side: THREE.DoubleSide });
 export const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });   // shapes with their own colours
+// No two trees are quite the same colour: some warmer, some darker. (x, z) = where it stands, vary = by how much.
+const tint = new THREE.Color();
+export const tinted = (x, z, vary) => { const a = (x * 7.31 + z * 3.17) % 1, b = (x * 1.73 + z * 9.41) % 1; return tint.setRGB(1 + a * vary, 1 + b * vary * .6, 1 - Math.abs(a) * vary * .7).multiplyScalar(1 - Math.abs(b) * vary * .8); };
+export const blades = sway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));       // grass
 const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd9a0).multiplyScalar(2.4) });
 
 // Sky: a huge ball around the camera that shades from the horizon up, with a low sun,
@@ -71,9 +77,9 @@ export function makeSky(biome, R) {
   g.add(new THREE.Mesh(geo, own(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: true }))));
 
   // The low sun and the glow around it.
-  const sunAt = new V(190, 115, 600);
-  const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.sun, fog: false, transparent: true, opacity: biome.storm ? .22 : biome.night ? .2 : biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
-  halo.position.copy(sunAt); halo.scale.set(...(biome.clear || biome.night ? [170, 170, 1] : [420, 300, 1])); g.add(halo);
+  const sunAt = SUN.clone().multiplyScalar(640);
+  const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softGlow(), color: biome.sun, fog: false, transparent: true, opacity: biome.storm ? .22 : biome.night ? .2 : biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
+  halo.position.copy(sunAt); halo.scale.set(...(biome.clear || biome.night ? [230, 230, 1] : [760, 540, 1])); g.add(halo);
   const sun = new THREE.Mesh(new THREE.CircleGeometry(30, 32), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.sun).multiplyScalar(biome.stars ? 1.3 : 3), fog: false })));
   sun.position.copy(sunAt); sun.lookAt(0, 0, 0); if (!biome.storm) g.add(sun);           // hidden behind the storm
 
@@ -347,14 +353,16 @@ export function buildTrack(scene, id, old) {
     flat(ROAD + .2, ROAD + .62, .18, .18, stripes);
     flat(ROAD + .62, ROAD + .82, .18, 0, stripes);
     flat(ROAD + .82, ROAD + 1.3, -.02, -.02, () => 0x3c3f47);                 // gravel strip under the rail
-    flat(ROAD + 1.3, 26, -.05, -3, () => biome.ground, false);
-    flat(26, 80, -3, -28, () => biome.ground, false);
+    // The ground isn't one flat colour: it drifts between a darker and a lighter tone along the way.
+    const earth = new THREE.Color(biome.ground), tone = new THREE.Color(), soil = (slow, phase) => i => tone.copy(earth).multiplyScalar(1 + .07 * Math.sin(i * slow + phase + side) + .05 * Math.sin(i * slow * 2.7 + phase * 3));
+    flat(ROAD + 1.3, 26, -.05, -3, soil(.05, 0), false);
+    flat(26, 80, -3, -28, soil(.03, 2), false);
     flat(80, 130, -28, -52, () => biome.ground, false);
     // Metal guardrail: two bright rails on posts.
     for (const [a, b] of [[.42, .62], [.74, .94]]) ribbon(side * (ROAD + .98), side * (ROAD + .98), a, b, () => 0xffffff, true, steel, false);
   }
   // A flat floor far below, so there is never a gap under the hills. At the coast it is the sea.
-  const water = biome.sea && Object.assign(new THREE.MeshPhongMaterial({ color: biome.sea.color, specular: 0xffe9c0, shininess: 38 }), { userData: { own: true } });
+  const water = biome.sea && makeWater(biome, biome.sea);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), water || mat(biome.ground));
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, biome.sea ? biome.sea.y : -58, 1200); floor.userData.keep = true; world.add(floor);
 
@@ -394,12 +402,14 @@ export function buildTrack(scene, id, old) {
 
   // 4. Scenery. "Instanced" meshes draw hundreds of copies of one shape very cheaply.
   const dummy = new THREE.Object3D();
-  const scatter = (geo, material, list, { parent = world, shadow = false } = {}) => {
+  const scatter = (geo, material, list, { parent = world, shadow = false, vary = 0 } = {}) => {
     const groups = new Map();
     for (const s of list) { const g = slice(s.v.z, parent); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }
     for (const [g, items] of groups) {
       const m = new THREE.InstancedMesh(geo, material, items.length);
-      items.forEach((s, i) => { dummy.position.copy(s.v); dummy.rotation.set(0, s.rot || 0, 0); dummy.scale.setScalar(s.sc || 1); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
+      items.forEach((s, i) => { dummy.position.copy(s.v); dummy.rotation.set(0, s.rot || 0, 0); dummy.scale.setScalar(s.sc || 1); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
+        if (vary) m.setColorAt(i, tinted(s.v.x, s.v.z, vary));
+      });
       m.castShadow = shadow; m.computeBoundingSphere(); g.add(m);
     }
   };
@@ -417,10 +427,10 @@ export function buildTrack(scene, id, old) {
     const spot = { v, sc: .7 + R() * .8, rot: R() * 7 };
     if (dry(v) && !inRiver(i, side, off)) spots.push(spot);
   }
-  const [treeA, treeB, rock, glowB, glowRock] = PLANTS[biomeName]();
+  const [treeA, treeB, rock, glowB, glowRock] = PLANTS[biomeName](); shaded(treeA); shaded(treeB); shaded(rock, .6);
   const mainSpots = spots.filter((_, i) => i % 5);
-  scatter(treeA, solid, mainSpots.filter((_, i) => i % 3), { shadow: true });
-  scatter(treeB, solid, mainSpots.filter((_, i) => !(i % 3)), { shadow: true });
+  scatter(treeA, solid, mainSpots.filter((_, i) => i % 3), { shadow: true, vary: .22 });
+  scatter(treeB, solid, mainSpots.filter((_, i) => !(i % 3)), { shadow: true, vary: .22 });
   scatter(rock, solid, spots.filter((_, i) => !(i % 5)));
   if (glowB) scatter(glowB, glowing, mainSpots.filter((_, i) => !(i % 3)));
   if (glowRock) scatter(glowRock, glowing, spots.filter((_, i) => !(i % 5)));
@@ -433,8 +443,8 @@ export function buildTrack(scene, id, old) {
     const spot = { v, sc: .9 + D() * 1.1, rot: D() * 7 };
     if (dry(v) && !biome.towers) far.push(spot);
   }
-  scatter(treeA, solid, far.filter((_, i) => i % 3), { parent: extra });
-  scatter(treeB, solid, far.filter((_, i) => !(i % 3)), { parent: extra });
+  scatter(treeA, solid, far.filter((_, i) => i % 3), { parent: extra, vary: .22 });
+  scatter(treeB, solid, far.filter((_, i) => !(i % 3)), { parent: extra, vary: .22 });
   if (glowB) scatter(glowB, glowing, far.filter((_, i) => !(i % 3)), { parent: extra });
 
   // City blocks: towers of three sizes with lit windows and a coloured edge, lined up with the road.
@@ -480,6 +490,16 @@ export function buildTrack(scene, id, old) {
     if (!inTunnel(i, 3) && !inRiver(i, side, off)) tufts.push(spot);
   }
   scatter(shape([[cone(.9, 1.6, 5), biome.tuft[0], 0, .7], [cone(.7, 1.1, 5), biome.tuft[1], .7, .5]]), solid, tufts, { parent: extra });
+  // Grass that sways, thick beside the road and thinner further out.
+  if (biome.lawn) {
+    const [many, tall] = biome.lawn, G = rng(hash(base + "grass")), clumps = [];
+    for (let i = 0; i < n; i += 2) for (const side of [-1, 1]) for (let k = many * (.4 + G() * .9); k > G(); k--) {
+      const off = ROAD + 1.7 + G() ** 1.8 * 13, s = S[i], v = s.pos.clone().addScaledVector(s.r, side * off).addScaledVector(s.t, G() * 4); v.y = groundAt(s, off, side) - .05;
+      if (!inTunnel(i, 4) && !inRiver(i, side, off) && dry(v)) clumps.push({ v, sc: .7 + G() * .7, rot: G() * 7 });
+    }
+    clumps.sort((a, b) => a.rot - b.rot);                // in no order, so that drawing only half thins the grass evenly
+    scatter(grass(biome.ground, biome.tuft[1], 9, tall), blades, clumps, { parent: extra, vary: .2 });
+  }
 
   // Where things stand right beside the road, as [sample, side, samples of room they need]. The
   // replay cameras keep away from these.

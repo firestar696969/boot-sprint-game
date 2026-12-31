@@ -1,5 +1,5 @@
 // Graphics settings: the Low / Medium / High presets, the on/off switches, the glow ("bloom")
-// effect and the reflections on the cars.
+// effect with its light beams (shafts.js) and the reflections on the cars. Colours and mist are in look.js.
 //
 // Until the player touches a setting, the game picks one for the device and steps it down if
 // the race runs slowly (tuner.js). Once the player chooses, the game never changes it again.
@@ -8,16 +8,17 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { makeShafts } from "./shafts.js";
 import { store } from "./util.js";
 import { makeTuner, stepsFor } from "./tuner.js";
 
-// sharp = the most screen pixels drawn per point, shadowSize = shadow detail.
+// sharp = the most screen pixels drawn per point, shadowSize = shadow detail, lawn = how much of the grass is drawn.
 // detail = the extras that cost the most on small devices: the second row of trees, the full
 // crowd, the glossy top coat on car paint and the frosted glass behind the speed display.
 export const PRESETS = {
-  low:    { sharp: 1,    shadowSize: 1024, detail: false, shadows: false, glow: false, particles: false },
-  medium: { sharp: 1.25, shadowSize: 1024, detail: true,  shadows: true,  glow: false, particles: true },
-  high:   { sharp: 1.75, shadowSize: 1024, detail: true,  shadows: true,  glow: true,  particles: true }
+  low:    { sharp: 1,    shadowSize: 1024, lawn: 0,  detail: false, shadows: false, glow: false, particles: false },
+  medium: { sharp: 1.25, shadowSize: 1024, lawn: .5, detail: true,  shadows: true,  glow: false, particles: true },
+  high:   { sharp: 1.75, shadowSize: 2048, lawn: 1,  detail: true,  shadows: true,  glow: true,  particles: true }
 };
 export const SWITCHES = ["shadows", "glow", "shake", "particles"];
 
@@ -55,18 +56,20 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
   }
   if (!valid) startTuner();
 
-  let composer = null, env = null;
+  let composer = null, env = null, rays = null;
   function makeComposer() {
     // samples: 4 keeps edges smooth while the picture goes through the glow effect.
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 1.75);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .42, .62, 1.75);     // a soft glow, and no more than that
     // Glow anything with one very bright colour channel. The stock version weighs overall
     // brightness, which would leave red brake lights and blue trim dark.
     const high = bloom.materialHighPassFilter;
     high.fragmentShader = high.fragmentShader.replace("luminance( texel.xyz )", "max( max( texel.r, texel.g ), texel.b )");
     // Cap how bright one spot can glow, or the sun on a shiny bonnet swallows the whole car.
     high.fragmentShader = high.fragmentShader.replace("mix( outputColor, texel, alpha )", "mix( outputColor, min( texel, vec4( 2.2 ) ), alpha )");
+    rays = makeShafts(camera);
     composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(rays);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());      // does the colour correction after the glow
   }
@@ -124,6 +127,8 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
       env?.dispose(); env = next;
       return env.texture;
     },
+    // How strong the light shafts are now (0 = the sun is hidden) and the colour of the sun.
+    shafts(power, colour) { if (rays && settings.glow) rays.aim(power, colour); },
     render() { if (settings.glow) composer.render(); else renderer.render(scene, camera); }
   };
 }
