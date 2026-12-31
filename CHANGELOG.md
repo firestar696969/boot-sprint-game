@@ -2,6 +2,10 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Miles and mph
+
+- Speeds and distances are shown in miles, mph and feet for players in the United States and the United Kingdom, and in kilometres and metres for everyone else. A switch in Settings changes it.
+
 ## 2026-12-31: Marathon
 
 - A new way to play: one track after another against a clock that runs down. Checkpoints add time, and so does every car you pass.

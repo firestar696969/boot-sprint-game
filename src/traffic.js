@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { shape, cube, cyl } from "./places.js";
 import { solid } from "./track.js";
 import { clamp, lerp, turnTo } from "./util.js";
+import { nearText } from "./units.js";
 
 const SIDE = 3.4;                 // how far from the middle of the road they drive
 const SEE = 26;                   // how far ahead a driver looks, in metres
@@ -118,7 +119,7 @@ export function makeTraffic(world, map, rivals) {
     get target() { if (!duel) return null; const { x, z } = duel.route[duel.next]; return { x, z, name: duel.next === DUEL.rings - 1 ? "Finish" : `Ring ${duel.next + 1}` }; },
     get line() {
       if (!duel) return ""; if (duel.count > 0) return `🏁 Duel with ${duel.c.rival.name}`;
-      const lead = Math.round(duel.left - duel.mine); return `🏁 ${Math.round(duel.mine)} m to go, ${lead < 0 ? "behind" : "ahead"} by ${Math.abs(lead)} m`;
+      const lead = Math.round(duel.left - duel.mine); return `🏁 ${nearText(duel.mine, 5)} to go, ${lead < 0 ? "behind" : "ahead"} by ${nearText(Math.abs(lead))}`;
     },
     // A duel is on, or its result is still being shown.
     get busy() { return !!duel || rest > DUEL.rest - 3; },
@@ -145,7 +146,7 @@ export function makeTraffic(world, map, rivals) {
         else {
           d.clock += dt; const name = d.c.rival.name;
           if (off < DUEL.reach && d.next < DUEL.rings - 1) { d.next++; place(); news = { tone: 700 + d.next * 60 }; }
-          else if (off < DUEL.reach) endDuel({ text: "YOU WIN!", more: `You beat ${name} by ${Math.max(1, Math.round(d.left))} m`, secs: 2.2, tone: 1040, won: true });
+          else if (off < DUEL.reach) endDuel({ text: "YOU WIN!", more: `You beat ${name} by ${nearText(Math.max(1, d.left))}`, secs: 2.2, tone: 1040, won: true });
           else if (d.left <= 0) endDuel({ text: `${name.toUpperCase()} WINS`, more: `You were ${Math.round(d.mine)} m away. Catch them again for another go.`, secs: 2.2, tone: 330 });
           else if (off > 700 || d.clock > 90) endDuel({ text: "", more: `${name} drove off`, tone: 300 });
         }

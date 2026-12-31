@@ -36,6 +36,7 @@
  *   keys.js     which key does what
  *   save.js     moving your progress to another device
  *   util.js     small helpers
+ *   units.js    kilometres or miles on screen
  *
  * In 3D space x and z are flat on the ground and y is up. Speeds are metres per second.
  */
@@ -71,6 +72,7 @@ import { newMarathon, nextStage, stretch, addTime, far as gone, AHEAD, CRUISE, P
 import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTrack, table } from "./turns.js";
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
 import { makePad, moveFocus, rumble } from "./pad.js";
+import { inMiles, useMiles, speedUnit, speedNumber, speedText, farText } from "./units.js";
 import { makeGraphics, SWITCHES } from "./graphics.js";
 
 /* ---------- the driving "feel": change these numbers to tune the car ---------- */
@@ -323,7 +325,7 @@ const ordinal = n => n + (["th", "st", "nd", "rd"][n] || "th");
 // The closest rival ahead of you, or if you are leading, the closest one behind.
 function gapText() {
   if (room) return "";
-  if (marathon) return `${gone(marathon, track, P.i).toFixed(1)} km`;
+  if (marathon) return farText(gone(marathon, track, P.i));
   if (party) { const top = leader(party); return top ? `${top.seat}: ${fmt(top.time)}` : ""; }
   const ahead = rivals.filter(r => r.i > P.i).sort((a, b) => a.i - b.i)[0];
   const r = ahead || [...rivals].sort((a, b) => b.i - a.i)[0];
@@ -847,9 +849,9 @@ function passStage() {
 function endMarathon() {
   const km = gone(marathon, track, P.i), was = total("marathonKm"), better = km > was; most("marathonKm", km); most("marathonStage", marathon.stage);
   state = "done"; filmWait = 1e9; if (better) confetti = 1.6;
-  $("#overKm").textContent = `${km.toFixed(2)} km`; $("#overStage").textContent = `You reached stage ${marathon.stage}, ${track.name}.`;
-  $("#overBest").textContent = better ? (was ? `New best, ${(km - was).toFixed(2)} km further` : "Your first marathon. Now try to beat it.") : `Your best is ${was.toFixed(2)} km, on stage ${total("marathonStage")}.`;
-  lastShare = `${CONFIG.gameName} marathon: ${km.toFixed(2)} km, stage ${marathon.stage}\nHow far can you get?\n${challengeLink("", 0).split("#")[0]}`;
+  $("#overKm").textContent = farText(km, 2); $("#overStage").textContent = `You reached stage ${marathon.stage}, ${track.name}.`;
+  $("#overBest").textContent = better ? (was ? `New best, ${farText(km - was, 2)} further` : "Your first marathon. Now try to beat it.") : `Your best is ${farText(was, 2)}, on stage ${total("marathonStage")}.`;
+  lastShare = `${CONFIG.gameName} marathon: ${farText(km, 2)}, stage ${marathon.stage}\nHow far can you get?\n${challengeLink("", 0).split("#")[0]}`;
   $("#overShare").textContent = "Share result"; reward("#overNews"); show("over"); [523, 440, 392].forEach((n, i) => setTimeout(() => beep(n, .25), i * 150));
 }
 
@@ -1198,7 +1200,7 @@ function draw(dt, now) {
   if (lights.dataset.n !== n) lights.dataset.n = n;
   lights.classList.toggle("now", count > 0 && count < .7);
   const kmh = Math.round(speed * 3.6);
-  $("#speed").textContent = kmh;
+  $("#speed").textContent = Math.round(speedNumber(speed * 3.6));
   $("#gear").textContent = tach.draw(kmh, boosting, dt);
   $("#place").textContent = track.roam ? track.count() : marathon ? `Stage ${marathon.stage}` : ordinal(position());
   if ((gapWait -= dt) <= 0) { gapWait = .2; $("#gap").textContent = state === "race" && count <= 0 && !track.roam ? gapText() : ""; }
@@ -1405,12 +1407,12 @@ function showRecords() {
   const el = (tag, text, cls = "") => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
   const bar = (have, n, name) => { const m = document.createElement("progress"); m.max = n; m.value = have; m.ariaLabel = name; return m; };
   $("#starCount").textContent = `You have ${stars()} star${stars() === 1 ? "" : "s"}. Each goal earns one, and stars unlock wheel colours in the garage. New goals every day; there is no rush.`;
-  $("#goalList").replaceChildren(...goals().map(g => { const li = el("li", `${g.done ? "⭐" : "☆"} ${g.text} `); li.append(el("small", g.done ? "Done" : `${Math.floor(g.have * 10) / 10} of ${g.n}`), bar(g.have, g.n, g.text)); return li; }));
+  $("#goalList").replaceChildren(...goals().map(g => { const li = el("li", `${g.done ? "⭐" : "☆"} ${g.text} `); li.append(el("small", g.done ? "Done" : g.far), bar(g.have, g.n, g.text)); return li; }));
   const mins = t => t < 60 ? `${t.toFixed(0)} s` : t < 3600 ? `${Math.floor(t / 60)} min` : `${(t / 3600).toFixed(1)} h`;
-  $("#totals").replaceChildren(...[["Races", total("races")], ["First places", total("wins")], ["Distance", `${total("km").toFixed(total("km") < 10 ? 1 : 0)} km`], ["Time driving", mins(total("secs"))], ["Top speed", `${Math.floor(total("top"))} km/h`],
-    ["Longest drift", `${total("longDrift").toFixed(1)} s`], ["Longest jump", `${total("longAir").toFixed(1)} s`], ["Near misses", total("near")], ["Rivals passed", total("passed")], ["Things knocked over", total("smash")], ["Strikes", total("strike")], ["Longest marathon", `${total("marathonKm").toFixed(1)} km`]].map(([k, v]) => { const li = el("li", ""); li.append(el("b", v), el("small", k)); return li; }));
+  $("#totals").replaceChildren(...[["Races", total("races")], ["First places", total("wins")], ["Distance", farText(total("km"), total("km") < 10 ? 1 : 0)], ["Time driving", mins(total("secs"))], ["Top speed", speedText(total("top"))],
+    ["Longest drift", `${total("longDrift").toFixed(1)} s`], ["Longest jump", `${total("longAir").toFixed(1)} s`], ["Near misses", total("near")], ["Rivals passed", total("passed")], ["Things knocked over", total("smash")], ["Strikes", total("strike")], ["Longest marathon", farText(total("marathonKm"))]].map(([k, v]) => { const li = el("li", ""); li.append(el("b", v), el("small", k)); return li; }));
   const got = badges(); $("#badgeCount").textContent = `Badges: ${got.filter(b => b.won).length} of ${got.length}`;
-  $("#badges").replaceChildren(...got.map(b => { const li = el("li", "", b.won ? "won" : ""); li.append(el("i", b.icon), el("b", b.name), el("small", b.how + (b.won || b.n === 1 ? "" : ` (${Math.floor(b.have)} of ${b.n})`)), el("small", b.won ? "Earned" : "Not yet", "sr")); return li; }));
+  $("#badges").replaceChildren(...got.map(b => { const li = el("li", "", b.won ? "won" : ""); li.append(el("i", b.icon), el("b", b.name), el("small", b.how + (b.won ? "" : b.far)), el("small", b.won ? "Earned" : "Not yet", "sr")); return li; }));
   // Best runs: the permanent tracks in order, then the daily ones, newest first.
   const ids = store.names().filter(k => /^best4\.(tour-|\d{4}-)/.test(k)).map(k => k.slice(6)), won = tourMedals();
   const order = [...ids.filter(id => id[0] === "t").sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)) || a.length - b.length), ...ids.filter(id => id[0] !== "t").sort().reverse().slice(0, 14)];
@@ -1566,8 +1568,11 @@ for (const v of sliders) {
 for (const v of document.querySelectorAll("input.music")) { v.value = Math.round(music.volume * 100); v.oninput = () => { setMusic(v.value / 100); for (const o of document.querySelectorAll("input.music")) o.value = v.value; }; }
 // Browsers block sound until the player does something, so switch it on at the first press.
 for (const type of ["pointerdown", "keydown", "touchend"]) addEventListener(type, audioInit, { capture: true });
-$("#auto").checked = auto; $("#matched").checked = matched; $("#steerHelp").checked = help; $("#brakeDrift").checked = brakeDrift;
+$("#auto").checked = auto; $("#matched").checked = matched; $("#miles").checked = inMiles(); $("#steerHelp").checked = help; $("#brakeDrift").checked = brakeDrift;
 $("#auto").onchange = e => { setAuto(e.target.checked); store.set("auto", auto); };
+// Kilometres or miles (src/units.js).
+const showUnit = () => { $("#unit").textContent = speedUnit(); };
+$("#miles").onchange = e => { useMiles(e.target.checked); showUnit(); }; showUnit();
 $("#matched").onchange = e => { matched = e.target.checked; store.set("matched", matched); };
 $("#steerHelp").onchange = e => { help = e.target.checked; store.set("help", help); };
 $("#brakeDrift").onchange = e => { brakeDrift = e.target.checked; store.set("brakeDrift", brakeDrift); coach.words(touch, auto, brakeDrift); };

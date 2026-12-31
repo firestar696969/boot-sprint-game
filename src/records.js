@@ -8,6 +8,7 @@ import { TOUR, BIOMES } from "./places.js";
 import { CUPS, trophies } from "./cups.js";
 import { tourMedals } from "./garage.js";
 import { today } from "./progress.js";
+import { goalText, speedText, farText } from "./units.js";
 
 const keep = name => { const v = store.get(name); return v && typeof v === "object" ? v : {}; };
 const all = keep("stats");                              // since the first race: { near: 12, km: 40.2, ... }
@@ -34,8 +35,8 @@ const POOL = [
   ["nitro", n => `Use nitro ${n} times`, [5, 10, 15]], ["boosts", n => `Earn ${n} drift boosts`, [2, 4, 6]],
   ["air", n => `Spend ${n} seconds in the air`, [2, 4]], ["clean", n => `Finish ${n} race${s(n)} without hitting a barrier`, [1, 2, 3]],
   ["medals", n => `Win ${n} medal${s(n)}`, [1, 2, 3]], ["storm", n => `Finish ${n} race${s(n)} in a storm`, [1, 2]],
-  ["mirror", n => `Finish ${n} mirrored race${s(n)}`, [1, 2]], ["km", n => `Drive ${n} km`, [6, 9, 15]],
-  ["roamKm", n => `Drive ${n} km in free roam`, [3, 5, 8]], ["slings", n => `Slingshot out of ${n} slipstream${s(n)}`, [1, 2, 3]],
+  ["mirror", n => `Finish ${n} mirrored race${s(n)}`, [1, 2]], ["km", n => `Drive ${goalText(n)}`, [6, 9, 15]],
+  ["roamKm", n => `Drive ${goalText(n)} in free roam`, [3, 5, 8]], ["slings", n => `Slingshot out of ${n} slipstream${s(n)}`, [1, 2, 3]],
   ["starts", n => `Get ${n} perfect start${s(n)}`, [1, 2, 3]],
   ["events", n => `Win ${n} medal${s(n)} in free roam events`, [1, 2]],
   ["duels", n => `Win ${n} duel${s(n)} in free roam`, [1, 2]],
@@ -45,7 +46,9 @@ const POOL = [
 export function goals() {
   const p = page(), R = rng(hash("goals " + p.day)), list = [["daily", () => "Finish today's track", 1]];
   while (list.length < 3) { const [what, words, sizes] = POOL[Math.floor(R() * POOL.length)]; if (!list.some(g => g[0] === what)) list.push([what, words, sizes[Math.floor(R() * sizes.length)]]); }
-  return list.map(([what, words, n], i) => ({ text: words(n), n, have: Math.min(n, p.n[what] || 0), done: p.done.includes(i) }));
+  // "far" says how far along you are, such as "2.5 of 6", or "1.6 of 3.7 miles" for a distance.
+  const far = (what, n) => { const have = Math.min(n, p.n[what] || 0); return /km$/i.test(what) ? `${farText(have).split(" ")[0]} of ${goalText(n)}` : `${Math.floor(have * 10) / 10} of ${n}`; };
+  return list.map(([what, words, n], i) => ({ text: words(n), far: far(what, n), n, have: Math.min(n, p.n[what] || 0), done: p.done.includes(i) }));
 }
 // Goals finished since the last time this was asked. Each one earns a star.
 export function newlyDone() {
@@ -61,21 +64,22 @@ const wheels = () => (store.get("wheels")?.length || 0) + (store.get("wheels-isl
 const versions = (kind, rank = 1) => Object.entries(tourMedals()).filter(([id, r]) => (kind ? new RegExp(kind).test(id.slice(5)) : /^\d+$/.test(id.slice(5))) && r >= rank).length;
 const cupsWon = () => Object.values(trophies()).filter(p => p === 1).length;
 // [picture, name, how to earn it, how far you are, how much is needed]
+const goalOf = km => goalText(Math.floor(km));
 const BADGES = [
   ["🏁", "First Finish", "Finish a race", () => total("races"), 1], ["🔁", "Regular", "Finish 25 races", () => total("races"), 25], ["🎖️", "Veteran", "Finish 100 races", () => total("races"), 100],
   ["🌀", "Sideways", "Drift for 5 minutes in total", () => total("drift"), 300], ["📏", "Long Slide", "Hold one drift for 4 seconds", () => total("longDrift"), 4],
   ["🪽", "Airborne", "Spend 30 seconds in the air", () => total("air"), 30], ["😮", "Close Call", "Get 50 near misses", () => total("near"), 50],
-  ["💨", "Overtaker", "Pass 100 rivals", () => total("passed"), 100], ["🚀", "Flat Out", "Reach 285 km/h", () => total("top"), 285],
-  ["🧼", "Clean Sheet", "Finish 10 races without hitting a barrier", () => total("clean"), 10], ["🛣️", "Road Trip", "Drive 500 km", () => total("km"), 500],
+  ["💨", "Overtaker", "Pass 100 rivals", () => total("passed"), 100], ["🚀", "Flat Out", () => `Reach ${speedText(285)}`, () => total("top"), 285, speedText],
+  ["🧼", "Clean Sheet", "Finish 10 races without hitting a barrier", () => total("clean"), 10], ["🛣️", "Road Trip", () => `Drive ${goalText(500)}`, () => total("km"), 500, goalOf],
   ["🥉", "Medal Wall", `Win a medal on all ${TOUR.length} tracks`, () => versions(""), TOUR.length], ["🥇", "Golden", `Win gold on all ${TOUR.length} tracks`, () => versions("", 3), TOUR.length],
   ["⛈️", "Storm Chaser", "Win medals on 7 storm tracks", () => versions("s$"), 7], ["🪞", "Other Way Round", "Win medals on 7 mirrored tracks", () => versions("m"), 7],
   ["🏆", "Cup Holder", "Win a cup", cupsWon, 1], ["👑", "Clean Sweep", `Win all ${CUPS.length} cups`, cupsWon, CUPS.length],
   ["🛞", "Explorer", "Find all 48 gold wheels in the open maps", wheels, 48], ["🗺️", "Open Road", "Win a medal in all 20 events in the open maps", () => Object.keys(store.get("eventWins") || {}).length, 20], ["📅", "Daily Driver", "Finish the daily track on 7 days", () => total("days"), 7], ["⭐", "Goal Getter", "Earn 30 stars", () => total("stars"), 30],
   ["🤝", "Duellist", "Win 10 duels in the open maps", () => total("duels"), 10],
   ["🎳", "Strike", "Knock over all 10 pins in one go in an open map", () => total("strike"), 1], ["🔨", "Wrecking Ball", "Knock over 300 things in the open maps", () => total("smash"), 300],
-  ["🏃", "Long Haul", "Drive 15 km in one marathon", () => total("marathonKm"), 15]
+  ["🏃", "Long Haul", () => `Drive ${goalText(15)} in one marathon`, () => total("marathonKm"), 15, goalOf]
 ];
-export const badges = () => BADGES.map(([icon, name, how, have, n]) => ({ icon, name, how, n, have: Math.min(n, have()), won: have() >= n }));
+export const badges = () => BADGES.map(([icon, name, how, have, n, show = Math.floor]) => ({ far: n === 1 ? "" : ` (${String(show(Math.min(n, have()))).split(" ")[0]} of ${show(n)})`, icon, name, how: how.call ? how() : how, n, have: Math.min(n, have()), won: have() >= n }));
 // Badges won since the last time this was asked.
 export function newBadges() {
   const seen = store.get("badges") || [], fresh = badges().filter(b => b.won && !seen.includes(b.name));

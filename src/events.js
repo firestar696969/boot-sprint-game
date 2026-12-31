@@ -6,6 +6,7 @@
 // start from and the way to face.
 import * as THREE from "three";
 import { clamp, label, store } from "./util.js";
+import { speedText, nearText } from "./units.js";
 
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 const MEDALS = ["", "Bronze", "Silver", "Gold"], ICONS = ["", "🥉", "🥈", "🥇"];
@@ -13,7 +14,7 @@ const CYAN = 0x35d6ff, PURPLE = 0xb56bff, GOLD = 0xffc21f;
 // How a result is written, and which way is better.
 const KINDS = {
   trial: { icon: "⏱️", word: "Time trial", low: true, show: fmt }, drift: { icon: "🌀", word: "Drift zone", show: v => `${Math.round(v)} points` },
-  trap: { icon: "📸", word: "Speed trap", show: v => `${Math.round(v)} km/h` }, jump: { icon: "🪂", word: "Longest jump", show: v => `${Math.round(v)} m` }
+  trap: { icon: "📸", word: "Speed trap", show: speedText }, jump: { icon: "🪂", word: "Longest jump", show: v => nearText(v) }
 };
 // The medal for a result: 0 none, 1 bronze, 2 silver, 3 gold.
 const medalFor = (e, v) => v == null || !v ? 0 : e.medals.filter(m => KINDS[e.kind].low ? v <= m : v >= m).length;

@@ -36,6 +36,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/lesson.js` | The driving lesson for new players |
 | `src/smash.js` | Pins, crates, barrels and cones to knock over in the open maps |
 | `src/marathon.js` | The marathon: track after track against the clock |
+| `src/units.js` | Kilometres or miles, for every speed and distance on screen |
 | `src/turns.js` | Taking turns on one screen: whose go it is and the points |
 | `src/net.js`, `codes.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`), room codes |
 | `src/marks.js` | The distance tags and colour ribbons that show where friends are |

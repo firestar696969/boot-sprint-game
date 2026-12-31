@@ -39,7 +39,7 @@
   <div id="meter" role="group" aria-label="Nitro"><div id="charge"></div></div>
   <div id="meterName" aria-hidden="true">NITRO</div>
   <div class="chip" id="clockChip"><span id="time">0:00.00</span> <span id="split"></span></div>
-  <div id="speedChip"><canvas id="tach" width="150" height="150" aria-hidden="true"></canvas><div class="read"><span id="gear" aria-hidden="true">N</span><span id="speed">0</span><small>km/h</small></div></div>
+  <div id="speedChip"><canvas id="tach" width="150" height="150" aria-hidden="true"></canvas><div class="read"><span id="gear" aria-hidden="true">N</span><span id="speed">0</span><small id="unit">km/h</small></div></div>
   <div class="chip" id="fps" hidden></div>
   <canvas id="map" width="120" height="260" aria-hidden="true"></canvas>
   <!-- Start lights and the track's name, shown while counting down. -->
@@ -263,6 +263,7 @@
   <label class="check" id="autoRow"><input type="checkbox" id="auto"> Accelerate for me</label>
   <label class="check"><input type="checkbox" id="matched"> Rivals drive at about my pace (medal times stay the same)</label>
   <label class="check"><input type="checkbox" id="steerHelp"> Steering help: stops you turning across the road</label>
+  <label class="check"><input type="checkbox" id="miles"> Show miles and mph</label>
   <label class="check"><input type="checkbox" id="brakeDrift"> Braking in a bend starts a drift</label>
   <div class="row"><button id="keysOpen">Change keys</button><button id="savesOpen">Saved progress</button></div>
   <h3>Graphics</h3>

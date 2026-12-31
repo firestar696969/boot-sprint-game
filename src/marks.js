@@ -2,6 +2,7 @@
 // A friend who is out of view gets a tag at the edge of the screen, pointing the way.
 import * as THREE from "three";
 import { clamp } from "./util.js";
+import { nearText } from "./units.js";
 
 const POINTS = 40, EVERY = .045;      // a ribbon has this many joints, one added every so many seconds
 
@@ -55,7 +56,7 @@ export function makeMarks(scene, camera, holder) {
         const way = behind ? "▼ " : x < -.92 ? "◀ " : x > .92 ? "▶ " : "";
         x = clamp(x, -.86, .86); y = clamp(y, -.62, .7);
         m.tag.style.transform = `translate(-50%,-100%) translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - y) / 2 * innerHeight).toFixed(1)}px)`;
-        const far = Math.hypot(f.x - me.x, f.z - me.z), said = `${way}${f.name} ${far < 100 ? Math.round(far) : Math.round(far / 10) * 10} m`;
+        const far = Math.hypot(f.x - me.x, f.z - me.z), said = `${way}${f.name} ${nearText(far, far < 100 ? 1 : 10)}`;
         if (said !== m.said) { m.said = said; m.text.textContent = said; }
         m.dot.style.background = f.colour;
         m.tag.style.opacity = far < 9 && !way ? .35 : 1;       // out of the way when you are side by side
