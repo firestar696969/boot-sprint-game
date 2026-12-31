@@ -50,7 +50,7 @@ import { packGhost, unpackGhost } from "./ghostlink.js";
 import { makeCar, paintRims, repaint, pickDetail } from "./car.js";
 import { PATTERNS } from "./paint.js";
 import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName, RIMS } from "./garage.js";
-import { makeRivals, planRivals, driveRivals, seat } from "./rivals.js";
+import { makeRivals, planRivals, matchPace, driveRivals, seat } from "./rivals.js";
 import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards } from "./cups.js";
 import { makePodium } from "./podium.js";
 import { makeReplay, tapeRow, SHOTS } from "./replay.js";
@@ -149,6 +149,7 @@ const buzz = ms => { if (touch && !calm) navigator.vibrate?.(ms); };
 // "Accelerate for me": on by default on phones, where two thumbs are already busy.
 let auto = store.get("auto") ?? touch;
 // Two more driving choices: steering help, and whether the brake starts a drift as well as Space.
+let matched = store.get("matched") ?? true;            // rivals drive at about your own pace
 let help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? true;
 let challenge = readChallenge(location.hash);   // a friend's time to beat, if the link had one
 let track = null;
@@ -243,6 +244,7 @@ function start(id) {
   audioInit(); load(id);
   if (cup && id !== cupTrack(cup)) cup = null;           // anything else leaves the cup (it is saved)
   for (const r of rivals) r.form = cup ? formOf(cup, r) : 1;
+  if (!cup && !track.roam && matched) matchPace(rivals, store.get("pace") ?? 1.2, store.get(bestKey(id))?.time);
   podium.hide(); inviteGhost(); cutFilm(); raceNo++; setLesson(id === "lesson");
   best = track.roam ? null : store.get(bestKey(id)); run = { boosts: 0, crashes: 0 }; $("#split").textContent = ""; rec = []; tape = []; hits = []; splits = []; clock = 0; count = track.roam || lesson ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
   place(track.roam ? 0 : track.start - 3); fx.clear(); if (!track.roam) driveRivals(rivals, track, 0); resetHazards(); confetti = 0;
@@ -312,7 +314,7 @@ function gapText() {
   if (room) return "";
   const ahead = rivals.filter(r => r.i > P.i).sort((a, b) => a.i - b.i)[0];
   const r = ahead || [...rivals].sort((a, b) => b.i - a.i)[0];
-  const secs = Math.abs(r.clock - r.times[P.i]).toFixed(1);
+  const secs = (Math.abs(r.clock - r.times[P.i]) / r.form).toFixed(1);
   return ahead ? `${secs} s behind ${r.name}` : `${secs} s ahead of ${r.name}`;
 }
 
@@ -630,6 +632,8 @@ function finish() {
   const record = !best || clock < best.time, pl = 1 + (room ? friendsHere().filter(f => f.time && f.timeOn === track.id && f.time < clock).length : rivals.filter(r => r.i >= track.finish).length);
   if (record) store.set(bestKey(track.id), { time: clock, splits, path: rec });
   const medal = rivals.find(r => clock <= r.finishTime)?.medal;
+  // How this player usually compares with the bronze time: mostly the last few races.
+  const ratio = clamp(clock / rivals[2].finishTime, .6, 1.6), usual = store.get("pace"); store.set("pace", +(usual ? lerp(usual, ratio, .4) : ratio).toFixed(3));
   winMedal(medal, track.id);
   add("races"); add("in-" + track.biomeName); if (pl === 1) add("wins"); if (medal) add("medals"); if (medal === "Gold") add("golds"); if (!run.crashes) add("clean");
   if (track.biome.storm) add("storm"); if (track.mirror) add("mirror"); if (track.id === today()) { add("daily"); if (store.get("streak")?.day !== today()) add("days"); }
@@ -1135,8 +1139,8 @@ function titleLines() {
   const medal = b && rivals.find(r => b.time <= r.finishTime)?.medal;
   const place = BIOMES[track.biomeName];
   $("#trackName").textContent = `${place.emoji} ${track.id === today() ? "Today: " : ""}${track.name}, ${place.label}${extrasOf(track)}`;
-  $("#bestLine").textContent = b ? `Your best on this track: ${fmt(b.time)}${medal ? `, ${medal.toLowerCase()} medal` : ""}` : "Can you beat all three?";
-  $("#titleMedals").replaceChildren(...rivals.map(r => medalBox(r, b && b.time <= r.finishTime, `${r.name}\n${r.medal} ${fmt(r.finishTime)}`)));
+  $("#bestLine").textContent = b ? `Your best on this track: ${fmt(b.time)}${medal ? `, ${medal.toLowerCase()} medal` : ""}` : "Beat these times to win a medal.";
+  $("#titleMedals").replaceChildren(...rivals.map(r => medalBox(r, b && b.time <= r.finishTime, `${r.medal}\n${fmt(r.finishTime)}`)));
   const days = streak();
   $("#streakLine").textContent = days > 1 ? `${days} days in a row on the daily track` : "";
   $("#challenge").hidden = !theirs;
@@ -1431,8 +1435,9 @@ for (const v of sliders) {
 for (const v of document.querySelectorAll("input.music")) { v.value = Math.round(music.volume * 100); v.oninput = () => { setMusic(v.value / 100); for (const o of document.querySelectorAll("input.music")) o.value = v.value; }; }
 // Browsers block sound until the player does something, so switch it on at the first press.
 for (const type of ["pointerdown", "keydown", "touchend"]) addEventListener(type, audioInit, { capture: true });
-$("#auto").checked = auto; $("#steerHelp").checked = help; $("#brakeDrift").checked = brakeDrift;
+$("#auto").checked = auto; $("#matched").checked = matched; $("#steerHelp").checked = help; $("#brakeDrift").checked = brakeDrift;
 $("#auto").onchange = e => { setAuto(e.target.checked); store.set("auto", auto); };
+$("#matched").onchange = e => { matched = e.target.checked; store.set("matched", matched); };
 $("#steerHelp").onchange = e => { help = e.target.checked; store.set("help", help); };
 $("#brakeDrift").onchange = e => { brakeDrift = e.target.checked; store.set("brakeDrift", brakeDrift); coach.words(touch, auto, brakeDrift); };
 // Accelerating by itself: the Gas button has nothing to do then, so it makes room.

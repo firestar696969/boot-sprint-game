@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Fairer medals, closer races
+
+- Medal times are now fair on every track. Test drivers showed that gold was almost out of reach on the long, straight tracks and too easy on the twisty ones. Medals you already won stay yours.
+- The rivals drive at about your own pace, so there is a race around you whether it is your first or your hundredth. Medals are still won by time alone. A switch in Settings makes the rivals drive exactly to the medal times instead.
+
 ## 2026-12-31: Two new cars
 
 - Pebble, a tiny bubble car with a suitcase on its roof, fills its nitro tank faster than any other car.
