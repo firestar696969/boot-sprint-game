@@ -6,6 +6,7 @@
  *   track.js    builds the road and scenery
  *   car.js      the shapes of the cars
  *   places.js   the places, plants, landmarks, road shapes and the list of tracks
+ *   cups.js     cups: a run of races with points and a trophy
  *   garage.js   how each car handles and how to unlock it
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
@@ -36,6 +37,8 @@ import { makeMarks } from "./marks.js";
 import { makeCar } from "./car.js";
 import { CARS, winMedal, unlocked, howToUnlock, tourMedals, medalName } from "./garage.js";
 import { makeRivals, planRivals, driveRivals } from "./rivals.js";
+import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards } from "./cups.js";
+import { makePodium } from "./podium.js";
 import { makeEffects } from "./effects.js";
 import { makeMap } from "./minimap.js";
 import { audioInit, beep, whoosh, engineSound, sound, setSound } from "./audio.js";
@@ -98,10 +101,12 @@ let model = CARS[store.get("car")] && unlocked(store.get("car")) ? store.get("ca
 let car = makeCar(0xffffff, false, model); const ghost = makeCar(0xffffff, true); scene.add(car, ghost);
 const rivals = makeRivals(scene), fx = makeEffects(scene, camera);
 // The colour of your car. Picked on the title screen and remembered on this device.
-const PAINTS = { White: 0xeef1f5, Blue: 0x2f7cf6, Red: 0xe5453b, Green: 0x2fbf71, Black: 0x2a2f38 };
+const PAINTS = { White: 0xeef1f5, Blue: 0x2f7cf6, Red: 0xe5453b, Green: 0x2fbf71, Black: 0x2a2f38, Orange: 0xff8a1f, Purple: 0x8a4bff, Teal: 0x17c3b2, Gold: 0xe0a92e };
 // The same colours for a friend's tag and ribbon, brightened so they show against the road.
-const RIBBON = { White: "#f4f7ff", Blue: "#4d9bff", Red: "#ff5f57", Green: "#3fe08a", Black: "#a9b2c8" };
-let paint = PAINTS[store.get("paint")] ? store.get("paint") : "White";
+const RIBBON = { White: "#f4f7ff", Blue: "#4d9bff", Red: "#ff5f57", Green: "#3fe08a", Black: "#a9b2c8", Orange: "#ff9f45", Purple: "#b088ff", Teal: "#3fe5d4", Gold: "#ffd45e" };
+// Four of the colours are prizes for winning a cup. null means there is nothing to win.
+const cupFor = name => CUPS.find(c => c.prize === name), ownPaint = name => !cupFor(name) || trophies()[cupFor(name).name] === 1;
+let paint = PAINTS[store.get("paint")] && ownPaint(store.get("paint")) ? store.get("paint") : "White";
 car.userData.skin.color.set(PAINTS[paint]);
 // Which controls are held down right now. Keyboard, touch and controller all set these.
 // "axis" is steering by how much: 1 is full left, -1 full right (a controller's stick, or a thumb
@@ -188,15 +193,21 @@ function place(i) {
   camYaw = P.h; camSpin = 0; camH = P.y; camHV = camSide = camSideV = 0;
 }
 
+// The cup being raced, or null (the rules are in cups.js).
+let cup = null;
+const podium = makePodium(scene);
 // Begin a race: load the track, reset everything and count down from 3.
 function start(id) {
   audioInit(); load(id);
+  if (cup && id !== cupTrack(cup)) cup = null;           // anything else leaves the cup (it is saved)
+  for (const r of rivals) r.form = cup ? formOf(cup, r) : 1;
+  podium.hide();
   best = track.roam ? null : store.get(bestKey(id)); run = { boosts: 0, crashes: 0 }; $("#split").textContent = ""; rec = []; splits = []; clock = 0; count = track.roam ? 0 : 3; cpNext = 0; lastCp = track.start; gasAt = null; shake = 0;
   place(track.roam ? 0 : track.start - 3); fx.clear(); if (!track.roam) driveRivals(rivals, track, 0); resetHazards(); confetti = 0;
   for (const r of rivals) r.car.visible = !track.roam && !room;
   for (const r of rivals) r.ahead = false;
   state = "race"; show(null);
-  $("#where").textContent = track.roam ? "" : track.name;
+  $("#where").textContent = track.roam ? "" : cup ? `Race ${cup.race + 1} of ${CUPS[cup.k].tracks.length}: ${track.name}` : track.name;
   if (track.roam) { track.moved(); say("Find the gold wheels", 2.2); } else say("3", 1);
   beep(440);
 }
@@ -532,7 +543,7 @@ function finish() {
   winMedal(medal, track.id);
   const next = [...rivals].reverse().find(r => r.finishTime < clock);   // the next medal to chase
   confetti = 1.6;
-  $("#resTitle").textContent = medal ? `${medal} medal, ${ordinal(pl)} place` : `${ordinal(pl)} place`;
+  $("#resTitle").textContent = medal && !cup ? `${medal} medal, ${ordinal(pl)} place` : `${ordinal(pl)} place`;
   $("#resTime").textContent = fmt(clock);
   const same = best && Math.abs(clock - best.time) < .005;
   $("#resNote").textContent = same ? `Exactly your best (${fmt(best.time)})` : record ? (best ? `New best, ${(best.time - clock).toFixed(2)} s faster` : "First finish on this track") : `+${(clock - best.time).toFixed(2)} s off your best (${fmt(best.time)})`;
@@ -543,6 +554,9 @@ function finish() {
   $("#resPace").textContent = pace.map(p => PACE[p]).join(" ");
   $("#resPace").ariaLabel = "Pace, part by part: " + pace.map(p => p.toLowerCase() || "slower than bronze").join(", ");
   $("#resWhere").textContent = `${BIOMES[track.biomeName].emoji} ${track.name}`;
+  // In a cup: everyone's points so far. Rivals still driving are placed by when they will arrive.
+  if (cup) scoreRace(cup, [{ name: YOU, at: clock }, ...rivals.map(r => ({ name: r.name, at: clock + (r.finishTime - r.clock) / r.form }))].sort((a, b) => a.at - b.at).map(r => r.name));
+  cupTable();
   // Time won or lost on each stretch, against your best.
   const diff = sectors(splits, clock, best);
   $("#resSplits").replaceChildren(...diff.map((d, i) => {
@@ -562,6 +576,43 @@ function finish() {
   lastShare = shareCard({ game: CONFIG.gameName, id: track.id, name: track.name, emoji: BIOMES[track.biomeName].emoji, time: clock, medal, place: ordinal(pl), pace, ...run, days, link });
   $("#share").textContent = "Share result"; if (room) room.done(track.id, +clock.toFixed(2));
   friendTimes(); show("results"); [523, 659, 784].forEach((n, i) => setTimeout(() => beep(n, .2), i * 130));
+}
+
+/* ---------- cups ---------- */
+// The points table on the results screen, and what the main button does next.
+function cupTable() {
+  $("#resCup").hidden = !cup; $("#again").textContent = !cup ? "Race again" : cupOver(cup) ? "To the podium" : "Next race";
+  if (!cup) return;
+  $("#resCupName").textContent = `${CUPS[cup.k].name}, ${cupOver(cup) ? "final points" : `after race ${cup.race} of ${CUPS[cup.k].tracks.length}`}`;
+  $("#resCupList").replaceChildren(...standings(cup).map(s => {
+    const li = document.createElement("li"), pts = document.createElement("b");
+    if (s.name === YOU) li.className = "you";
+    pts.textContent = s.points; li.append(`${s.name} (+${s.got}) `, pts); return li;
+  }));
+}
+// Start a cup, or carry on with the one that was left half way.
+function startCup(k) {
+  const old = savedCup();
+  if (room) { $("#cupNote").textContent = "Leave your friends' room first. Cups are raced against the computer drivers."; return; }
+  cup = old?.k === k ? old : newCup(k, $("#cupLevel").value); start(cupTrack(cup));
+}
+// After the last race: the cars on the podium, with the camera circling them.
+function toPodium() {
+  const table = standings(cup), place = 1 + table.findIndex(s => s.name === YOU), { name, prize } = CUPS[cup.k], had = trophies()[name] === 1;
+  saveTrophy(cup, place); store.set("cupLevel", cup.level);
+  state = "podium"; const spot = podium.show(track, table.map(s => s.name === YOU ? { me: true } : { car: rivals.find(r => r.name === s.name).car }));
+  Object.assign(P, { x: spot.x, y: spot.y, z: spot.z, h: spot.h, i: track.start, vx: 0, vz: 0, steer: 0, boost: 0, drifting: false, air: false }); roll = 0;
+  for (const s in sus) sus[s] = 0;
+  fx.clear(); confetti = place < 4 ? 6 : 0;
+  $("#podTitle").textContent = `${CUP_MEDAL[place] || "🏁"} ${ordinal(place)} in the ${name}`;
+  $("#podText").textContent = place === 1 ? (had ? `You won it again, on ${cup.level}.` : `You won! ${prize} paint is now in your garage.`) : `Win the cup to earn ${prize} paint. ${table[0].name} took it this time.`;
+  $("#podList").replaceChildren(...table.map(s => { const li = document.createElement("li"), pts = document.createElement("b"); if (s.name === YOU) li.className = "you"; pts.textContent = s.points; li.append(s.name + " ", pts); return li; }));
+  $("#podAgain").onclick = (k => () => startCup(k))(cup.k); cup = null; showPaints(); show("podium");
+  (place < 4 ? [523, 659, 784, 1047] : [440, 392]).forEach((n, i) => setTimeout(() => beep(n, .3), i * 170));
+}
+function showCups() {
+  $("#cupList").replaceChildren(...cupCards(startCup)); $("#cupLevel").value = LEVELS[store.get("cupLevel")] ? store.get("cupLevel") : "Normal";
+  $("#cupNote").textContent = savedCup() ? "You can carry on with the cup you started. Starting another one replaces it." : "";
 }
 
 // One gold, silver or bronze box. It lights up, with a tick, once you have beaten that time.
@@ -752,6 +803,13 @@ function draw(dt, now) {
     camera.position.x += (Math.random() - .5) * jitter * .4; camera.position.y += (Math.random() - .5) * jitter * .4;
     camera.lookAt(P.x + fx * 14, P.y + 1.1, P.z + fz * 14);
   }
+  // The podium and the garage have their own slow circling camera.
+  if (state === "podium") podium.film(camera, dt);
+  else if (garage) {
+    spin += calm ? 0 : dt * .35; const far = camera.aspect < 1 ? 9.5 : 7.4;
+    camera.position.set(P.x + Math.sin(P.h + spin) * far, P.y + 2.3, P.z + Math.cos(P.h + spin) * far); camera.lookAt(P.x, P.y + .75, P.z);
+  }
+  beside(state === "podium" || garage);
   // Lean a touch into corners, which makes them feel faster.
   lean = lerp(lean, calm || state !== "race" ? 0 : clamp(sus.roll, -.1, .1) * .45, Math.min(1, dt * 6));
   camera.rotateZ(-lean);
@@ -813,6 +871,7 @@ function show(id) {
   const heading = id && $(`#${id} h1, #${id} h2`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   document.body.classList.toggle("racing", id === null);
+  if ((id === "garage") !== garage) openGarage(id === "garage");
   if (id === "title" && track) titleLines();
 }
 // The title screen's best time, medals, streak and challenge message.
@@ -823,7 +882,6 @@ function titleLines() {
   $("#trackName").textContent = `${place.emoji} ${track.id === today() ? "Today: " : ""}${track.name}, ${place.label}`;
   $("#bestLine").textContent = b ? `Your best on this track: ${fmt(b.time)}${medal ? `, ${medal.toLowerCase()} medal` : ""}` : "Can you beat all three?";
   $("#titleMedals").replaceChildren(...rivals.map(r => medalBox(r, b && b.time <= r.finishTime, `${r.name}\n${r.medal} ${fmt(r.finishTime)}`)));
-  showCars();
   const days = streak();
   $("#streakLine").textContent = days > 1 ? `${days} days in a row on the daily track` : "";
   $("#challenge").hidden = !theirs;
@@ -832,47 +890,76 @@ function titleLines() {
   $("#toToday").hidden = !theirs || track.id === today();
 }
 // Back to the title screen, with the track sitting behind the menu. Pause and resume below.
-function goMenu() { state = "menu"; load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
+function goMenu() { state = "menu"; cup = null; podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); driveRivals(rivals, track, 0); resetHazards(); confetti = 0; show("title"); }
 const pause = () => { if (state !== "race") return; state = "paused"; for (const k in keys) keys[k] = false; show("pause"); };   // (false counts as 0 for "axis")
 const resume = () => { if (state === "paused") { state = "race"; show(null); } };
 
 // Put the game's name in the browser tab and on screen.
 document.title = `${CONFIG.gameName}: Free Daily 3D Racing Game`;
 document.querySelectorAll("[data-name]").forEach(e => e.textContent = CONFIG.gameName);
-// Car colour buttons on the title screen.
-$("#paints").replaceChildren(...Object.entries(PAINTS).map(([name, colour]) => {
-  const b = document.createElement("button");
-  b.type = "button"; b.className = "swatch"; b.ariaLabel = name + " car"; b.title = name;
+// Car colour buttons on the title screen. Prize colours can be pressed before they are won, to say how.
+const showPaints = () => $("#paints").replaceChildren(...Object.entries(PAINTS).map(([name, colour]) => {
+  const b = document.createElement("button"), own = ownPaint(name);
+  b.type = "button"; b.className = "swatch" + (own ? "" : " locked"); b.ariaLabel = `${name} car${own ? "" : ` (locked)`}`; b.title = name;
   b.ariaPressed = String(name === paint); b.style.background = "#" + colour.toString(16).padStart(6, "0");
   b.onclick = () => {
-    paint = name; store.set("paint", name); car.userData.skin.color.set(colour); room?.change({ paint: name });
+    car.userData.skin.color.set(colour);              // a locked colour is only shown until the garage closes
+    $("#paintNote").textContent = own ? "" : `Win the ${cupFor(name).name} to unlock ${name} paint.`; if (!own) return;
+    paint = name; store.set("paint", name); room?.change({ paint: name });
     for (const s of $("#paints").children) s.ariaPressed = String(s === b);
   };
   return b;
 }));
+showPaints();
 // The car buttons. Locked ones can still be pressed, to say how to get them.
 function showCars() {
   $("#cars").replaceChildren(...Object.entries(CARS).map(([name, spec]) => {
     const b = document.createElement("button"), open = unlocked(name);
     b.type = "button"; b.className = "carpick" + (open ? "" : " locked");
-    b.textContent = open ? name : `${name} (locked)`; b.ariaPressed = String(name === model);
+    b.textContent = open ? name : `🔒 ${name}`; b.ariaPressed = String(name === model);
     b.onclick = () => {
-      if (!open) { $("#carNote").textContent = howToUnlock(name); return; }
+      if (!open) { body(name); stats(name); $("#carNote").textContent = howToUnlock(name); return; }
       useCar(name); showCars(); $("#cars [aria-pressed=true]").focus();
     };
     return b;
   }));
-  $("#carNote").textContent = CARS[model].about;
+  stats(model);
+}
+// What the car on show is like: a line about it, and four bars from 0 to 10.
+function stats(name) {
+  const c = CARS[name]; $("#carNote").textContent = c.about;
+  $("#carStats").replaceChildren(...[["Speed", 6 + c.top], ["Launch", 6 + (c.accel - 1) * 16], ["Grip", 6 + (c.grip - 1) * 13], ["Dirt, sand, ice", 6 + (c.loose - 1) * 8]].map(([word, v]) => {
+    const row = document.createElement("label"), bar = document.createElement("meter");
+    bar.min = 0; bar.max = 10; bar.value = v; row.append(word, bar); return row;
+  }));
+}
+// The garage: rivals step aside and the camera circles your car. A locked car can be looked at,
+// and your own comes back when the garage closes.
+let garage = false, spin = 0;
+function openGarage(on) {
+  garage = on; spin = .6;
+  for (const r of rivals) r.car.visible = !on && !track?.roam && !room;
+  if (on) { showCars(); $("#paintNote").textContent = ""; } else { body(model); car.userData.skin.color.set(PAINTS[paint]); }
+}
+// The camera walks round a spot, and the picture slides over so the menu panel does not cover it.
+function beside(on) {
+  if (!on) { if (camera.view?.enabled) camera.clearViewOffset(); return; }
+  const w = innerWidth, h = innerHeight, p = $(".screen.on .panel")?.getBoundingClientRect(); if (!p) return;
+  if (w > h) camera.setViewOffset(w, h, w / 2 - (p.right + w) / 2, 0, w, h); else camera.setViewOffset(w, h, 0, h / 2 - p.top / 2, w, h);
+}
+// Pick a car to drive, and tell friends about it.
+function useCar(name) {
+  body(name); if (name === model) return;
+  model = name; store.set("car", name); room?.change({ car: name });
 }
 // Swap the car on screen for another body, keeping its place and colour.
-function useCar(name) {
-  if (name === model) return;
-  model = name; store.set("car", name);
-  const old = car;
+let shownBody = model;
+function body(name) {
+  if (name === shownBody) return;
+  shownBody = name; const old = car;
   car = makeCar(PAINTS[paint], false, name); car.position.copy(old.position); car.rotation.copy(old.rotation);
   scene.remove(old); scene.add(car); if (shownEnv) shine(car, shownEnv);
   old.userData.skin.dispose(); old.userData.brake.dispose();
-  room?.change({ car: name });
 }
 // Camera views: behind the car, further back, or from the bonnet.
 const VIEWS = ["Chase", "Far", "Bonnet"];
@@ -885,6 +972,10 @@ $("#daily").onclick = () => start(challenge?.id || today());
 $("#roam").onclick = () => start("roam");
 $("#isles").onclick = () => start("roam-isles");
 $("#tourOpen").onclick = () => { showTour(); show("tour"); };
+$("#podDone").onclick = () => { goMenu(); showCups(); show("cups"); };
+$("#garageOpen").onclick = () => show("garage");
+$("#cupsOpen").onclick = () => { showCups(); show("cups"); };
+$("#cupLevel").append(...Object.keys(LEVELS).map(l => new Option(l, l))); $("#cupLevel").onchange = e => store.set("cupLevel", e.target.value);
 // The Tracks screen: a card for each permanent track, with its shape, your medal and your time.
 function showTour() {
   const won = tourMedals();
@@ -945,7 +1036,9 @@ addEventListener("pagehide", () => room?.leave());
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };
 $("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 7));
-$("#again").onclick = () => start(track.id);
+// "Race again", or in a cup the next race and then the podium.
+const goOn = () => !cup ? start(track.id) : cupOver(cup) ? toPodium() : start(cupTrack(cup));
+$("#again").onclick = goOn;
 $("#restart").onclick = () => start(track.id);
 $("#resume").onclick = resume;
 $("#share").onclick = async e => {
@@ -997,11 +1090,11 @@ addEventListener("keydown", e => {
   }
   // Enter starts a race from the title or results screen (unless a button or link has focus).
   if (e.code === "Enter" && !e.repeat && !e.target.closest?.("button, a, input, summary")) {
-    if (state === "done") return start(track.id);
+    if (state === "done") return goOn();
     if (state === "menu" && $("#title").classList.contains("on")) return start(challenge?.id || today());
   }
   if (state !== "race" && state !== "done") return;
-  if (e.code === "KeyF") return start(track.id);
+  if (e.code === "KeyF" && !(cup && state === "done")) return start(track.id);     // a finished cup race counts
   if (state !== "race") return;
   if (e.code === "KeyC") return nextView();
   if (e.code === "KeyR" && count <= 0) return respawn();
@@ -1125,4 +1218,4 @@ if (invited) { $("#mpCode").value = invited; show("mp"); roomScreen(CONFIG.multi
 requestAnimationFrame(frame);
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = { keys, step, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get late() { return late; }, camera, renderer };
+if (location.hash === "#test") window.__bs = { keys, step, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get cup() { return cup; }, get late() { return late; }, camera, renderer };

@@ -54,21 +54,20 @@
 <!-- The title screen: ways to play, your car, colour and best times. -->
 <section class="screen on" id="title"><div class="panel">
   <h1 data-name>Boot Sprint</h1>
-  <p>A free daily 3D racing game. Race three rivals on a new track every day. Drift to fill your nitro and beat your own ghost.</p>
+  <p id="intro">A free 3D racing game. Drift to fill your nitro, beat three rivals and chase your own ghost.</p>
   <p id="trackName"></p>
   <p id="challenge" class="callout" hidden></p>
-  <div class="row"><button class="primary" id="daily">Race today's track</button><button id="tourOpen">All tracks</button><button data-go="maps">Free roam</button><button id="mpOpen">Play with friends</button><button id="random">Practice track</button><button id="toToday" hidden>Today's track</button><button data-go="help">Controls</button><button data-gfx>Graphics</button></div>
-  <p id="carLabel">Your car</p>
-  <div class="row" id="cars" role="group" aria-labelledby="carLabel"></div>
-  <p class="fine" id="carNote" role="status"></p>
-  <p id="paintLabel">Your car colour</p>
-  <div class="row swatches" id="paints" role="group" aria-labelledby="paintLabel"></div>
-  <label class="check" id="autoRow"><input type="checkbox" id="auto"> Accelerate for me</label>
-  <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
-  <p id="bestLine"></p>
+  <div class="row"><button class="primary" id="daily">Race today's track</button><button id="toToday" hidden>Today's track</button><button id="random">Practice track</button></div>
   <ul id="titleMedals" class="medals" aria-label="Rivals and medal times on this track"></ul>
+  <p id="bestLine"></p>
   <p id="streakLine"></p>
-  <p>For ages 13 and up. No account needed.</p>
+  <!-- The ways to play. -->
+  <div class="modes" role="group" aria-label="Ways to play">
+    <button id="cupsOpen"><b>Cups</b> <small>Points and trophies</small></button><button id="tourOpen"><b>All tracks</b> <small>14 roads, 7 places</small></button>
+    <button data-go="maps"><b>Free roam</b> <small>Two open maps</small></button><button id="mpOpen"><b>Play with friends</b> <small>Private rooms for 4</small></button>
+  </div>
+  <div class="row"><button id="garageOpen">Garage</button><button data-gfx>Settings</button><button data-go="help">Controls</button></div>
+  <p class="fine">For ages 13 and up. No account needed.</p>
   <noscript><p>Turn on JavaScript to play.</p></noscript>
   <p id="nogl" hidden>This browser can't show 3D graphics (WebGL), so the game can't start.</p>
 </div></section>
@@ -79,6 +78,37 @@
   <p id="tourCount"></p>
   <div id="tourList" role="group" aria-label="Tracks"></div>
   <div class="row"><button data-go="title">Back</button></div>
+</div></section>
+
+<!-- Garage: pick a car and its colour. The camera circles the car while this is open. The cars are in src/garage.js. -->
+<section class="screen side" id="garage"><div class="panel">
+  <h2>Garage</h2>
+  <p id="carLabel">Your car</p>
+  <div class="row" id="cars" role="group" aria-labelledby="carLabel"></div>
+  <p id="carNote" role="status"></p>
+  <div id="carStats"></div>
+  <p id="paintLabel">Colour</p>
+  <div class="row swatches" id="paints" role="group" aria-labelledby="paintLabel"></div>
+  <p class="fine" id="paintNote" role="status"></p>
+  <div class="row"><button class="primary" data-go="title">Done</button></div>
+</div></section>
+
+<!-- Cups: a run of races with points. The rules and the list are in src/cups.js. -->
+<section class="screen" id="cups"><div class="panel wide">
+  <h2>Cups</h2>
+  <p>Race a few tracks in a row. Points for every race: 10, 7, 5 and 3. Most points wins the trophy and a new car colour.</p>
+  <label class="check">Rivals <select id="cupLevel"></select></label>
+  <div id="cupList" role="group" aria-label="Cups"></div>
+  <p id="cupNote" role="status"></p>
+  <div class="row"><button data-go="title">Back</button></div>
+</div></section>
+
+<!-- The podium at the end of a cup. The 3D part is in src/podium.js. -->
+<section class="screen side" id="podium"><div class="panel">
+  <h2 id="podTitle">Podium</h2>
+  <p id="podText"></p>
+  <ol id="podList" class="table"></ol>
+  <div class="row"><button class="primary" id="podDone">More cups</button><button id="podAgain">Race it again</button><button data-go="title">Menu</button></div>
 </div></section>
 
 <!-- The two open maps. -->
@@ -131,9 +161,10 @@
     <li>Land straight after a jump for a bonus boost.</li>
     <li>R: back to last checkpoint. F: restart. C: change camera. Esc: pause.</li>
     <li>On a phone, slide your thumb on the steering pad: further out turns harder. "Accelerate for me" holds the gas so you only steer, drift, brake and use nitro.</li>
-    <li>Choppy or too shaky? Open Graphics on the start screen or pause menu.</li>
+    <li>Choppy or too shaky? Open Settings on the start screen or pause menu.</li>
     <li>Game controller: right trigger or A to go, left trigger or B to brake, X to drift, LB or RB for nitro, Y to reset, Start to pause.</li>
     <li>Enter: start, or race again.</li>
+    <li>Cups: three or four races in a row for points. You can stop after a race and carry on later.</li>
     <li>Free roam: two open maps, each with 24 gold wheels, ramps and speed traps. R puts you back on a road.</li>
   </ul>
   <p>The game has no accounts, ads or tracking. Your best times, streak and settings are saved in your own browser. Nothing is sent anywhere unless you join a room to play with friends.</p>
@@ -141,9 +172,14 @@
   <div class="row"><button data-go="title">Back</button></div>
 </div></section>
 
-<!-- Graphics settings. The presets and what they do are in src/graphics.js. -->
+<!-- Settings: sound, driving and graphics. The graphics presets are in src/graphics.js. -->
 <section class="screen" id="gfx"><div class="panel">
-  <h2>Graphics</h2>
+  <h2>Settings</h2>
+  <h3>Sound</h3>
+  <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
+  <h3>Driving</h3>
+  <label class="check" id="autoRow"><input type="checkbox" id="auto"> Accelerate for me</label>
+  <h3>Graphics</h3>
   <div class="row presets" role="group" aria-label="Quality preset"><button data-preset="low">Low</button><button data-preset="medium">Medium</button><button data-preset="high">High</button></div>
   <label class="check"><input type="checkbox" id="gfx-shadows"> Shadows</label>
   <label class="check"><input type="checkbox" id="gfx-glow"> Glow on lights and sun</label>
@@ -166,6 +202,8 @@
   <ul id="resSplits" class="splits" aria-label="Time against your best, part by part" hidden></ul>
   <p id="resStreak"></p>
   <ul id="resFriends" class="splits" aria-label="Friends' times" hidden></ul>
+  <!-- Points so far, when racing a cup. -->
+  <div id="resCup" hidden><h3 id="resCupName"></h3><ol id="resCupList" class="table"></ol></div>
   <ul id="resMedals" class="medals" aria-label="Medal times"></ul>
   <div class="row"><button class="primary" id="again">Race again</button><button id="share">Share result</button><button data-go="title">Menu</button></div>
 </div></section>
@@ -174,7 +212,7 @@
 <section class="screen" id="pause"><div class="panel">
   <h2>Paused</h2>
   <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
-  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button data-gfx>Graphics</button><button data-go="title">Menu</button></div>
+  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button data-gfx>Settings</button><button data-go="title">Menu</button></div>
 </div></section>
 </main>
 

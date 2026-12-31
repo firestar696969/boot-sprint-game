@@ -45,7 +45,7 @@ export function driveRivals(rivals, track, dt, playerI = 0) {
     else {
       const gap = (r.i - playerI) * STEP;                  // metres this rival is ahead of you
       const nudge = Math.sign(gap) * clamp((Math.abs(gap) - 30) / 1500, 0, .06);
-      r.clock += dt * (1 - nudge * fade);
+      r.clock += dt * (1 - nudge * fade) * (r.form || 1);     // form = a good or bad day in a cup
     }
     const clock = r.clock;
     let i = r.i;

@@ -14,6 +14,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js`, `rivals.js` | Road and scenery, the cars, the computer drivers |
 | `src/places.js` | The seven places (sky, plants, landmarks), the road shapes and the list of tracks |
+| `src/cups.js`, `podium.js` | Cups: races in a row for points, and the podium at the end |
 | `src/garage.js` | The five cars, their handling and how to unlock them |
 | `src/graphics.js` | The Graphics screen: Low, Medium and High, shadows and glow |
 | `src/effects.js`, `minimap.js`, `tach.js`, `audio.js` | Smoke, sparks and skid marks, the little map, the speedometer, sound |
@@ -22,6 +23,8 @@ It is a static website: any web host can serve this folder as it is.
 | `src/marks.js` | The distance tags and colour ribbons that show where friends are |
 | `src/world.js` | Free roam: two open maps, gold wheels to find, ramps and speed traps |
 | `game.js`, `friends.js` | Built from `src/`. Do not edit them by hand. `friends.js` is only downloaded when someone joins a room |
+
+`CHANGELOG.md` lists what changed in each version.
 
 ## Looks
 
@@ -37,7 +40,7 @@ Add a line to the **end** of `TOUR` in `src/places.js`: a name, a place and a ro
 2. Run `./build.sh` (needs [Node.js](https://nodejs.org)) to rebuild the site.
 3. To try it on your computer, run `python3 -m http.server` in this folder and open http://localhost:8000.
 
-## Graphics settings
+## Settings
 
 Players pick Low, Medium or High and can switch shadows, glow, camera shake and smoke off, or show the frame rate. Low also skips the second row of trees, part of the crowd, the glossy coat on car paint and the frosted glass behind the speed display. The game guesses a level for the device and steps it down if the race runs slowly, but never changes a level the player picked. Camera shake starts off for people whose device asks for less motion. The presets are at the top of `src/graphics.js`.
 
