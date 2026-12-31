@@ -1,20 +1,28 @@
-// Free roam: one open map where the woods, desert and highlands meet. There is no clock and
-// there are no rivals. Drive where you like, find the hidden gold wheels, fly off the ramps and
-// see how fast you can go through the speed traps.
+// Free roam: two open maps, each made of three places that meet in the middle. There is no clock
+// and there are no rivals. Drive where you like, find the hidden gold wheels, fly off the ramps
+// and see how fast you can go through the speed traps.
 //
 // The ground is flat. x and z are across the ground, the middle of the map is (0, 0).
 // Three roads run out from the middle to a ring road; everything off the road is loose ground.
 import * as THREE from "three";
-import { clearTrack, makeSky, shape, cyl, cube, BIOMES, PLANTS, solid, steel, grain } from "./track.js";
+import { clearTrack, makeSky, solid, steel, grain } from "./track.js";
+import { shape, cube, glowing, BIOMES, PLANTS, LANDMARKS } from "./places.js";
 import { clamp, label, rng, hash, store, turnTo, softDot } from "./util.js";
 
 const EDGE = 520;            // you can drive this far from the middle
 const RING = 300;            // how far out the ring road runs
 const HALF = 7;              // half the width of a road
 const CHUNK = 160;           // scenery is filed in squares this big, so far ones can be skipped
-const NAMES = ["woods", "desert", "highlands"];
 const SPOKES = [0, 1, 2].map(k => (k + .5) * Math.PI * 2 / 3);     // the road through each region
-const LAKE = { x: Math.sin(SPOKES[2] + .42) * 190, z: Math.cos(SPOKES[2] + .42) * 190, r: 62 };   // frozen: very slippery
+// The maps. names = the three places, sky = whose sky is overhead, rings = how far out the ring
+// roads run, ramps = [distance out, how far to the side, which way it points] in every region,
+// lake = a slippery patch of ice or water, save = what the finds are stored under.
+const MAPS = {
+  roam: { names: ["woods", "desert", "highlands"], sky: () => BIOMES.desert, seed: "free-roam", save: "", rings: [RING], ramps: [[120, 34, 0], [225, -40, Math.PI / 2]],
+    lake: { region: 2, turn: .42, far: 190, r: 62, place: "highlands", word: "ice", grip: 1.8 } },
+  "roam-isles": { names: ["coast", "blossom", "volcano"], sky: () => ({ ...BIOMES.coast, peak: BIOMES.volcano.peak }), seed: "isles", save: "-isles", rings: [RING, 140], ramps: [[200, 32, 0], [95, -34, Math.PI / 2], [395, 18, Math.PI / 2]],
+    lake: { region: 0, turn: -.45, far: 215, r: 55, place: "coast", word: "wet", grip: 2.6, color: 0x35b8d8 }, sea: BIOMES.coast.sea.color }
+};
 const GOLD = 0xffc21f;
 
 // Which region a spot is in (0, 1 or 2), from its direction as seen from the middle.
@@ -22,9 +30,9 @@ const angleOf = (x, z) => (Math.atan2(x, z) + Math.PI * 2) % (Math.PI * 2);
 const regionOf = (x, z) => Math.floor(angleOf(x, z) / (Math.PI * 2 / 3)) % 3;
 
 // How far a spot is from the nearest road, and the closest point on that road.
-function road(x, z) {
-  const r = Math.hypot(x, z) || 1;
-  let best = { d: Math.abs(r - RING), x: x / r * RING, z: z / r * RING, h: Math.atan2(x, z) + Math.PI / 2 };
+function nearRoad(rings, x, z) {
+  const r = Math.hypot(x, z) || 1, ring = rings.reduce((a, b) => Math.abs(r - b) < Math.abs(r - a) ? b : a);
+  let best = { d: Math.abs(r - ring), x: x / r * ring, z: z / r * ring, h: Math.atan2(x, z) + Math.PI / 2 };
   for (const a of SPOKES) {
     const along = clamp(x * Math.sin(a) + z * Math.cos(a), 0, RING), px = Math.sin(a) * along, pz = Math.cos(a) * along;
     const d = Math.hypot(x - px, z - pz); if (d < best.d) best = { d, x: px, z: pz, h: a };
@@ -32,15 +40,14 @@ function road(x, z) {
   return best;
 }
 
-// Ramps: [distance out, direction out, extra sideways, which way the ramp points]
-const RAMPS = [0, 1, 2].flatMap(k => {
-  const a = SPOKES[k], at = (far, side, dir) => ({ x: Math.sin(a) * far + Math.cos(a) * side, z: Math.cos(a) * far - Math.sin(a) * side, dir });
-  return [at(120, 34, a), at(225, -40, a + Math.PI / 2)];
-});
+// Where each ramp stands: a spot on the map and the way it points.
+const rampSpots = map => [0, 1, 2].flatMap(k => map.ramps.map(([far, side, turn]) => {
+  const a = SPOKES[k]; return { x: Math.sin(a) * far + Math.cos(a) * side, z: Math.cos(a) * far - Math.sin(a) * side, dir: a + turn };
+}));
 const RAMP = { len: 16, width: 10, high: 3, soft: 2.5 };     // soft = how wide the sloping sides are
 // How high the ground is at a spot: zero everywhere except on a ramp.
-function heightAt(x, z) {
-  for (const p of RAMPS) {
+function rampHeight(ramps, x, z) {
+  for (const p of ramps) {
     const dx = x - p.x, dz = z - p.z, u = dx * Math.sin(p.dir) + dz * Math.cos(p.dir), v = Math.abs(dx * Math.cos(p.dir) - dz * Math.sin(p.dir));
     if (u < 0 || u > RAMP.len + RAMP.soft || v > RAMP.width / 2 + RAMP.soft) continue;
     const up = u <= RAMP.len ? u / RAMP.len : 1 - (u - RAMP.len) / RAMP.soft;
@@ -49,12 +56,16 @@ function heightAt(x, z) {
   return 0;
 }
 
-// Build the open map. The result has the same parts as a race track, plus its own rules.
-export function buildWorld(scene, old) {
+// Build an open map. The result has the same parts as a race track, plus its own rules.
+// onAir(name) is called when the car enters a region where something else floats in the air.
+export function buildWorld(scene, old, id = "roam", onAir = () => {}) {
   clearTrack(scene, old);
+  const map = MAPS[id] || MAPS.roam, NAMES = map.names, RAMPS = rampSpots(map), save = map.save;
+  const road = (x, z) => nearRoad(map.rings, x, z), heightAt = (x, z) => rampHeight(RAMPS, x, z);
+  const la = SPOKES[map.lake.region] + map.lake.turn, LAKE = { x: Math.sin(la) * map.lake.far, z: Math.cos(la) * map.lake.far, r: map.lake.r };
   const world = new THREE.Group(), extra = new THREE.Group(); world.add(extra); scene.add(world);
-  const R = rng(hash("free-roam"));                        // the same map every time
-  const sunset = BIOMES.desert;
+  const R = rng(hash(map.seed));                        // the same map every time
+  const sunset = map.sky();
   const sky = makeSky(sunset, rng(5)); scene.add(sky);
   scene.fog = new THREE.FogExp2(sunset.fog, .0023);
   // Small helpers: add a shape to the map, and build a coloured shape from a list of corners.
@@ -71,7 +82,7 @@ export function buildWorld(scene, old) {
   // The ground: a big disc, coloured by region, blending where two regions meet.
   {
     const pos = [], col = [], tones = NAMES.map(n => new THREE.Color(BIOMES[n].ground)), c = new THREE.Color();
-    const AROUND = 180, OUT = [0, 40, 90, 150, 220, 290, 360, 440, 530, 720];
+    const AROUND = 180, OUT = [0, 40, 90, 150, 220, 290, 360, 440, 530, map.sea ? 560 : 720];
     // The ground colour for a direction, fading from one region into the next.
     const colourAt = a => {
       const t = ((a / (Math.PI * 2 / 3)) % 3 + 3) % 3, k = Math.floor(t), f = t - k;
@@ -85,6 +96,10 @@ export function buildWorld(scene, old) {
       for (let j = 0; j < OUT.length - 1; j++) for (const [an, r] of [[a, OUT[j]], [b, OUT[j + 1]], [b, OUT[j]], [a, OUT[j]], [a, OUT[j + 1]], [b, OUT[j + 1]]]) { pos.push(...at(an, r)); col.push(...colourAt(an)); }
     }
     painted(pos, col);
+    if (map.sea) {                                          // an island: water all the way round
+      const sea = add(new THREE.CircleGeometry(3000, 40), own(new THREE.MeshPhongMaterial({ color: map.sea, specular: 0xffe9c0, shininess: 38 })));
+      sea.rotation.x = -Math.PI / 2; sea.position.y = -1.2;
+    }
   }
 
   // Roads: a strip through a list of points, with the same asphalt as the race tracks.
@@ -97,17 +112,17 @@ export function buildWorld(scene, old) {
     }
     painted(pos, col, uv, map);
   };
-  const ringPoints = Array.from({ length: 145 }, (_, i) => [Math.sin(i / 144 * Math.PI * 2) * RING, Math.cos(i / 144 * Math.PI * 2) * RING]);
-  const roads = [ringPoints, ...SPOKES.map(a => [[0, 0], [Math.sin(a) * RING, Math.cos(a) * RING]])];
+  const ringRoads = map.rings.map(r => Array.from({ length: 145 }, (_, i) => [Math.sin(i / 144 * Math.PI * 2) * r, Math.cos(i / 144 * Math.PI * 2) * r]));
+  const roads = [...ringRoads, ...SPOKES.map(a => [[0, 0], [Math.sin(a) * RING, Math.cos(a) * RING]])];
   roads.forEach((pts, k) => {
     strip(pts, HALF, .02 + k * .002, 0x596480, grain);
-    if (k) for (let d = 14; d < RING - 14; d += 9) {               // dashed middle line
+    if (k >= ringRoads.length) for (let d = 14; d < RING - 14; d += 9) {               // dashed middle line
       const [bx, bz] = pts[1], s = d / RING, t = (d + 4) / RING;
       strip([[bx * s, bz * s], [bx * t, bz * t]], .16, .05, 0xfff6d8);
     }
   });
-  strip(ringPoints, .16, .05, 0xfff6d8);
-  const lake = add(new THREE.CircleGeometry(LAKE.r, 48), own(new THREE.MeshStandardMaterial({ color: BIOMES.highlands.patch, roughness: .15, metalness: .4 })), true);
+  for (const pts of ringRoads) strip(pts, .16, .05, 0xfff6d8);
+  const lake = add(new THREE.CircleGeometry(LAKE.r, 48), own(new THREE.MeshStandardMaterial({ color: map.lake.color || BIOMES[map.lake.place].patch, roughness: .15, metalness: .4 })), true);
   lake.rotation.x = -Math.PI / 2; lake.position.set(LAKE.x, .04, LAKE.z);
 
   // Scenery, filed in squares so only the ones near you are drawn.
@@ -128,7 +143,7 @@ export function buildWorld(scene, old) {
     }
   };
   const lists = NAMES.map(() => [[], [], [], []]);        // per region: tree, second tree, rock, extra trees
-  const thick = [[.6, .75, 1.5], [.6, 2.2, 1.6], [.6, 2.2, 1.7]];   // how solid each plant is, per metre of size
+  const thick = NAMES.map(n => BIOMES[n].thick);           // how solid each plant is, per metre of size
   const nearRamp = (x, z) => RAMPS.some(p => Math.hypot(x - p.x - Math.sin(p.dir) * 24, z - p.z - Math.cos(p.dir) * 24) < 52);
   // Plant the map on a loose grid, keeping roads, ramps, the lake and the middle clear.
   // "solids" remembers which trees and rocks you can bump into.
@@ -143,11 +158,13 @@ export function buildWorld(scene, old) {
   }
   // Extra trees are hidden on Low, so they sit outside the ring where you rarely drive into them.
   NAMES.forEach((name, k) => {
-    const [a, b, rock] = PLANTS[name]();
+    const [a, b, rock, glowB, glowRock] = PLANTS[name]();
     const inner = lists[k][3].filter(s => Math.hypot(s.x, s.z) < RING), outer = lists[k][3].filter(s => Math.hypot(s.x, s.z) >= RING);
     for (const s of inner) { const key = cell(s.x, s.z, 20); if (!solids.has(key)) solids.set(key, []); solids.get(key).push({ x: s.x, z: s.z, r: thick[k][0] * s.sc }); }
     scatter(a, [...lists[k][0], ...inner], { shadow: true }); scatter(a, outer, { parent: extra });
     scatter(b, lists[k][1], { shadow: true }); scatter(rock, lists[k][2]);
+    if (glowB) scatter(glowB, lists[k][1], { material: glowing });
+    if (glowRock) scatter(glowRock, lists[k][2], { material: glowing });
   });
   // A red and white fence marks the edge of the map.
   const posts = Array.from({ length: 360 }, (_, i) => ({ x: Math.sin(i / 360 * Math.PI * 2) * (EDGE + 2), z: Math.cos(i / 360 * Math.PI * 2) * (EDGE + 2), rot: i / 360 * Math.PI * 2 }));
@@ -177,18 +194,33 @@ export function buildWorld(scene, old) {
   });
 
   // Gold wheels to find: some on the roads, more out in the open, one high above each region's ramp.
-  const found = new Set((store.get("wheels") || []).filter(n => Number.isInteger(n)));
+  const found = new Set((store.get("wheels" + save) || []).filter(n => Number.isInteger(n)));
   const spots = [];
   for (const [k, a] of SPOKES.entries()) {
     spots.push([Math.sin(a) * 80, Math.cos(a) * 80, 1.3], [Math.sin(a) * 265, Math.cos(a) * 265, 1.3]);
     const b = a + Math.PI / 3; spots.push([Math.sin(b) * RING, Math.cos(b) * RING, 1.3]);
-    const p = RAMPS[k * 2]; spots.push([p.x + Math.sin(p.dir) * 30, p.z + Math.cos(p.dir) * 30, 3.6]);
+    const p = RAMPS[k * map.ramps.length]; spots.push([p.x + Math.sin(p.dir) * 30, p.z + Math.cos(p.dir) * 30, 3.6]);
   }
   spots.push([LAKE.x, LAKE.z, 1.3]);
   while (spots.length < 24) {                               // the rest hide in the open country
     const a = R() * Math.PI * 2, far = 90 + R() * (EDGE - 140), x = Math.sin(a) * far, z = Math.cos(a) * far;
     if (road(x, z).d > 25 && !nearRamp(x, z) && !(solids.get(cell(x, z, 20)) || []).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 4)) spots.push([x, z, 1.3]);
   }
+  // One landmark in each region, on open ground, that you can see from far off and bump into.
+  NAMES.forEach((name, k) => {
+    const mark = LANDMARKS[name]();
+    for (let t = 0; t < 200; t++) {
+      const a = SPOKES[k] + (R() - .5) * 1.7, far = 70 + R() * 190, x = Math.sin(a) * far, z = Math.cos(a) * far, r = road(x, z);
+      let free = r.d > 24 && !nearRamp(x, z) && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 14 && !spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 18);
+      for (let i = -1; i <= 1 && free; i++) for (let j = -1; j <= 1; j++) if ((solids.get(cell(x + i * 20, z + j * 20, 20)) || []).some(q => Math.hypot(q.x - x, q.z - z) < 9 + q.r)) free = false;
+      if (!free && t < 199) continue;
+      const spot = [{ x, z, rot: Math.atan2(r.x - x, r.z - z) }];
+      scatter(mark.solid, spot, { shadow: true }); if (mark.glow) scatter(mark.glow, spot, { material: glowing });
+      const key = cell(x, z, 20); if (!solids.has(key)) solids.set(key, []); solids.get(key).push({ x, z, r: 5 });
+      break;
+    }
+  });
+
   // A tall beam of light above each wheel, so you can spot it from far away.
   const beamGeo = new THREE.CylinderGeometry(.35, .35, 30, 8, 1, true);
   // A wheel: a tyre-shaped ring with a hub and five spokes, all in gold.
@@ -207,11 +239,11 @@ export function buildWorld(scene, old) {
   const sample = { pos: new THREE.Vector3(), t: new THREE.Vector3(0, 0, 1), r: new THREE.Vector3(1, 0, 0), y: 0, lift: 0, bank: 0, curve: 0, patch: false };
   const biome = { ...sunset }, fog = new THREE.Color();
   // Jumping and speed trap bookkeeping.
-  let region = 0, was = null, jump = null, spin = 0;
+  let region = 0, was = null, jump = null, spin = 0, floating = null;
 
   return {
-    id: "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
-    biome, biomeName: "desert", world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
+    id: MAPS[id] ? id : "roam", roam: true, S: [sample], n: 0, start: 0, finish: 1, cps: [], pads: [], hazards: [], slices: [],
+    biome, biomeName: NAMES[0], world, sky, extra, wheels, found, roads, lake: LAKE, edge: EDGE,
     heightAt,
     count: () => `${found.size}/${wheels.length} wheels`,
     // What main.js reads: the map's size, its features and the functions below.
@@ -220,8 +252,8 @@ export function buildWorld(scene, old) {
       region = regionOf(P.x, P.z);
       const onLake = Math.hypot(P.x - LAKE.x, P.z - LAKE.z) < LAKE.r, b = BIOMES[NAMES[region]];
       sample.patch = onLake || (road(P.x, P.z).d > HALF + .5 && Math.hypot(P.x, P.z) > 18);
-      biome.grip = onLake ? BIOMES.highlands.grip : region === 2 ? 4.2 : b.grip;       // snow grips better than the ice
-      biome.patchName = onLake ? "ice" : b.patchName === "ice" ? "snow" : b.patchName;
+      biome.grip = onLake ? map.lake.grip : b.patchName === "ice" ? 4.2 : b.grip;       // snow grips better than the ice
+      biome.patchName = onLake ? map.lake.word : b.patchName === "ice" ? "snow" : b.patchName;
       biome.dust = b.dust;
     },
     // Trees and rocks close enough to touch.
@@ -235,14 +267,14 @@ export function buildWorld(scene, old) {
     update(P, dt) {
       let news = null;
       for (const p of wheels) if (!found.has(p.n) && Math.hypot(p.x - P.x, p.z - P.z) < 3.2 && Math.abs(P.y + 1 - p.y) < 3) {
-        found.add(p.n); store.set("wheels", [...found]); p.group.visible = false;
+        found.add(p.n); store.set("wheels" + save, [...found]); p.group.visible = false;
         news = { text: found.size === wheels.length ? "ALL GOLD WHEELS FOUND!" : `GOLD WHEEL  ${found.size}/${wheels.length}`, secs: 2, tone: 880 };
       }
       const speed = Math.round(Math.hypot(P.vx, P.vz) * 3.6);
       for (const t of traps) {
         const along = P.x * Math.sin(t.a) + P.z * Math.cos(t.a), across = Math.abs(P.x * Math.cos(t.a) - P.z * Math.sin(t.a));
         if (was && across < HALF + 1 && (was[t.k] - t.far) * (along - t.far) < 0 && speed > 40) {
-          const best = store.get("trap" + t.k) || 0; if (speed > best) store.set("trap" + t.k, speed);
+          const best = store.get("trap" + save + t.k) || 0; if (speed > best) store.set("trap" + save + t.k, speed);
           news = { text: `SPEED TRAP ${speed} km/h` + (speed > best ? "  NEW BEST" : `  best ${best}`), secs: 1.8, tone: 700 };
         }
       }
@@ -251,7 +283,7 @@ export function buildWorld(scene, old) {
       if (jump && P.air) jump.t += dt;
       if (jump && !P.air) {
         const far = Math.round(Math.hypot(P.x - jump.x, P.z - jump.z));
-        if (jump.t > .45) { const best = store.get("jump") || 0; if (far > best) store.set("jump", far); news = { text: `JUMP ${far} m` + (far > best ? "  NEW BEST" : `  best ${best}`), secs: 1.6, tone: 620 }; }
+        if (jump.t > .45 && far >= 5) { const best = store.get("jump" + save) || 0; if (far > best) store.set("jump" + save, far); news = { text: `JUMP ${far} m` + (far > best ? "  NEW BEST" : `  best ${best}`), secs: 1.6, tone: 620 }; }
         jump = null;
       }
       return news;
@@ -260,7 +292,7 @@ export function buildWorld(scene, old) {
     moved() { was = null; jump = null; },
     // Each frame: spin the wheels, skip far scenery and tint the haze to match the region.
     frame(P, dt) {
-      spin += dt;
+      spin += dt; const air = BIOMES[NAMES[regionOf(P.x, P.z)]].air; if (air !== floating) { floating = air; onAir(air); }
       for (const p of wheels) p.spinner.rotation.y = spin * 2 + p.n;
       for (const c of chunks.values()) c.visible = Math.hypot(c.userData.x - P.x, c.userData.z - P.z) < 430;
       scene.fog.color.lerp(fog.set(BIOMES[NAMES[regionOf(P.x, P.z)]].fog), Math.min(1, dt * 1.5));

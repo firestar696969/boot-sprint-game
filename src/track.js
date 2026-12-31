@@ -6,10 +6,13 @@
 //   y      road height        lift  extra height from a jump ramp
 //   bank   how much the road tilts in a bend (height gained per metre to the left)
 //   patch  true on dirt, sand or ice        curve  how sharply the road bends here
+//   tunnel true inside a tunnel
+// The places themselves (colours, plants, landmarks) and the list of tracks are in places.js.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
 import { clamp, mat, box, label, rng, hash, turnTo, softDot } from "./util.js";
+import { BIOMES, LAYOUTS, PLANTS, LANDMARKS, describe, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
 
 export const ROAD = 8;     // half the road width in metres
 export const STEP = 2;     // metres between samples
@@ -18,22 +21,6 @@ const SLICE = 200;          // length of one slice of scenery, in metres
 // How much higher the road is "off" metres to the left of the middle, because of banking.
 export const tilt = (s, off) => s.bank * clamp(off, -ROAD - 1, ROAD + 1);
 
-// The kinds of scenery, each with its own golden-hour sky. A lower "grip" means the car slides
-// more on the patches. sky = [overhead, middle, horizon]; hills = far, middle and near ridges.
-export const BIOMES = {
-  woods: {
-    sky: [0x2a5bb8, 0x7db8e8, 0xffd59a], sun: 0xffd58a, light: 0xffdcae, fill: [0xcfe3ff, 0x4c6a34], fog: 0xd9d3ac,
-    cloud: 0xfff0dc, ground: 0x3f9448, hills: [0x86a5b8, 0x4f8a86, 0x2c6450], road: 0x666e7e, patch: 0x96714a, patchName: "dirt", grip: 4.2, dust: 0x9c7c55
-  },
-  desert: {
-    sky: [0x3a3f9c, 0xf0707c, 0xffc163], sun: 0xffa640, light: 0xffbd78, fill: [0xffd0b0, 0x8a4a30], fog: 0xf0a26c,
-    cloud: 0xffc3b0, ground: 0xd9914f, hills: [0xc9707a, 0xa8505a, 0x7e3a44], road: 0x596480, patch: 0xd29a58, patchName: "sand", grip: 3.5, dust: 0xe0b47c
-  },
-  highlands: {
-    sky: [0x1f2466, 0x8d6cc4, 0xffb4a8], sun: 0xffc9c0, light: 0xffd2cc, fill: [0xc3c6ff, 0x55607e], fog: 0xc7a6c6,
-    cloud: 0xf3c9e0, ground: 0xb6c4d4, hills: [0x9d8cc0, 0x6b649c, 0x474a78], road: 0x586178, patch: 0xbfe6f7, patchName: "ice", grip: 1.8, dust: 0xe8f4ff
-  }
-};
 // Made-up sponsors for the signs over the road. Edit freely; do not use real company names.
 const SPONSORS = [["KERBSTONE TYRES", "#16c7b7"], ["VELTRA FUEL", "#ffb21f"], ["BRAKEWELL", "#38a5ff"], ["PISTONLEAF OIL", "#8fd14f"], ["TORQUELLO", "#ff5d73"]];
 
@@ -65,42 +52,6 @@ export const steel = new THREE.MeshStandardMaterial({ color: 0xdfe4ec, metalness
 export const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });   // shapes with their own colours
 const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd9a0).multiplyScalar(2.4) });
 
-// Glue several coloured shapes into one, so a whole tree or pole is drawn in one go.
-// Each part is [geometry, colour, x, y, z, turnZ].
-export function shape(parts) {
-  return mergeGeometries(parts.map(([geo, color, x = 0, y = 0, z = 0, rz = 0]) => {
-    // Copy each part, move it into place and paint every corner of it one colour.
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    g.deleteAttribute("uv"); if (rz) g.rotateZ(rz); g.translate(x, y, z);
-    const c = new THREE.Color(color), n = g.attributes.position.count, colors = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    return g;
-  }));
-}
-export const cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
-const cone = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);
-export const cube = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-
-// The plants and rocks of each biome, as [main tree, second tree, rock].
-export const PLANTS = {
-  woods: () => [
-    shape([[cyl(.3, .45, 2), 0x6b472c, 0, 1], [cone(2.7, 3.6), 0x22703c, 0, 3.3], [cone(2.1, 3.2), 0x2c8847, 0, 4.9], [cone(1.4, 2.6), 0x46a455, 0, 6.4]]),
-    shape([[cyl(.28, .4, 2.6), 0x6b472c, 0, 1.3], [new THREE.IcosahedronGeometry(2.1, 0), 0x6aa83a, 0, 3.9], [new THREE.IcosahedronGeometry(1.5, 0), 0x8cbc42, 1.1, 4.8], [new THREE.IcosahedronGeometry(1.3, 0), 0x4f9a3c, -1.2, 3.4]]),
-    shape([[new THREE.DodecahedronGeometry(1.5), 0x8b9284, 0, .6]])
-  ],
-  desert: () => [
-    shape([[cyl(.55, .65, 5, 8), 0x3f7d52, 0, 2.5], [new THREE.SphereGeometry(.55, 8, 4), 0x3f7d52, 0, 5], [cyl(.34, .34, 1.4), 0x4b8d5c, .95, 2.4, 0, Math.PI / 2], [cyl(.36, .36, 1.8), 0x4b8d5c, 1.6, 3.2], [new THREE.SphereGeometry(.36, 7, 4), 0x4b8d5c, 1.6, 4.1], [cyl(.32, .32, 1.1), 0x4b8d5c, -.85, 3.2, 0, Math.PI / 2], [cyl(.33, .33, 1.3), 0x4b8d5c, -1.35, 3.8]]),
-    shape([[cyl(1.9, 2.4, 3.2, 7), 0xb0603f, 0, 1.6], [cyl(1.4, 1.75, 2.2, 7), 0xc4754a, .2, 4.2], [cyl(1.1, 1.3, .7, 7), 0x8e4634, .2, 5.6]]),
-    shape([[new THREE.DodecahedronGeometry(1.6), 0xb5683f, 0, .5], [new THREE.DodecahedronGeometry(.8), 0xc98456, 1.7, .2]])
-  ],
-  highlands: () => [
-    shape([[cyl(.25, .35, 1.4), 0x5a4a44, 0, .7], [cone(2.2, 4.2, 7), 0x2e5450, 0, 3], [cone(1.6, 3.2, 7), 0x3b6860, 0, 4.9], [cone(.95, 2, 7), 0xf2f6ff, 0, 6.2]]),
-    shape([[cone(2.6, 4.6, 5), 0x77809c, 0, 2.3], [cone(1.15, 2, 5), 0xf4f7ff, 0, 3.75]]),
-    shape([[new THREE.DodecahedronGeometry(1.7), 0x8f97ac, 0, .6], [new THREE.DodecahedronGeometry(1), 0xeef3fb, .2, 1.6]])
-  ]
-};
-
 // Sky: a huge ball around the camera that shades from the horizon up, with a low sun,
 // soft clouds and three rows of mountains.
 export function makeSky(biome, R) {
@@ -119,9 +70,9 @@ export function makeSky(biome, R) {
 
   // The low sun and the glow around it.
   const sunAt = new V(190, 115, 600);
-  const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.sun, fog: false, transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false })));
+  const halo = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: biome.sun, fog: false, transparent: true, opacity: biome.stars ? .3 : .75, blending: THREE.AdditiveBlending, depthWrite: false })));
   halo.position.copy(sunAt); halo.scale.set(420, 300, 1); g.add(halo);
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(30, 32), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.sun).multiplyScalar(3), fog: false })));
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(30, 32), own(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.sun).multiplyScalar(biome.stars ? 1.3 : 3), fog: false })));
   sun.position.copy(sunAt); sun.lookAt(0, 0, 0); g.add(sun);
 
   for (let i = 0; i < 12; i++) {                                       // long, soft clouds
@@ -130,11 +81,51 @@ export function makeSky(biome, R) {
     puff.position.set(Math.sin(a) * far, y, Math.cos(a) * far); puff.scale.set(160 + R() * 180, 18 + R() * 30, 1); g.add(puff);
   }
 
+  // Stars, for places raced at night: small still dots high up.
+  if (biome.stars) {
+    const dots = [];
+    for (let i = 0; i < 260; i++) { const a = R() * Math.PI * 2, up = .25 + R() * 1.2, r = 740; dots.push(Math.sin(a) * Math.cos(up) * r, Math.sin(up) * r, Math.cos(a) * Math.cos(up) * r); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(dots, 3));
+    const stars = new THREE.Points(sg, own(new THREE.PointsMaterial({ color: 0xdfe6ff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: .8 }))); stars.frustumCulled = false; g.add(stars);
+  }
+
+  // One big mountain on the horizon, with snow or glowing lava at the top.
+  if (biome.peak) {
+    const { x, r, h, color, top, glow } = biome.peak, cut = .72, tint = v => new THREE.Color(v).lerp(low, glow ? .14 : .32);
+    const part = (r0, r1, y0, y1, colour, bright = 1) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, y1 - y0, 18, 1, true), own(new THREE.MeshBasicMaterial({ color: glow && bright > 1 ? new THREE.Color(colour).multiplyScalar(bright) : tint(colour), fog: false })));
+      m.position.set(x, (y0 + y1) / 2 - 45, 590); g.add(m);
+    };
+    const rim = glow ? 26 : 8, at = f => r + (rim - r) * (1 - (1 - f) ** 1.7);     // sides curve in towards the top
+    for (let k = 0; k < 6; k++) part(at(k / 6), at((k + 1) / 6), h * k / 6, h * (k + 1) / 6, !glow && (k + 1) / 6 > cut ? top : color);
+    if (glow) {
+      part(rim - 1, rim - 5, h - 1, h + 3, top, 2.4);
+      const haze = new THREE.Sprite(own(new THREE.SpriteMaterial({ map: softDot(), color: top, fog: false, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false })));
+      haze.position.set(x, h - 30, 560); haze.scale.set(230, 170, 1); g.add(haze);
+    }
+  }
+
+  // The city's far-off towers: flat-topped blocks of different heights, dotted with lit windows.
+  function towers(radius, tall, color, foot) {
+    const pos = [], col = [], dots = [], dotCol = [], seg = 84;
+    const push = (a, y, r, c2) => { pos.push(Math.sin(a) * r, y, Math.cos(a) * r); col.push(c2.r, c2.g, c2.b); };
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * Math.PI * 2, a1 = a0 + Math.PI * 2 / seg * (.7 + R() * .3), high = tall * (.3 + R() ** 2 * .7) - 25;
+      push(a0, -70, radius, foot); push(a1, -70, radius, foot); push(a1, high, radius, color); push(a0, -70, radius, foot); push(a1, high, radius, color); push(a0, high, radius, color);
+      for (let k = 0; k < 9; k++) { const a = a0 + (a1 - a0) * (.12 + R() * .76), y = -20 + R() * (high + 14); if (y > high - 5) continue; dots.push(Math.sin(a) * (radius - 3), y, Math.cos(a) * (radius - 3)); const w = new THREE.Color(R() < .7 ? 0xffd08a : R() < .5 ? 0x7fd8ff : 0xff8fd0); dotCol.push(w.r, w.g, w.b); }
+    }
+    const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const wall = new THREE.Mesh(tg, own(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }))); wall.frustumCulled = false; g.add(wall);
+    const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(dots, 3)); wg.setAttribute("color", new THREE.Float32BufferAttribute(dotCol, 3));
+    const lit = new THREE.Points(wg, own(new THREE.PointsMaterial({ vertexColors: true, size: 2.4, sizeAttenuation: false, fog: false }))); lit.frustumCulled = false; g.add(lit);
+  }
+
   // Mountain rows: a jagged outline all the way round. Further rows fade into the sky.
   biome.hills.forEach((color, row) => {
     const radius = 660 - row * 55, seg = 96, pos = [], col = [], base = new THREE.Color(color).lerp(low, [.5, .28, .08][row]);
     const snow = biome.patchName === "ice" ? new THREE.Color(0xf6e6f2).lerp(low, [.35, .2, .05][row]) : null;
-    const tall = [150, 100, 55][row], heights = [];
+    const tall = (biome.tall || [150, 100, 55])[row], heights = [];
+    if (biome.skyline) return towers(radius, tall, base, base.clone().lerp(low, .3));
     for (let i = 0; i < seg; i++) heights.push((i % 2 ? .35 + R() * .3 : .65 + R() * .35) * tall * (.75 + .25 * Math.sin(i * .37 + row * 2)));
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2, h0 = heights[i], h1 = heights[(i + 1) % seg];
@@ -194,11 +185,28 @@ export function clearTrack(scene, old) {
     for (const root of [old.world, old.sky]) root.traverse(o => {
       if (!o.isSprite) o.geometry?.dispose();
       const m = o.material;
-      if (m?.userData?.own) m.dispose(); else if (m?.map && m.map !== grain && !o.isSprite) { m.map.dispose(); m.dispose(); }
+      if (m?.userData?.own) { m.userData.maps?.forEach(t => t.dispose()); m.dispose(); } else if (m?.map && m.map !== grain && !o.isSprite) { m.map.dispose(); m.dispose(); }
       o.dispose?.();
     });
   }
 }
+
+// Choose the points a road goes through. It always heads "forwards" (the turn is limited), so it
+// can never loop back and cross itself. R = the track's random numbers, L = its shape in LAYOUTS.
+function plot(R, L) {
+  const pts = [new V(0, 0, -60), new V(0, 0, 0), new V(0, 0, 70)];
+  let h = 0, y = 0; const p = pts[2].clone();
+  for (let i = 0; i < L.count; i++) {
+    h = clamp(h + (R() - .5) * L.bend, -L.limit, L.limit);
+    y = clamp(y + (R() - .5) * L.hill, L.low, L.high);
+    p.x += Math.sin(h) * L.gap; p.z += Math.cos(h) * L.gap; p.y = y; pts.push(p.clone());
+  }
+  for (let i = 0; i < 3; i++) { p.x += Math.sin(h) * 55; p.z += Math.cos(h) * 55; pts.push(p.clone()); }
+  return pts;
+}
+const SKIP = 391;            // random numbers passed over first: keeps every day's road exactly as it was
+// Just the points of a road, for drawing its shape on the Tracks screen.
+export function routeOf(id) { const R = rng(hash(id)); for (let i = 0; i < SKIP; i++) R(); return plot(R, LAYOUTS[describe(id).layout]); }
 
 // Build the whole track for one id. The numbered steps below go in order.
 export function buildTrack(scene, id, old) {
@@ -213,21 +221,14 @@ export function buildTrack(scene, id, old) {
   };
   const R = rng(hash(id));   // this track's own repeatable random numbers
   const D = rng(hash(id + "scenery"));   // a second set just for looks, so looks never move the road
-  const biomeName = Object.keys(BIOMES)[Math.floor(R() * 3)], biome = BIOMES[biomeName];
-  for (let i = 0; i < 390; i++) R();     // skip ahead: keeps each day's road exactly as it was
+  const F = rng(hash(id + "features"));  // and a third for tunnels, rivers and landmarks
+  const { name, place: biomeName, layout, old: classic } = describe(id), biome = BIOMES[biomeName], L = LAYOUTS[layout];
+  for (let i = 0; i < SKIP; i++) R();
   const sky = makeSky(biome, D); scene.add(sky);
   scene.fog = new THREE.FogExp2(biome.fog, .0023);
 
-  // 1. Place control points. The road always heads "forwards" (the turn is limited),
-  //    so it can never loop back and cross itself.
-  const pts = [new V(0, 0, -60), new V(0, 0, 0), new V(0, 0, 70)];
-  let h = 0, y = 0; const p = pts[2].clone();
-  for (let i = 0; i < 38; i++) {
-    h = clamp(h + (R() - .5) * 2.3, -1.45, 1.45);
-    y = clamp(y + (R() - .5) * 15, -12, 22);
-    p.x += Math.sin(h) * 66; p.z += Math.cos(h) * 66; p.y = y; pts.push(p.clone());
-  }
-  for (let i = 0; i < 3; i++) { p.x += Math.sin(h) * 55; p.z += Math.cos(h) * 55; pts.push(p.clone()); }
+  // 1. Place control points.
+  const pts = plot(R, L);
 
   // 2. Draw a smooth line through them and cut it into evenly spaced samples.
   const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
@@ -245,10 +246,26 @@ export function buildTrack(scene, id, old) {
   // 3. Features on the road.
   // Patches of dirt, sand or ice, then jump ramps.
   for (let k = 0; k < 6; k++) { const a = along(.08 + k * .15 + R() * .05); for (let i = a; i < a + 30; i++) if (S[i]) S[i].patch = true; }
-  for (let k = 0; k < 5; k++) {                             // ramps rise over 8 samples, then drop
-    const a = along(.14 + k * .18 + R() * .03); for (let i = 0; i < 8; i++) S[a + i].lift = 2.6 * (i + 1) / 8;
+  for (let k = 0; k < L.ramps; k++) {                       // ramps rise over 8 samples, then drop
+    const a = along(.14 + k * .9 / L.ramps + R() * .03); for (let i = 0; i < 8; i++) S[a + i].lift = 2.6 * (i + 1) / 8;
   }
   S.forEach(s => s.y = s.pos.y + s.lift);
+
+  // Sample numbers of the four checkpoints.
+  const cps = [1, 2, 3, 4].map(k => along(k / 5) + 10);
+  // Tunnels go on gentle stretches, away from ramps, checkpoints and each other.
+  const tunnels = [];
+  for (let k = 0; k < 60 && !classic && tunnels.length < L.tunnels; k++) {
+    const a = along(.07 + F() * .8), b = a + 34 + Math.floor(F() * 26);
+    if (b > finish - 40 || cps.some(c => c > a - 10 && c < b + 10) || tunnels.some(t => a < t.b + 70 && b > t.a - 70)) continue;
+    if (S.slice(a - 14, b + 20).some(s => s.lift || Math.abs(s.curve) > .02)) continue;
+    tunnels.push({ a, b }); for (let i = a; i <= b; i++) S[i].tunnel = true;
+  }
+  const inTunnel = (i, near = 0) => tunnels.some(t => i > t.a - near && i < t.b + near);
+  // A stream or lava runs beside parts of the road in some places.
+  const rivers = [];
+  if (biome.river) for (let k = 0; k < 4; k++) { const from = along(.03 + k * .24 + F() * .05); rivers.push({ from, to: Math.min(n - 4, from + 70 + Math.floor(F() * 70)), side: F() < .5 ? 1 : -1 }); }
+  const inRiver = (i, side, off) => off > 12 && off < 24 && rivers.some(r => r.side === side && i > r.from - 3 && i < r.to + 3);
 
   // Banking: bends tilt so the outside edge is higher. Flat near ramps and the start.
   const average = (list, reach) => list.map((_, i) => { let sum = 0, k = 0; for (let j = Math.max(0, i - reach); j <= Math.min(n, i + reach); j++) { sum += list[j]; k++; } return sum / k; });
@@ -257,11 +274,11 @@ export function buildTrack(scene, id, old) {
 
   // A "ribbon" is a strip that follows the road. offA and offB are how far its edges sit
   // from the middle, dyA and dyB how high. Road, kerbs, rails and ground all use it.
-  const ribbon = (offA, offB, dyA, dyB, colorOf, lifted, material, shadows = true) => {
+  const ribbon = (offA, offB, dyA, dyB, colorOf, lifted, material, shadows = true, from = 0, to = n) => {
     const pos = [], col = [], uv = [], c = new THREE.Color();
     const map = material === grain;
     // Two triangles for each pair of neighbouring samples.
-    for (let i = 0; i < n; i++) {
+    for (let i = from; i < to; i++) {
       const a = S[i], b = S[i + 1];
       const P = (s, off, dy) => [s.pos.x + s.r.x * off, (lifted && !(b.lift < a.lift) ? s.y : s.pos.y) + tilt(s, off) + dy, s.pos.z + s.r.z * off];
       const q = [P(a, offA, dyA), P(a, offB, dyB), P(b, offB, dyB), P(a, offA, dyA), P(b, offB, dyB), P(b, offA, dyA)];
@@ -294,9 +311,44 @@ export function buildTrack(scene, id, old) {
     // Metal guardrail: two bright rails on posts.
     for (const [a, b] of [[.42, .62], [.74, .94]]) ribbon(side * (ROAD + .98), side * (ROAD + .98), a, b, () => 0xffffff, true, steel, false);
   }
-  // A flat floor far below, so there is never a gap under the hills.
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), mat(biome.ground));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, -58, 1200); floor.userData.keep = true; world.add(floor);
+  // A flat floor far below, so there is never a gap under the hills. At the coast it is the sea.
+  const water = biome.sea && Object.assign(new THREE.MeshPhongMaterial({ color: biome.sea.color, specular: 0xffe9c0, shininess: 38 }), { userData: { own: true } });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), water || mat(biome.ground));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, biome.sea ? biome.sea.y : -58, 1200); floor.userData.keep = true; world.add(floor);
+
+  // Streams and lava: a bright strip lying on the bank, with darker edges.
+  const flow = v => Object.assign(new THREE.MeshBasicMaterial({ color: new THREE.Color(biome.river.color).multiplyScalar(biome.river.glow * v), side: THREE.DoubleSide }), { userData: { own: true } });
+  for (const { from, to, side } of rivers) {
+    const bank = off => -.05 - (off - ROAD - 1.3) / 16.7 * 2.95;          // the ground's height there
+    ribbon(side * 14.5, side * 21.5, bank(14.5) + .06, bank(21.5) + .06, () => 0xffffff, false, flow(.55), false, from, to);
+    ribbon(side * 16, side * 20, bank(16) + .1, bank(20) + .1, () => 0xffffff, false, flow(1), false, from, to);
+  }
+
+  // Tunnels: a dark lining with a line of light along each side, inside a rocky hill. The lights
+  // are unbroken lines, not dashes, so nothing flashes past.
+  for (const { a, b } of tunnels) {
+    for (const side of [-1, 1]) ribbon(side * (ROAD + .8), side * 10.6, .01, .01, () => 0x4a5168, false, null, true, a, b);     // paved edge, so no grass inside
+    const K = 12, pos = [], col = [], c = new THREE.Color();
+    // A point on the arch: k = 0 to K from one foot to the other, "wide" and "high" set its size.
+    const arch = (i, k, wide, high, foot, rough = 0) => { const s = S[i], th = k / K * Math.PI, off = Math.cos(th) * (wide + rough), y = s.pos.y + foot + Math.sin(th) * (high + rough); return [s.pos.x + s.r.x * off, y, s.pos.z + s.r.z * off]; };
+    const quad = (p0, p1, p2, p3, colour) => { pos.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3); c.set(colour); for (let v = 0; v < 6; v++) col.push(c.r, c.g, c.b); };
+    const bump = Array.from({ length: b - a + 3 }, () => Array.from({ length: K + 1 }, () => F() * 2.6));
+    const rock = new THREE.Color(biome.ground).multiplyScalar(biome.dim ? 1.25 : .82), rock2 = rock.clone().multiplyScalar(.86);
+    for (let i = a; i < b; i += 2) for (let k = 0; k < K; k++) {
+      const j = Math.min(b, i + 2), u = i - a, w = j - a;
+      quad(arch(i, k, 10.4, 9.5, -1.2), arch(i, k + 1, 10.4, 9.5, -1.2), arch(j, k + 1, 10.4, 9.5, -1.2), arch(j, k, 10.4, 9.5, -1.2), (u / 2) % 6 < 1 ? 0x8b95b8 : 0x59627f);
+      quad(arch(i, k, 16, 14.5, -4, bump[u][k]), arch(i, k + 1, 16, 14.5, -4, bump[u][k + 1]), arch(j, k + 1, 16, 14.5, -4, bump[w][k + 1]), arch(j, k, 16, 14.5, -4, bump[w][k]), (u / 2 + k) % 2 ? rock : rock2);
+    }
+    // The two mouths: a ring of stone joining the lining to the hill, with a bright rim.
+    for (const i of [a, b]) for (let k = 0; k < K; k++) quad(arch(i, k, 10.4, 9.5, -1.2), arch(i, k + 1, 10.4, 9.5, -1.2), arch(i, k + 1, 16, 14.5, -4, bump[i - a][k + 1]), arch(i, k, 16, 14.5, -4, bump[i - a][k]), 0x4a5068);
+    const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); tg.computeVertexNormals();
+    const hill = new THREE.Mesh(tg, Object.assign(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { userData: { own: true } })); hill.castShadow = true; world.add(hill);
+    const line = [], bright = (i, k, j, m, out) => { const at = (x, y) => arch(x, y, out, out - .9, -1.2); const p0 = at(i, k), p1 = at(i, m), p2 = at(j, m), p3 = at(j, k); line.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3); };
+    for (let i = a; i < b; i += 2) for (const [k, m] of [[2.6, 2.7], [K - 2.7, K - 2.6]]) bright(i, k, Math.min(b, i + 2), m, 10.25);
+    for (const i of [a, b]) { const s = S[i], out = i === a ? -.08 : .08; for (let k = 0; k < K; k++) { const lift = v => { v[0] += s.t.x * out; v[2] += s.t.z * out; return v; }, q = [arch(i, k, 10.4, 9.5, -1.2), arch(i, k + 1, 10.4, 9.5, -1.2), arch(i, k + 1, 10.8, 9.9, -1.2), arch(i, k, 10.8, 9.9, -1.2)].map(lift); line.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]); } }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(line, 3));
+    world.add(new THREE.Mesh(lg, Object.assign(new THREE.MeshBasicMaterial({ color: new THREE.Color(biomeName === "city" ? 0x2fd8ff : 0xffc98a).multiplyScalar(1.7), side: THREE.DoubleSide }), { userData: { own: true } })));
+  }
 
   // 4. Scenery. "Instanced" meshes draw hundreds of copies of one shape very cheaply.
   const dummy = new THREE.Object3D();
@@ -311,44 +363,86 @@ export function buildTrack(scene, id, old) {
   };
   // Height of the ground "off" metres from the road.
   const groundAt = (s, off, side) => s.pos.y + tilt(s, side * Math.min(off, ROAD + 1)) - (off < 26 ? .05 + (off - ROAD - 1.3) / 16.7 * 2.95 : off < 80 ? 3 + (off - 26) / 54 * 25 : 28 + (off - 80) / 50 * 24);
-  // True if a spot is well away from every part of the road.
-  const clear = v => S.every((s, i) => i % 4 || (s.pos.x - v.x) ** 2 + (s.pos.z - v.z) ** 2 > (ROAD + 5) ** 2);
+  // True if a spot is well away from every part of the road ("room" metres), any tunnel and the sea.
+  const clear = (v, room = ROAD + 5) => S.every((s, i) => i % 4 || (s.pos.x - v.x) ** 2 + (s.pos.z - v.z) ** 2 > (s.tunnel ? Math.max(room, 21) : room) ** 2);
+  const dry = v => !biome.sea || v.y > biome.sea.y + 1.5;
   const spots = [];
   for (let i = 0; i < n; i += 3) for (const side of [-1, 1]) {
     if (R() < .25) continue;
     const off = 13 + R() * 40, s = S[i], v = s.pos.clone().addScaledVector(s.r, side * off);
     if (!clear(v)) continue;
     v.y = groundAt(s, off, side);
-    spots.push({ v, sc: .7 + R() * .8, rot: R() * 7 });
+    const spot = { v, sc: .7 + R() * .8, rot: R() * 7 };
+    if (dry(v) && !inRiver(i, side, off)) spots.push(spot);
   }
-  const [treeA, treeB, rock] = PLANTS[biomeName]();
-  const near = a => a.v.distanceToSquared(S[Math.min(n, Math.max(0, Math.round(a.v.z / STEP)))].pos) < 900;
+  const [treeA, treeB, rock, glowB, glowRock] = PLANTS[biomeName]();
   const mainSpots = spots.filter((_, i) => i % 5);
   scatter(treeA, solid, mainSpots.filter((_, i) => i % 3), { shadow: true });
   scatter(treeB, solid, mainSpots.filter((_, i) => !(i % 3)), { shadow: true });
   scatter(rock, solid, spots.filter((_, i) => !(i % 5)));
+  if (glowB) scatter(glowB, glowing, mainSpots.filter((_, i) => !(i % 3)));
+  if (glowRock) scatter(glowRock, glowing, spots.filter((_, i) => !(i % 5)));
   // A thicker second wall of trees further out (skipped on Low).
   const far = [];
   for (let i = 0; i < n; i += 2) for (const side of [-1, 1]) {
     const off = 34 + D() * 60, s = S[i], v = s.pos.clone().addScaledVector(s.r, side * off).addScaledVector(s.t, D() * 4);
     if (!clear(v)) continue;
     v.y = groundAt(s, off, side);
-    far.push({ v, sc: .9 + D() * 1.1, rot: D() * 7 });
+    const spot = { v, sc: .9 + D() * 1.1, rot: D() * 7 };
+    if (dry(v) && !biome.towers) far.push(spot);
   }
   scatter(treeA, solid, far.filter((_, i) => i % 3), { parent: extra });
   scatter(treeB, solid, far.filter((_, i) => !(i % 3)), { parent: extra });
+  if (glowB) scatter(glowB, glowing, far.filter((_, i) => !(i % 3)), { parent: extra });
+
+  // City blocks: towers of three sizes with lit windows and a coloured edge, lined up with the road.
+  if (biome.towers) {
+    const lots = [[], [], []], gapTo = v => Math.min(...S.map((s, i) => i % 3 ? Infinity : Math.hypot(s.pos.x - v.x, s.pos.z - v.z)));
+    const taken = [];
+    for (let i = 4; i < n; i += 9) for (const side of [-1, 1]) for (const ring of [25, 48, 72]) {
+      const s = S[i], off = ring + F() * 9, v = s.pos.clone().addScaledVector(s.r, side * off);
+      if (F() < .12 || gapTo(v) < 21 || taken.some(t => (t.x - v.x) ** 2 + (t.z - v.z) ** 2 < 400)) continue;
+      v.y = groundAt(s, off, side); taken.push(v);
+      const size = ring === 25 ? (F() < .75 ? 0 : 1) : Math.floor(F() * 3);
+      lots[size].push({ v, rot: Math.atan2(s.t.x, s.t.z), tone: Math.floor(F() * 3), far: ring > 60 });
+    }
+    makeTowers().forEach(({ geo, material, frames }, k) => {
+      scatter(geo, material, lots[k].filter(l => !l.far)); scatter(geo, material, lots[k].filter(l => l.far), { parent: extra });
+      frames.forEach((f, tone) => scatter(f, glowing, lots[k].filter(l => l.tone === tone)));
+    });
+  }
+  // Two or three landmarks facing the road, and boats out at sea.
+  const mark = LANDMARKS[biomeName](), marks = [];
+  for (let k = 0; k < 24 && marks.length < 3; k++) {
+    const i = along(.06 + (k % 3) * .3 + F() * .24), side = F() < .5 ? 1 : -1, s = S[i], off = mark.off + F() * 6, v = s.pos.clone().addScaledVector(s.r, side * off);
+    v.y = groundAt(s, off, side) - .6;
+    if (!clear(v, mark.off - 12) || !dry(v) || marks.some(m => m.v.distanceTo(v) < 250)) continue;
+    marks.push({ v, rot: Math.atan2(-s.r.x * side, -s.r.z * side) });
+  }
+  scatter(mark.solid, solid, marks, { shadow: true }); if (mark.glow) scatter(mark.glow, glowing, marks);
+  if (biome.sea) {
+    const fleet = [];
+    for (let i = 10; i < n; i += 26) for (const side of [-1, 1]) {
+      const s = S[i], v = s.pos.clone().addScaledVector(s.r, side * (105 + F() * 90)); v.y = biome.sea.y;
+      const spot = { v, rot: F() * 7, sc: 1.2 + F() * 1.4 };
+      if (clear(v, 95)) fleet.push(spot);
+    }
+    scatter(boat(), solid, fleet);
+  }
   // Tufts and stones right beside the road; they rush past and sell the speed.
   const tufts = [];
   for (let i = 0; i < n; i += 2) for (const side of [-1, 1]) {
     const off = ROAD + 2.4 + D() * 5, s = S[i], v = s.pos.clone().addScaledVector(s.r, side * off).addScaledVector(s.t, D() * 4);
     v.y = groundAt(s, off, side);
-    tufts.push({ v, sc: .22 + D() * .3, rot: D() * 7 });
+    const spot = { v, sc: .22 + D() * .3, rot: D() * 7 };
+    if (!inTunnel(i, 3) && !inRiver(i, side, off)) tufts.push(spot);
   }
-  scatter(shape([[cone(.9, 1.6, 5), biomeName === "desert" ? 0x9a8a3c : biomeName === "woods" ? 0x57a845 : 0xdfe8f2, 0, .7], [cone(.7, 1.1, 5), biomeName === "desert" ? 0xb59a48 : biomeName === "woods" ? 0x7cbb47 : 0xc4d3e4, .7, .5]]), solid, tufts, { parent: extra });
+  scatter(shape([[cone(.9, 1.6, 5), biome.tuft[0], 0, .7], [cone(.7, 1.1, 5), biome.tuft[1], .7, .5]]), solid, tufts, { parent: extra });
 
   // Street lamps with glowing heads, every 30 metres, alternating sides.
   const poles = [], heads = [];
   for (let i = 8; i < n - 4; i += 15) {
+    if (inTunnel(i, 2)) continue;
     const s = S[i], side = (i / 15) % 2 < 1 ? 1 : -1, yaw = Math.atan2(s.t.x, s.t.z) + (side > 0 ? 0 : Math.PI);
     const v = s.pos.clone().addScaledVector(s.r, side * (ROAD + 2.1)); v.y = s.y - s.lift + tilt(s, side * (ROAD + 1)) - .1;
     poles.push({ v, rot: yaw }); heads.push({ v: v.clone().addScaledVector(s.r, -side * 1.7).add(new V(0, 6.35, 0)), rot: yaw });
@@ -374,10 +468,9 @@ export function buildTrack(scene, id, old) {
     for (const x of [-6, -2, 2, 6]) { const bulb = new THREE.Mesh(new THREE.BoxGeometry(.5, .14, .2), lamp); bulb.position.set(x, tall - .38, -.1); g.add(bulb); }
     g.position.set(s.pos.x, s.y, s.pos.z); g.lookAt(g.position.clone().add(s.t)); world.add(g);
   };
-  // Sample numbers of the four checkpoints. Sponsor gates go in between them.
-  const cps = [1, 2, 3, 4].map(k => along(k / 5) + 10);
+  // Sponsor gates go in between the checkpoints.
   for (let i = 150, k = 0; i < n - 60; i += 190, k++) {
-    if (S[i].lift || cps.some(c => Math.abs(c - i) < 30)) continue;
+    if (S[i].lift || inTunnel(i, 8) || cps.some(c => Math.abs(c - i) < 30)) continue;
     const [name, color] = SPONSORS[k % SPONSORS.length]; gantry(i, name, color);
   }
 
@@ -408,7 +501,7 @@ export function buildTrack(scene, id, old) {
   // Tyre stacks and arrow boards on the outside of sharp bends, as a warning.
   const tyres = [], arrows = [];
   for (let i = 30; i < n - 30; i += 4) {
-    const s = S[i]; if (Math.abs(s.curve) < .014) continue;
+    const s = S[i]; if (Math.abs(s.curve) < .014 || inTunnel(i, 4)) continue;
     const outside = s.curve > 0 ? -1 : 1, v = s.pos.clone().addScaledVector(s.r, outside * (ROAD + 2.4));
     v.y = s.y + tilt(s, outside * (ROAD + 1)) - .2;
     tyres.push({ v });
@@ -425,6 +518,7 @@ export function buildTrack(scene, id, old) {
   // Roadside signs. Edit these lines to change what they say.
   const slogans = [CONFIG.gameName.toUpperCase(), "DRIFT TO BOOST", "FULL THROTTLE", "PEDAL DOWN", "HIT THE APEX", "KEEP IT PINNED"];
   for (let i = 55, k = 0; i < finish - 10; i += 85, k++) {
+    if (inTunnel(i, 6)) continue;
     const s = S[i], side = k % 2 ? 1 : -1, g = new THREE.Group();
     box(.3, 4, .3, 0x2a2f38, -4, 2, 0, g); box(.3, 4, .3, 0x2a2f38, 4, 2, 0, g);
     const face = label(slogans[k % slogans.length], 10, 2.8); face.position.set(0, 5.2, -.02); face.rotation.y = Math.PI; g.add(face);
@@ -464,7 +558,7 @@ export function buildTrack(scene, id, old) {
   const hazards = [];
   for (let k = 0; k < 10; k++) {
     const i = along(.1 + k * .088 + R() * .02), s = S[i];
-    if (S.slice(i - 25, i + 8).some(q => q.lift) || cps.some(c => Math.abs(c - i) < 8)) continue;
+    if (S.slice(i - 25, i + 8).some(q => q.lift || q.tunnel) || cps.some(c => Math.abs(c - i) < 8)) continue;
     const off = (s.curve > 0 ? -1 : s.curve < 0 ? 1 : R() < .5 ? 1 : -1) * (2.5 + R() * 3), g = new THREE.Group();
     for (const y of [.65, 1.3]) for (let n = 0; n < 6; n++) box(.4, .42, .2, n % 2 ? 0xf7f4ee : 0xe0262c, -1 + n * .4, y, 0, g);
     for (const x of [-1, 1]) { box(.14, 1.55, .14, 0x2a2f38, x, .78, .14, g); box(.3, .1, .8, 0x2a2f38, x, .05, .14, g); box(.22, .22, .22, 0xffb21f, x, 1.66, .14, g); }
@@ -473,5 +567,5 @@ export function buildTrack(scene, id, old) {
   }
 
   bake(world, slice);
-  return { id, S, n, start, finish, cps, pads, hazards, biome, biomeName, world, sky, extra, slices: [...slices.values()] };
+  return { id, name, layout, S, n, start, finish, cps, pads, hazards, tunnels, biome, biomeName, world, sky, extra, slices: [...slices.values()] };
 }

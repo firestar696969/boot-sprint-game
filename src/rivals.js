@@ -8,15 +8,15 @@ import { STEP, tilt } from "./track.js";
 import { clamp } from "./util.js";
 
 // top = top speed (m/s), corner = how hard they dare to corner, accel = how fast they speed up.
-// Raise these to make the race harder.
+// Raise these to make the race harder. "body" is only how their car looks.
 export const DRIVERS = [
-  { name: "Apex Annie",    medal: "Gold",   paint: 0xf2b824, top: 61,   corner: 62, accel: 20,   lane: 3.6 },
-  { name: "Dusty Miles",   medal: "Silver", paint: 0x9aa7b8, top: 56.5, corner: 50, accel: 16.5,   lane: -3.6 },
-  { name: "Backfire Bob", medal: "Bronze", paint: 0xc9713f, top: 50,   corner: 40, accel: 13,   lane: 0 }
+  { name: "Apex Annie",    medal: "Gold",   body: "Arrow",   paint: 0xf2b824, top: 61,   corner: 62, accel: 20,   lane: 3.6 },
+  { name: "Dusty Miles",   medal: "Silver", body: "Thumper", paint: 0x9aa7b8, top: 56.5, corner: 50, accel: 16.5,   lane: -3.6 },
+  { name: "Backfire Bob", medal: "Bronze", body: "Badger",  paint: 0xc9713f, top: 50,   corner: 40, accel: 13,   lane: 0 }
 ];
 
 export function makeRivals(scene) {
-  return DRIVERS.map(d => { const car = makeCar(d.paint); scene.add(car); return { ...d, car, times: [], i: 0, x: 0, z: 0 }; });
+  return DRIVERS.map(d => { const car = makeCar(d.paint, false, d.body); scene.add(car); return { ...d, car, times: [], i: 0, x: 0, z: 0 }; });
 }
 
 export function planRivals(rivals, track) {

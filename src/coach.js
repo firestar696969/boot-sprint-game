@@ -5,9 +5,10 @@ import { $, store } from "./util.js";
 export function makeCoach(touch) {
   // Which tips this player no longer needs, and the wording for touch or keyboard.
   const learned = store.get("learned2") || {};
-  const words = touch
+  const wording = byTouch => byTouch
     ? { start: "Tap Gas just before GO", drift: "Tap Drift while you steer", release: "Let go to boost", nitro: "Tap Nitro to boost" }
     : { start: "Press ↑ or W just before GO", drift: "Tap Space or ↓ while you steer to drift", release: "Let go to boost", nitro: "Press Shift to use nitro" };
+  let words = wording(touch);
   let shown = "";
   // Show one tip, or none.
   const show = key => {
@@ -23,6 +24,7 @@ export function makeCoach(touch) {
         : !learned.nitro && nitro && !drifting ? "nitro"
         : !learned.drift && bend && speed > 25 ? "drift" : "");
     },
+    words(byTouch) { words = wording(byTouch); shown = ""; },     // the player switched between touch and keys
     learn(key) { if (!learned[key]) { learned[key] = true; store.set("learned2", learned); } },
     hide: () => show("")
   };

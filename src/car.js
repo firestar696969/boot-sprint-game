@@ -1,6 +1,7 @@
-// The car: an original 90s-style arcade sports car, built from code so there are no model files
-// to download. Low pointed nose, wide rear haunches, smoked glass cabin, a full-width LED tail
-// light and twin exhausts that spit flames on boost. Rivals use the same shape in other colours; the ghost is see-through.
+// The cars: five original arcade cars, built from code so there are no model files to download.
+// Each one is a skin stretched over a list of outlines (see BODIES), with its own lights, wings
+// and trim bolted on. None of them copies a real car. The rivals drive them too, and the ghost
+// is a see-through one.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { softDot } from "./util.js";
@@ -31,11 +32,53 @@ function curve(keys) {
   };
 }
 
-// The shape, from tail (z = -2.16) to nose (z = 2.3): half width, shoulder height, deck height.
+// Every car runs from the tail (z = -2.16) to the nose (z = 2.3).
 const TAIL = -2.16, NOSE = 2.3;
-const width = curve([[TAIL, 1.04], [-1.9, 1.17], [-1.3, 1.23], [-.7, 1.12], [-.15, 1.0], [.55, 1.0], [1.35, 1.12], [1.9, 1.02], [NOSE, .8]]);
-const shoulder = curve([[TAIL, .93], [-1.9, 1.04], [-1.3, 1.12], [-.7, 1.0], [-.15, .86], [.55, .84], [1.35, .99], [1.85, .76], [NOSE, .47]]);
-const deck = curve([[TAIL, .94], [-1.9, .99], [-1.3, .99], [-.7, .97], [-.15, .93], [.55, .89], [1.35, .76], [1.85, .61], [NOSE, .43]]);
+
+/* ---------- what sets the bodies apart ---------- */
+// Three outlines give each body its shape, as [z, value] points from tail to nose:
+//   width = half its width, shoulder = the height of its sides, deck = the height down the middle.
+// roof = the cabin's outline, front = where the windscreen meets the bonnet, glassTail = where
+// the rear window starts, lift = how high it rides, wheel = wheel size, spokes = pairs per wheel.
+const BODIES = {
+  // Wedge-nosed coupe with wide hips and a big wing.
+  Comet: {
+    width: [[TAIL, 1.04], [-1.9, 1.17], [-1.3, 1.23], [-.7, 1.12], [-.15, 1.0], [.55, 1.0], [1.35, 1.12], [1.9, 1.02], [NOSE, .8]],
+    shoulder: [[TAIL, .93], [-1.9, 1.04], [-1.3, 1.12], [-.7, 1.0], [-.15, .86], [.55, .84], [1.35, .99], [1.85, .76], [NOSE, .47]],
+    deck: [[TAIL, .94], [-1.9, .99], [-1.3, .99], [-.7, .97], [-.15, .93], [.55, .89], [1.35, .76], [1.85, .61], [NOSE, .43]],
+    roof: [[-1.3, .97], [-.75, 1.39], [-.35, 1.47], [.05, 1.43], [.78, .88]], from: -1.3, front: .78, glassTail: -.74, lift: 0, wheel: 1, spokes: 5
+  },
+  // Tall, square rally hatch.
+  Badger: {
+    width: [[TAIL, 1.05], [-1.9, 1.12], [-1.3, 1.17], [-.7, 1.07], [-.15, 1.03], [.55, 1.03], [1.35, 1.13], [1.9, 1.08], [NOSE, .96]],
+    shoulder: [[TAIL, 1.0], [-1.9, 1.04], [-1.3, 1.07], [-.7, 1.0], [-.15, .97], [.55, .97], [1.35, 1.02], [1.9, .92], [NOSE, .72]],
+    deck: [[TAIL, 1.0], [-1.9, 1.02], [-1.3, 1.02], [-.7, 1.02], [-.15, 1.02], [.55, 1.0], [1.35, .94], [1.9, .86], [NOSE, .68]],
+    roof: [[-1.98, 1.0], [-1.8, 1.6], [-.5, 1.7], [.05, 1.6], [.8, .98]], from: -1.98, front: .8, glassTail: -1.7, lift: .1, wheel: 1.12, spokes: 4
+  },
+  // Low speedster with a long nose and a narrow waist.
+  Arrow: {
+    width: [[TAIL, .92], [-1.9, 1.08], [-1.3, 1.22], [-.7, 1.06], [-.15, .92], [.55, .94], [1.35, 1.13], [1.9, .95], [NOSE, .6]],
+    shoulder: [[TAIL, .84], [-1.9, .98], [-1.3, 1.08], [-.7, .92], [-.15, .76], [.55, .75], [1.35, .98], [1.85, .68], [NOSE, .4]],
+    deck: [[TAIL, .86], [-1.9, .9], [-1.3, .9], [-.7, .88], [-.15, .84], [.55, .78], [1.35, .64], [1.85, .5], [NOSE, .37]],
+    roof: [[-1.15, .88], [-.7, 1.14], [-.35, 1.21], [.0, 1.18], [.9, .74]], from: -1.15, front: .9, glassTail: -.7, lift: -.03, wheel: 1, spokes: 7
+  },
+  // Muscle car: long flat bonnet, blunt nose, fastback roof and stripes.
+  Thumper: {
+    width: [[TAIL, 1.08], [-1.9, 1.14], [-1.3, 1.2], [-.7, 1.1], [-.15, 1.06], [.55, 1.06], [1.35, 1.14], [1.9, 1.1], [NOSE, 1.0]],
+    shoulder: [[TAIL, .98], [-1.9, 1.04], [-1.3, 1.08], [-.7, 1.0], [-.15, .94], [.55, .95], [1.35, 1.0], [1.9, .95], [NOSE, .8]],
+    deck: [[TAIL, 1.04], [-1.9, 1.03], [-1.3, 1.0], [-.7, .99], [-.15, .99], [.4, .98], [1.35, .95], [1.9, .91], [NOSE, .78]],
+    roof: [[-1.85, 1.02], [-1.1, 1.3], [-.55, 1.45], [-.15, 1.43], [.42, .97]], from: -1.85, front: .42, glassTail: -.72, lift: .03, wheel: 1.06, spokes: 5
+  },
+  // Smooth electric featherweight with a bubble cabin and one long light across the nose.
+  Wisp: {
+    width: [[TAIL, .78], [-1.9, .98], [-1.3, 1.16], [-.7, 1.1], [-.15, 1.0], [.55, 1.0], [1.35, 1.12], [1.9, .98], [NOSE, .72]],
+    shoulder: [[TAIL, .78], [-1.9, .92], [-1.3, 1.06], [-.7, .98], [-.15, .88], [.55, .86], [1.35, .98], [1.85, .78], [NOSE, .52]],
+    deck: [[TAIL, .84], [-1.9, .95], [-1.3, 1.04], [-.7, 1.05], [-.15, 1.0], [.55, .92], [1.35, .8], [1.85, .66], [NOSE, .5]],
+    roof: [[-1.75, .98], [-1.1, 1.27], [-.45, 1.43], [.1, 1.4], [1.15, .82]], from: -1.75, front: 1.15, glassTail: -1.3, lift: .02, wheel: .98, spokes: 9
+  }
+};
+// The outlines of one body, as smooth functions of z.
+const outline = style => ({ width: curve(style.width), shoulder: curve(style.shoulder), deck: curve(style.deck) });
 
 export const WHEEL = .46;                       // wheel radius
 const AXLES = [[1.36, .99], [-1.32, 1.05]];     // [z, distance of the wheel from the middle]
@@ -47,7 +90,7 @@ function sill(z) {
 }
 
 // Half a cross-section of the body at z, from the middle of the floor to the middle of the deck.
-function section(z) {
+function section({ width, shoulder, deck }, z) {
   const w = width(z), lo = sill(z), sh = Math.max(shoulder(z), lo + .07), top = deck(z), inner = Math.min(.7, w * .8);
   return [[0, .28], [inner, .28], [inner, lo], [w * .97, lo], [w * 1.0, lo + (sh - lo) * .55], [w * .96, sh - .05], [w * .84, sh], [w * .6, top + (sh - top) * .25], [w * .32, top + .015], [0, top + .03]];
 }
@@ -101,55 +144,69 @@ function collector() {
 const cube = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const tube = (r, len, seg = 16, r2 = r) => new THREE.CylinderGeometry(r, r2, len, seg);
 
-// What sets the three bodies apart: the roof line, how high they ride and what is bolted on.
-const BODIES = {
-  Comet: { roof: [[-1.3, .97], [-.75, 1.39], [-.35, 1.47], [.05, 1.43], [.78, .88]], from: -1.3, glassTail: -.74, lift: 0, wheel: 1 },
-  Badger: { roof: [[-1.98, .97], [-1.8, 1.55], [-.5, 1.64], [.05, 1.52], [.78, .88]], from: -1.98, glassTail: -1.7, lift: .1, wheel: 1.12 },
-  Arrow: { roof: [[-1.15, .97], [-.7, 1.23], [-.35, 1.3], [.0, 1.27], [.78, .88]], from: -1.15, glassTail: -.7, lift: -.03, wheel: 1 }
-};
-
 // The shapes of each body are worked out once and shared by every car of that kind.
 const shapeCache = {};
 function buildShapes(kind) {
-  const style = BODIES[kind];
+  const style = BODIES[kind], lines = outline(style), { width, deck } = lines;
   const P = collector();
   const zs = []; for (let i = 0; i <= 72; i++) zs.push(TAIL + (NOSE - TAIL) * i / 72);
-  const secs = zs.map(section);
+  const secs = zs.map(z => section(lines, z));
   P.add("trim", loft(secs, zs, 0, 3));                     // floor and wheel wells
   P.add("paint", loft(secs, zs, 3, 9));                    // the painted body
   P.add("paint", cap(secs[0], TAIL, false)); P.add("paint", cap(secs.at(-1), NOSE, true));
 
   // Cabin: smoked glass all round with a painted roof and roof edges.
   const roof = curve(style.roof);
-  const cz = []; for (let i = 0; i <= 40; i++) cz.push(style.from + (.78 - style.from) * i / 40);
+  const cz = []; for (let i = 0; i <= 40; i++) cz.push(style.from + (style.front - style.from) * i / 40);
   const cab = cz.map(z => {
     const t = roof(z), base = deck(z) - .02, rise = Math.max(0, t - base), k = Math.min(1, rise / .5);
     return [[.86 - .06 * k, base], [.84 - .26 * k, base + rise * .9], [(.84 - .26 * k) * .86, base + rise * .975], [0, base + rise]];
   });
   P.add("glass", loft(cab, cz, 0, 1));
   P.add("paint", loft(cab, cz, 1, 2));
-  P.add("paint", loft(cab, cz, 2, 3, z => z > style.glassTail && z < .06));
-  P.add("glass", loft(cab, cz, 2, 3, z => z <= style.glassTail || z >= .06));
+  const screen = style.front - .72;                        // where the windscreen starts
+  P.add("paint", loft(cab, cz, 2, 3, z => z > style.glassTail && z < screen));
+  P.add("glass", loft(cab, cz, 2, 3, z => z <= style.glassTail || z >= screen));
+  // Door pillars over the side glass, door lines and handles.
+  for (const s of [-1, 1]) {
+    const pillar = Math.max(style.glassTail + .1, -.62), foot = deck(pillar);
+    P.add("paint", cube(.05, roof(pillar) - foot, .11), s * .71, (roof(pillar) + foot) / 2 - .02, pillar, 0, 0, s * .42);
+    for (const z of [-.62, .62]) P.add("trim", cube(.012, .42, .018), s * (width(z) + .003), .66, z, 0, 0, s * -.04);
+    P.add("chrome", cube(.03, .03, .16), s * (width(-.42) + .005), .78, -.42);
+  }
 
-  // Nose: splitter and slim LED headlights lying along the slope.
-  P.add("trim", cube(1.6, .05, .24), 0, .29, 2.2);
-  P.add("trim", cube(.9, .1, .05), 0, .37, 2.31);          // air intake
-  for (const x of [-.54, .54]) {
-    P.add("trim", cube(.56, .04, .24), x, deck(2.04) + .012, 2.04, .36, x > 0 ? .14 : -.14);
-    P.add("head", cube(.46, .045, .085), x, deck(2.07) + .032, 2.07, .36, x > 0 ? .14 : -.14);
+  // Nose: a splitter, an air intake, and the kind of headlights this body has.
+  const nose = width(2.2), blunt = deck(NOSE) - .43;        // blunt = how much taller the nose is than the Comet's
+  P.add("trim", cube(nose * 1.85, .05, .24), 0, .29, 2.2);
+  P.add("trim", cube(nose * 1.1, .1 + blunt * .7, .05), 0, .38 + blunt * .3, 2.31);
+  if (kind === "Badger" || kind === "Thumper") {            // round lamps in the grille
+    P.add("trim", cube(nose * 1.8, .2, .04), 0, deck(NOSE) - .13, 2.3);
+    for (const x of kind === "Badger" ? [-.62, .62] : [-.76, -.5, .5, .76]) { P.add("chrome", tube(.115, .05, 18), x, deck(NOSE) - .13, 2.32, Math.PI / 2); P.add("head", tube(.09, .05, 18), x, deck(NOSE) - .13, 2.335, Math.PI / 2); }
+    for (const y of [-.2, -.13, -.06]) P.add("chrome", cube(.74, .014, .03), 0, deck(NOSE) + y, 2.325);
+  } else if (kind === "Wisp") P.add("head", cube(1.16, .045, .05), 0, deck(2.2) + .005, 2.24, .5);                      // one long strip
+  else for (const x of [-.54, .54]) {                       // slim lights lying along the slope
+    P.add("trim", cube(.56, .04, .24), x * nose / .85, deck(2.04) + .012, 2.04, .36, x > 0 ? .14 : -.14);
+    P.add("head", cube(.46, .045, .085), x * nose / .85, deck(2.07) + .032, 2.07, .36, x > 0 ? .14 : -.14);
   }
   // Sides: skirts, door vents and mirrors.
   for (const s of [-1, 1]) {
     P.add("trim", cube(.12, .1, 1.5), s * 1.0, .33, 0);
-    for (let k = 0; k < 3; k++) P.add("trim", cube(.05, .035, .5), s * (1.06 + k * .012), .56 + k * .085, -.6, .12);
-    P.add("trim", cube(.2, .035, .05), s * .86, .99, .5);
-    P.add("paint", cube(.14, .085, .1), s * .99, 1.02, .5, 0, s * .2);
+    if (kind === "Comet" || kind === "Arrow") for (let k = 0; k < 3; k++) P.add("trim", cube(.05, .035, .5), s * (width(-.9) - .06 + k * .012), .56 + k * .085, -.9, .12);
+    const my = deck(style.front - .28) + .1, mx = width(style.front - .28);
+    P.add("trim", cube(.2, .035, .05), s * (mx - .14), my - .03, style.front - .28);
+    P.add("paint", cube(.14, .085, .1), s * mx, my, style.front - .28, 0, s * .2);
   }
-  // Tail: dark panel, full-width light bar, diffuser fins and twin exhausts.
-  P.add("trim", cube(1.86, .26, .05), 0, .76, TAIL - .015);
-  P.add("brake", cube(1.74, .085, .04), 0, .8, TAIL - .045);
-  for (const y of [.665, .715]) P.add("chrome", cube(.95, .012, .03), 0, y, TAIL - .045);     // grille bars
-  for (const x of [-.72, .72]) P.add("brake", cube(.3, .05, .04), x, .7, TAIL - .045);
+  // Tail: a dark panel with this body's own lights, a number plate, diffuser fins and twin exhausts.
+  const back = width(TAIL), ty = deck(TAIL) - .16;          // ty = the height of the lights
+  P.add("trim", cube(back * 1.8, .26, .05), 0, ty - .02, TAIL - .015);
+  if (kind === "Badger") for (const s of [-1, 1]) for (const y of [0, .15]) P.add("brake", tube(.075, .05, 16), s * (back - .2), ty - .08 + y, TAIL - .04, Math.PI / 2);
+  else if (kind === "Thumper") for (const s of [-1, 1]) for (let k = 0; k < 3; k++) P.add("brake", cube(.15, .16, .04), s * (back - .2 - k * .2), ty, TAIL - .045);
+  else {
+    P.add("brake", cube(back * 1.67, .085, .04), 0, ty + .02, TAIL - .045);
+    if (kind === "Comet") for (const x of [-.72, .72]) P.add("brake", cube(.3, .05, .04), x, ty - .08, TAIL - .045);
+    if (kind === "Arrow") for (const s of [-1, 1]) P.add("brake", tube(.07, .05, 16), s * .62, ty - .1, TAIL - .04, Math.PI / 2);
+  }
+  P.add("chrome", cube(.44, .12, .02), 0, ty - .085, TAIL - .05); P.add("trim", cube(.34, .05, .02), 0, ty - .085, TAIL - .055);
   P.add("trim", cube(1.7, .14, .3), 0, .36, TAIL + .08, -.25);
   for (const x of [-.24, 0, .24]) P.add("trim", cube(.035, .13, .36), x, .31, TAIL);
   for (const x of [-.55, .55]) {
@@ -176,6 +233,19 @@ function buildShapes(kind) {
     P.add("trim", cube(1.0, .05, .09), 0, 1.57, .02);
     for (const x of [-.36, -.12, .12, .36]) { P.add("trim", cube(.19, .14, .09), x, 1.65, .02); P.add("head", cube(.14, .09, .02), x, 1.65, .07); }
     for (const s of [-1, 1]) P.add("trim", cube(.36, .32, .04), s * 1.02, .3, -1.92);
+    // Black arches bolted over the wheels.
+    const flare = new THREE.TorusGeometry(.62, .055, 6, 16, Math.PI); flare.rotateY(Math.PI / 2);
+    for (const [z] of AXLES) for (const s of [-1, 1]) P.add("trim", flare, s * (width(z) - .01), WHEEL - .02, z);
+  } else if (kind === "Thumper") {
+    // Muscle car: a pair of stripes from nose to tail, a bonnet scoop and a small lip on the boot.
+    const strip = (from, to, height) => { for (const s of [-1, 1]) for (let k = 0; k < 16; k++) { const z0 = from + (to - from) * k / 16, z1 = from + (to - from) * (k + 1) / 16, y0 = height(z0), y1 = height(z1); P.add("trim", cube(.2, .012, Math.hypot(z1 - z0, y1 - y0) + .012), s * .2, (y0 + y1) / 2 + .034, (z0 + z1) / 2, -Math.atan2(y1 - y0, z1 - z0)); } };
+    strip(style.front, NOSE - .06, deck); strip(style.glassTail, screen, z => roof(z) - .03);
+    P.add("paint", cube(.62, .13, .7), 0, deck(1.15) + .07, 1.15, .05); P.add("trim", cube(.52, .08, .03), 0, deck(1.5) + .085, 1.505);
+    P.add("paint", cube(2.0, .07, .26), 0, deck(TAIL) + .07, -2.05, .22);
+  } else if (kind === "Wisp") {
+    // Featherweight: a slim ring of a wing that flows out of the tail, and covers over the rear wheels.
+    P.add("paint", cube(1.7, .045, .3), 0, 1.16, -2.0, -.1);
+    for (const s of [-1, 1]) { P.add("paint", cube(.045, .32, .3), s * .84, 1.02, -1.98, -.15); P.add("trim", cube(.03, .1, 1.1), s * (width(1.36) - .02), .4, .55); }
   } else {
     // Speedster: two tail fins instead of a wing, and a pair of humps behind the seats.
     const fin = new THREE.Shape(); fin.moveTo(-.5, 0); fin.lineTo(.45, 0); fin.lineTo(-.4, .42); fin.lineTo(-.55, .4);
@@ -186,18 +256,18 @@ function buildShapes(kind) {
   // One wheel: rounded tyre, five-spoke rim and brake disc.
   const profile = [[.27, -.2], [.4, -.22], [.455, -.17], [WHEEL, -.08], [WHEEL, .08], [.455, .17], [.4, .22], [.27, .2]].map(([x, y]) => new THREE.Vector2(x, y));
   const tyre = new THREE.LatheGeometry(profile, 24); tyre.rotateZ(Math.PI / 2);
-  const R = collector();
+  const R = collector(), N = style.spokes;
   const ring = new THREE.TorusGeometry(.29, .035, 8, 24); ring.rotateY(Math.PI / 2);
   for (const s of [-1, 1]) {
     R.add("rim", ring, s * .19);
-    for (let k = 0; k < 10; k++) { const a = (Math.floor(k / 2) / 5 + (k % 2 ? .04 : -.04)) * Math.PI * 2; R.add("rim", cube(.035, .27, .036), s * .19, Math.cos(a) * .15, Math.sin(a) * .15, a); }   // five pairs of spokes
+    for (let k = 0; k < N * 2; k++) { const a = (Math.floor(k / 2) / N + (k % 2 ? .2 : -.2) / N) * Math.PI * 2; R.add("rim", cube(.035, .27, .15 / N + .006), s * .19, Math.cos(a) * .15, Math.sin(a) * .15, a); }   // pairs of spokes
     R.add("rim", tube(.085, .05, 12), s * .2, 0, 0, 0, 0, Math.PI / 2);
   }
 
   // Boost flames: two see-through cones, orange outside and blue inside, pointing backwards.
   const flame = (r, len) => { const g = new THREE.ConeGeometry(r, len, 12, 1, true); g.translate(0, len / 2, 0); g.rotateX(-Math.PI / 2); return g; };
 
-  return { body: P.merged(), tyre, rim: R.merged().rim, flameOuter: flame(.2, 2), flameInner: flame(.11, 1.1) };
+  return { lamp: ty, body: P.merged(), tyre, rim: R.merged().rim, flameOuter: flame(.2, 2), flameInner: flame(.11, 1.1) };
 }
 
 const flameMat = (color, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -235,7 +305,7 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
     shell.add(f); flames.push(f);
   }
   // A soft red halo behind the tail light while braking (also shows without the glow effect).
-  const halo = new THREE.Sprite(glowTail.clone()); halo.position.set(0, .8, TAIL - .12); halo.scale.set(2.6, .7, 1); halo.visible = false; shell.add(halo);
+  const halo = new THREE.Sprite(glowTail.clone()); halo.position.set(0, shapes.lamp, TAIL - .12); halo.scale.set(2.6, .7, 1); halo.visible = false; shell.add(halo);
 
   if (ghost) {
     const see = new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: .22, depthWrite: false });

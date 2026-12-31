@@ -17,7 +17,7 @@ export function makeMap(canvas) {
   };
   // Free roam: the roads, the frozen lake and the gold wheels still to find, around the car.
   // Wheels further away than the map reaches sit on its edge, to show which way to go.
-  function drawOpen(P, paint) {
+  function drawOpen(P, paint, friends) {
     const X = x => W / 2 - (x - P.x) * SCALE, Y = z => H / 2 - (z - P.z) * SCALE;
     g.clearRect(0, 0, W, H); g.lineJoin = g.lineCap = "round";
     g.fillStyle = "rgba(120,200,255,.35)"; g.beginPath(); g.arc(X(open.lake.x), Y(open.lake.z), open.lake.r * SCALE, 0, Math.PI * 2); g.fill();
@@ -29,6 +29,11 @@ export function makeMap(canvas) {
     for (const p of open.wheels) if (!open.found.has(p.n)) {
       const x = clamp(X(p.x), 5, W - 5), y = clamp(Y(p.z), 5, H - 5), near = x === X(p.x) && y === Y(p.z);
       g.fillStyle = "#ffc21f"; g.beginPath(); g.arc(x, y, near ? 3.6 : 2, 0, Math.PI * 2); g.fill();
+    }
+    // Friends: a dot in their colour, held at the edge of the map when they are further away.
+    for (const f of friends) {
+      g.fillStyle = "#" + f.paint.toString(16).padStart(6, "0"); g.strokeStyle = "#0b0e16"; g.lineWidth = 2;
+      g.beginPath(); g.arc(clamp(X(f.x), 7, W - 7), clamp(Y(f.z), 7, H - 7), 5, 0, Math.PI * 2); g.fill(); g.stroke();
     }
     arrow(W / 2, H / 2, P.h, paint);
   }
@@ -53,7 +58,7 @@ export function makeMap(canvas) {
       const end = pts.at(-1); r.fillStyle = "#ffd21f"; r.fillRect(toX(end) - 5, toY(end) - 3, 10, 6);     // finish line
     },
     draw(player, rivals, paint) {
-      if (open) return drawOpen(player, paint);
+      if (open) return drawOpen(player, paint, rivals);
       g.clearRect(0, 0, W, H); g.drawImage(road, 0, 0, W, H);
       g.lineWidth = 2; g.strokeStyle = "#0b0e16";
       for (const r of rivals) {

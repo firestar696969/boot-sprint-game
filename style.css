@@ -230,3 +230,60 @@ body.roam #clockChip, body.roam #bar { display:none; }
 #cars { margin-top:6px; }
 .carpick[aria-pressed="true"] { outline:3px solid var(--hot); outline-offset:1px; }
 .carpick.locked { opacity:.7; border-style:dashed; }
+
+/* ---------- friends' distance tags ---------- */
+#tags { position:absolute; inset:0; overflow:hidden; }
+.tag { position:absolute; left:0; top:0; display:flex; align-items:center; gap:6px; padding:3px 9px; background:rgba(11,14,22,.78); color:#fff; font-size:13px; font-weight:800; font-style:italic; white-space:nowrap; font-variant-numeric:tabular-nums; border-radius:3px; will-change:transform; }
+.tag i { width:11px; height:11px; border-radius:50%; border:1px solid #fff; }
+
+/* ---------- split time beside the clock: green ahead, red behind, always with a plus or minus ---------- */
+#split:empty { display:none; }
+#split { font-size:.72em; margin-left:6px; padding:1px 7px; border-radius:3px; }
+#split.gain { background:#1c7a45; color:#fff; }
+#split.loss { background:#b3261e; color:#fff; }
+
+/* ---------- start lights ---------- */
+#lights { position:absolute; top:33%; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:10px; color:#fff; font-weight:900; font-style:italic; font-size:20px; text-transform:uppercase; text-shadow:0 2px 8px rgba(0,0,0,.7); }
+#lights[data-n=""] { display:none; }
+#lights div { display:flex; gap:10px; padding:9px 14px; background:rgba(11,14,22,.85); border:3px solid rgba(255,255,255,.25); border-radius:8px; }
+#lights i { width:26px; height:26px; border-radius:50%; background:#3a2024; }
+#lights[data-n="1"] i:nth-child(-n+1), #lights[data-n="2"] i:nth-child(-n+2), #lights[data-n="3"] i { background:#ff3b30; }
+#lights[data-n="go"] i { background:#35e07a; }
+#lights.now div { border-color:var(--hot); box-shadow:0 0 22px var(--hot); }
+@media (max-height:420px) { #lights { top:30%; font-size:15px; } #lights i { width:18px; height:18px; } #msg { top:16%; } }
+
+/* ---------- the Tracks screen ---------- */
+.panel.wide { max-width:760px; }
+#tourList { display:grid; grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:10px; margin-top:14px; }
+.panel .trackpick { transform:none; display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 6px; font-size:14px; line-height:1.25; }
+.trackpick canvas { width:72px; height:72px; }
+.trackpick small { color:var(--soft); font-weight:600; font-variant-numeric:tabular-nums; }
+#trackName { color:var(--text); font-weight:800; font-size:17px; }
+#resWhere { color:var(--text); font-weight:700; margin-top:0; }
+#resPace { font-size:26px; line-height:1.2; margin-top:6px; }
+#mpTrack { width:auto; padding:6px 8px; margin:0; border-radius:3px; border:1px solid var(--edge); background:#1a2036; color:#fff; }
+
+/* ---------- the phone's steering pad: one wide area, so a thumb can slide across it ---------- */
+#touch #steer { grid-column:1 / -1; display:flex; gap:8px; padding:10px; margin:0 0 -10px -10px; touch-action:none; user-select:none; -webkit-user-select:none; }
+#steer b { width:74px; height:74px; display:grid; place-items:center; border-radius:50%; background:rgba(11,14,22,.62); border:2px solid rgba(255,255,255,.55); color:#fff; font-size:20px; pointer-events:none; }
+#steer b.on { background:rgba(255,210,31,.85); border-color:#fff; color:#10131a; }
+
+/* Short windows: a smaller map, so it does not run into the speedometer. */
+@media (max-height:520px) { body:not(.touch) #map { width:64px; height:139px; } body:not(.touch) #speedChip { width:118px; height:118px; } body:not(.touch) #speed { font-size:27px; } body:not(.touch) #meter { bottom:134px; width:150px; } body:not(.touch) #meterName { bottom:149px; right:134px; } }
+
+/* Phones held upright: the gap to the next car wraps under the place, and the start lights sit below the nitro bar. */
+@media (max-width:480px) {
+  body.touch #gap { max-width:108px; white-space:normal; line-height:1.2; }
+  body.touch #lights { top:max(226px, 29%); font-size:17px; }
+  body.touch #msg { top:max(306px, 40%); }
+}
+/* Phones held sideways: the speedometer moves to the left, so the road ahead stays clear, and the map shrinks to fit above the pedals. */
+@media (max-height:480px) and (min-width:481px) {
+  body.touch #speedChip { left:12px; right:auto; top:48px; width:92px; height:92px; transform:none; }
+  body.touch #meterName { left:116px; right:auto; top:62px; transform:none; }
+  body.touch #meter { left:118px; right:auto; top:78px; width:120px; transform:skewX(-18deg); }
+  body.touch #map { width:64px; height:139px; }
+  body.touch #lights { top:30%; }
+  body.touch #msg { top:14%; }
+  body.touch #tip { bottom:12px; }
+}

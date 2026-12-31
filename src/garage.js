@@ -1,24 +1,39 @@
-// The garage: the three cars you can drive, how each one handles, and how to unlock them.
+// The garage: the cars you can drive, how each one handles, and how to unlock them.
 // The numbers are small changes to the tuning in main.js, so the medal times stay fair.
 import { store } from "./util.js";
 
+// top = extra top speed (m/s), accel = how hard it pulls, grip = on asphalt, loose = on dirt,
+// sand and ice. need = the ways to unlock it (any one of them is enough): the best medal won
+// (1 bronze to 3 gold), gold wheels found in free roam, or medals or golds on the permanent tracks.
 export const CARS = {
   Comet: { about: "All-rounder coupe", top: 0, accel: 1, grip: 1, loose: 1, need: null },
   Badger: { about: "Rally hatch: grips loose ground", top: -2, accel: 1.1, grip: 1.15, loose: 1.45, need: { medal: 1, wheels: 3 } },
-  Arrow: { about: "Speedster: fastest, slides more", top: 3, accel: .97, grip: .86, loose: .9, need: { medal: 3, wheels: 8 } }
+  Arrow: { about: "Speedster: fastest, slides more", top: 3, accel: .97, grip: .86, loose: .9, need: { medal: 3, wheels: 8 } },
+  Thumper: { about: "Muscle car: huge launch, heavy in bends", top: 1, accel: 1.24, grip: .9, loose: 1, need: { medals: 4, wheels: 14 } },
+  Wisp: { about: "Featherweight: sticks to corners, lower top speed", top: -2, accel: 1.04, grip: 1.26, loose: .85, need: { golds: 5, wheels: 24 } }
 };
 
-// Medals are numbered 1 bronze, 2 silver, 3 gold. Only the best one you ever won is kept.
-export const winMedal = name => {
-  const rank = { Bronze: 1, Silver: 2, Gold: 3 }[name] || 0;
+// Medals are numbered 1 bronze, 2 silver, 3 gold. Only the best one you ever won is kept, plus
+// the best on each permanent track.
+const RANKS = { Bronze: 1, Silver: 2, Gold: 3 };
+export const tourMedals = () => { const m = store.get("tour"); return m && typeof m === "object" ? m : {}; };
+export const winMedal = (name, id) => {
+  const rank = RANKS[name] || 0;
   if (rank > (store.get("rank") || 0)) store.set("rank", rank);
+  const all = tourMedals();
+  if (id.startsWith("tour-") && rank > (all[id] || 0)) store.set("tour", { ...all, [id]: rank });
 };
-// A car opens with a good enough medal in a race, or enough gold wheels found in free roam.
+export const medalName = rank => Object.keys(RANKS).find(k => RANKS[k] === rank) || "";
+// Gold wheels found on both open maps.
+const wheelsFound = () => (store.get("wheels")?.length || 0) + (store.get("wheels-isles")?.length || 0);
 export const unlocked = name => {
-  const need = CARS[name].need;
-  return !need || (store.get("rank") || 0) >= need.medal || (store.get("wheels")?.length || 0) >= need.wheels;
+  const need = CARS[name].need; if (!need) return true;
+  const won = Object.values(tourMedals());
+  return wheelsFound() >= need.wheels || (need.medal && (store.get("rank") || 0) >= need.medal)
+    || (need.medals && won.length >= need.medals) || (need.golds && won.filter(r => r === 3).length >= need.golds) || false;
 };
 export const howToUnlock = name => {
   const need = CARS[name].need;
-  return `Win ${need.medal > 1 ? "a gold medal" : "any medal"} or find ${need.wheels} gold wheels to unlock the ${name}.`;
+  const win = need.medal ? `Win ${need.medal > 1 ? "a gold medal" : "any medal"}` : need.medals ? `Win medals on ${need.medals} different tour tracks` : `Win gold on ${need.golds} tour tracks`;
+  return `${win} or find ${need.wheels} gold wheels to unlock the ${name}.`;
 };

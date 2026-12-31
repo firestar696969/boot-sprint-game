@@ -3,6 +3,14 @@
 import * as THREE from "three";
 import { softDot } from "./util.js";
 
+// What floats about in the air of each place: [colour, size, how fast it falls (minus = rises),
+// how much it sways, how many, glows?]. places.js says which place has which.
+const AIR = {
+  petals: [0xffc4d6, .2, 1.1, 1.5, 170, false], snow: [0xffffff, .16, 1.9, .8, 220, false], embers: [0xff8a3a, .13, -1.6, 1.1, 130, true],
+  fireflies: [0xffe48a, .13, -.05, 1.2, 70, true], sand: [0xf2cfa0, .11, .25, 2.4, 110, false], spray: [0xffffff, .09, .3, 1.4, 80, false]
+};
+const BOX = [56, 20, 56];                              // the block of air around the camera that is filled
+
 const PUFFS = 120, SPARKS = 30, MARKS = 1400;          // at most 150 loose particles at once
 
 export function makeEffects(scene, camera) {
@@ -34,7 +42,33 @@ export function makeEffects(scene, camera) {
   const sparks = Array.from({ length: SPARKS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0 }));
   let nextPuff = 0, nextMark = 0, nextSpark = 0;
 
+  // The floating specks. The same few are used over and over: one that leaves the block of air
+  // around the camera comes back in on the other side.
+  const MOST = 220, seeds = Float32Array.from({ length: MOST * 4 }, () => Math.random()), airPos = new Float32Array(MOST * 3);
+  const airGeo = new THREE.BufferGeometry(); airGeo.setAttribute("position", new THREE.BufferAttribute(airPos, 3));
+  const airMat = new THREE.PointsMaterial({ map: softDot(), transparent: true, depthWrite: false, opacity: .85 });
+  const specks = new THREE.Points(airGeo, airMat); specks.frustumCulled = false; specks.visible = false; scene.add(specks);
+  let kind = null, clock = 0;
+  const wrap = (v, size) => ((v % size) + size) % size;
+
   return {
+    // Choose what floats in the air here ("" for nothing), then drift() moves it every frame.
+    air(name) {
+      kind = AIR[name] || null; if (!kind) return;
+      const [color, size, , , count, glows] = kind;
+      airMat.color.set(color).multiplyScalar(glows ? 2 : 1); airMat.size = size * 2; airMat.blending = glows ? THREE.AdditiveBlending : THREE.NormalBlending; airMat.needsUpdate = true;
+      airGeo.setDrawRange(0, count);
+    },
+    drift(dt, eye, on) {
+      specks.visible = !!kind && on; if (!specks.visible) return;
+      clock += dt; const [, , fall, sway, count] = kind, middle = [eye.x, eye.y + 2, eye.z];
+      for (let i = 0; i < count; i++) {
+        const a = seeds[i * 4], b = seeds[i * 4 + 1], c = seeds[i * 4 + 2], speed = .7 + seeds[i * 4 + 3] * .6;
+        const at = [a * BOX[0] + Math.sin(clock * speed + a * 40) * sway, b * BOX[1] - clock * fall * speed, c * BOX[2] + Math.cos(clock * speed * .8 + c * 40) * sway];
+        for (let k = 0; k < 3; k++) airPos[i * 3 + k] = middle[k] + wrap(at[k] - middle[k], BOX[k]) - BOX[k] / 2;
+      }
+      airGeo.attributes.position.needsUpdate = true;
+    },
     // puff: show one smoke or dust cloud at (x, y, z), drifting and growing until it fades.
     puff(x, y, z, color, vx = 0, vy = 1, vz = 0, life = .7, grow = 2, size = .6, alpha = .65) {
       const p = puffs[nextPuff++ % puffs.length];

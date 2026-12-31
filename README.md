@@ -1,6 +1,6 @@
 # Boot Sprint
 
-A daily 3D racing game for ages 13 and up.
+A 3D racing game for ages 13 and up: a new track every day, 14 permanent tracks, two open maps and private rooms for friends.
 It is a static website: any web host can serve this folder as it is.
 
 ## Files
@@ -13,17 +13,23 @@ It is a static website: any web host can serve this folder as it is.
 | `src/config.js` | **Start here:** game name and the play-with-friends address |
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js`, `rivals.js` | Road and scenery, the cars, the computer drivers |
-| `src/garage.js` | The three cars, their handling and how to unlock them |
+| `src/places.js` | The seven places (sky, plants, landmarks), the road shapes and the list of tracks |
+| `src/garage.js` | The five cars, their handling and how to unlock them |
 | `src/graphics.js` | The Graphics screen: Low, Medium and High, shadows and glow |
 | `src/effects.js`, `minimap.js`, `tach.js`, `audio.js` | Smoke, sparks and skid marks, the little map, the speedometer, sound |
-| `src/coach.js`, `progress.js`, `pad.js` | Tips for new players, streaks and challenge links, game controllers |
-| `src/net.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`) |
-| `src/world.js` | Free roam: the open map, gold wheels to find, ramps and speed traps |
-| `game.js` | Built from `src/`. Do not edit it by hand |
+| `src/coach.js`, `progress.js`, `pad.js` | Tips for new players, streaks, challenge links and the result to share, game controllers |
+| `src/net.js`, `codes.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`), room codes |
+| `src/marks.js` | The distance tags and colour ribbons that show where friends are |
+| `src/world.js` | Free roam: two open maps, gold wheels to find, ramps and speed traps |
+| `game.js`, `friends.js` | Built from `src/`. Do not edit them by hand. `friends.js` is only downloaded when someone joins a room |
 
 ## Looks
 
-The cars are built from code in `src/car.js`. Each place (woods, desert, highlands) has its own evening sky, light and plants, set in `BIOMES` at the top of `src/track.js`. The sponsor names over the road are made up and listed in `SPONSORS` there; keep them made up.
+The cars are built from code in `src/car.js`. The seven places are pine woods, desert, highlands, palm coast, neon city, blossom valley and volcano. Each has its own sky, light, plants and landmark, set in `src/places.js`. The sponsor names over the road are made up and listed in `SPONSORS` in `src/track.js`. Keep the car, track, rival and sponsor names made up.
+
+## Add a track
+
+Add a line to the **end** of `TOUR` in `src/places.js`: a name, a place and a road shape (`classic`, `fast`, `twisty` or `hilly`). The road is worked out from the track's number, so never reorder or remove lines, or saved times and shared links would point at a different road. For the same reason, `SKIP` in `src/track.js` must stay as it is.
 
 ## Change something
 
@@ -35,9 +41,9 @@ The cars are built from code in `src/car.js`. Each place (woods, desert, highlan
 
 Players pick Low, Medium or High and can switch shadows, glow, camera shake and smoke off, or show the frame rate. Low also skips the second row of trees, part of the crowd, the glossy coat on car paint and the frosted glass behind the speed display. The game guesses a level for the device and steps it down if the race runs slowly, but never changes a level the player picked. Camera shake starts off for people whose device asks for less motion. The presets are at the top of `src/graphics.js`.
 
-## Challenge links
+## Sharing a result
 
-"Challenge a friend" copies a link ending in `#race=<track>,<seconds>`. Whoever opens it races the same track with that time to beat. It holds no personal details. The link only works once the site is hosted.
+"Share result" copies a few lines of text: one medal emoji for each part of the race, the drift boosts and crashes, and a link ending in `#race=<track>,<seconds>`. Whoever opens the link races the same track with that time to beat. It says nothing about the bends, so it spoils nothing, and it holds no personal details.
 
 ## Licences
 

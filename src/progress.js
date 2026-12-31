@@ -1,6 +1,7 @@
-// Reasons to come back, all kept in this browser: the daily streak, the time each part of
-// the track took, and "race my time" links that can be sent to a friend.
+// Reasons to come back, all kept in this browser: the daily streak, the time each part of the
+// track took, "race my time" links, and the little picture of your run that you can share.
 import { store } from "./util.js";
+import { RACE_ID } from "./codes.js";
 
 export const fmt = t => Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
 const stamp = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -32,10 +33,27 @@ export function sectors(splits, time, best) {
 // A link like  ...#race=2026-12-30,52.31  means "race this track, the time to beat is 52.31".
 // Only those exact shapes are accepted; anything else in the address is ignored.
 export function readChallenge(hash) {
-  const m = /^#race=(\d{4}-\d{2}-\d{2}|practice-[a-z0-9]{1,8}),(\d{1,3}\.\d{2})$/.exec(hash);
+  const m = new RegExp(`^#race=(${RACE_ID}),(\\d{1,3}\\.\\d{2})$`).exec(hash);
   return m && Number(m[2]) > 5 ? { id: m[1], time: Number(m[2]) } : null;
 }
 export function challengeLink(id, time) {
   if (!location.protocol.startsWith("http")) return "";
   return `${location.origin}${location.pathname}#race=${id},${time.toFixed(2)}`;
+}
+
+// How each stretch of your run went, as the best medal pace it matched: "Gold", "Silver",
+// "Bronze" or "". rivals each have a medal and times[sample]; marks = the samples where stretches end.
+export function paces(splits, time, rivals, marks) {
+  const cut = ends => ends.map((t, i) => t - (i ? ends[i - 1] : 0)), mine = cut([...splits, time]);
+  const theirs = rivals.map(r => ({ medal: r.medal, parts: cut(marks.map(i => r.times[i])) }));
+  return mine.map((t, i) => theirs.find(r => t <= r.parts[i])?.medal || "");
+}
+// The text that "Share result" copies: a few lines of emoji that show how the run went without
+// giving away what the track is like. It holds nothing about the player.
+export const PACE = { Gold: "🥇", Silver: "🥈", Bronze: "🥉", "": "🐢" };
+const many = (n, word) => `${n} ${word}${n === 1 ? "" : word.endsWith("sh") ? "es" : "s"}`;
+export function shareCard({ game, id, name, emoji, time, medal, place, pace, boosts, crashes, days, link }) {
+  const which = /^\d{4}-/.test(id) ? ` ${id}` : id.startsWith("tour-") ? ` track ${id.slice(5)}` : " practice";
+  const extras = [`🔥 ${many(boosts, "drift boost")}`, crashes ? `💥 ${many(crashes, "crash")}` : "✨ no crashes", days > 1 ? `📅 ${days} days in a row` : ""].filter(Boolean);
+  return [game + which, `${emoji} ${name}`, `${PACE[medal || ""]} ${fmt(time)}, ${place} place`, pace.map(p => PACE[p]).join(""), extras.join("  "), link && `Beat my time: ${link}`].filter(Boolean).join("\n");
 }

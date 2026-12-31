@@ -4,20 +4,17 @@
 // address. Every message goes through Supabase Realtime, a relay service: you send to the room,
 // and it passes the message on. Nothing is stored. No names are sent, only a random number for
 // this visit, your car and its colour, and where your car is. Set the service up in config.js.
+//
+// This file and Supabase's code are built into friends.js, which the game only fetches when
+// someone opens "Play with friends". Players who race alone never download it.
 import { RealtimeClient } from "@supabase/realtime-js";
+import { MAX_PLAYERS, LETTERS, TRACK } from "./codes.js";
 
-export const MAX_PLAYERS = 4;
 // The relay's free plan allows 100 messages a second, so bigger rooms send a bit less often.
 // (milliseconds between messages, by how many friends are in the room)
 const GAPS = [1000, 125, 170, 200];
-const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";      // no I, O, 0 or 1: easy to read out
-
-export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(n => LETTERS[n % 32]).join("");
-// Accepts a code typed by hand, or a whole invite link.
-export const readCode = text => /^(?:.*#room=)?([A-HJ-NP-Z2-9]{6})$/i.exec(String(text).trim())?.[1].toUpperCase() || null;
 
 // Everything that arrives is checked, because anyone could send anything.
-const TRACK = /^(roam|\d{4}-\d{2}-\d{2}|practice-[a-z0-9]{1,8})$/;
 const num = v => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e5;
 
 // settings = { url, key }. me() returns { k: track id or "", p: [x, y, z, h, vx, vz, i] }.
