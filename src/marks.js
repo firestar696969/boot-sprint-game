@@ -40,7 +40,7 @@ export function makeMarks(scene, camera, holder) {
     m.geo.attributes.position.needsUpdate = m.geo.attributes.color.needsUpdate = true;
   }
 
-  // friends = [{ id, name, colour, x, y, z, h }]. me = your position. Call once a frame.
+  // friends = [{ id, name, colour, x, y, z, h, hot }] (hot = this one is "it" in a game of tag). me = your position. Call once a frame.
   return {
     update(friends, me, dt) {
       for (const id of all.keys()) if (!friends.some(f => f.id === id)) remove(id);
@@ -54,11 +54,13 @@ export function makeMarks(scene, camera, holder) {
         const behind = at.z > -1, deep = Math.max(1, Math.abs(at.z));
         let x = at.x / (deep * tan * camera.aspect), y = behind ? -1 : at.y / (deep * tan);
         const way = behind ? "▼ " : x < -.92 ? "◀ " : x > .92 ? "▶ " : "";
-        x = clamp(x, -.86, .86); y = clamp(y, -.62, .7);
-        m.tag.style.transform = `translate(-50%,-100%) translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - y) / 2 * innerHeight).toFixed(1)}px)`;
+        x = clamp(x, -.86, .86); y = clamp(y, innerHeight > innerWidth ? -.42 : -.62, .7);      // on an upright phone, above the buttons
         const far = Math.hypot(f.x - me.x, f.z - me.z), said = `${way}${f.name} ${nearText(far, far < 100 ? 1 : 10)}`;
         if (said !== m.said) { m.said = said; m.text.textContent = said; }
-        m.dot.style.background = f.colour;
+        // half = roughly half the tag's width, so that a long name stays on a narrow screen.
+        const half = Math.min(innerWidth / 2, said.length * 3.9 + 20), px = clamp((x + 1) / 2 * innerWidth, half, innerWidth - half);
+        m.tag.style.transform = `translate(-50%,-100%) translate(${px.toFixed(1)}px,${((1 - y) / 2 * innerHeight).toFixed(1)}px)`;
+        m.dot.style.background = f.colour; m.tag.classList.toggle("hot", !!f.hot);
         m.tag.style.opacity = far < 9 && !way ? .35 : 1;       // out of the way when you are side by side
       }
     }

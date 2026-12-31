@@ -78,7 +78,7 @@ const BADGES = [
   ["🤝", "Duellist", "Win 10 duels in the open maps", () => total("duels"), 10],
   ["🎳", "Strike", "Knock over all 10 pins in one go in an open map", () => total("strike"), 1], ["🔨", "Wrecking Ball", "Knock over 300 things in the open maps", () => total("smash"), 300],
   ["🏃", "Long Haul", () => `Drive ${goalText(15)} in one marathon`, () => total("marathonKm"), 15, goalOf],
-  ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1]
+  ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1], ["🏷️", "Untouchable", "Win a game of tag with friends", () => total("tagWins"), 1]
 ];
 export const badges = () => BADGES.map(([icon, name, how, have, n, show = Math.floor]) => ({ far: n === 1 ? "" : ` (${String(show(Math.min(n, have()))).split(" ")[0]} of ${show(n)})`, icon, name, how: how.call ? how() : how, n, have: Math.min(n, have()), won: have() >= n }));
 // Badges won since the last time this was asked.

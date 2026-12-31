@@ -42,8 +42,10 @@ export function makeMap(canvas) {
     }
     // Friends: a dot in their colour, held at the edge of the map when they are further away.
     for (const f of friends) {
+      const x = clamp(X(f.x), 9, W - 9), y = clamp(Y(f.z), 9, H - 9);
       g.fillStyle = "#" + f.paint.toString(16).padStart(6, "0"); g.strokeStyle = "#0b0e16"; g.lineWidth = 2;
-      g.beginPath(); g.arc(clamp(X(f.x), 7, W - 7), clamp(Y(f.z), 7, H - 7), 5, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); g.stroke();
+      if (f.hot) { g.strokeStyle = "#ff3b4e"; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.stroke(); }     // this one is "it"
     }
     arrow(W / 2, H / 2, P.h, paint);
   }

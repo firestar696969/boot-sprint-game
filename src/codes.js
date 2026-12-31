@@ -14,4 +14,4 @@ export const LINES = ["👋 Hello!", "👍 Good race!", "🔥 Nice drift!", "�
 // s for a storm or n for night), a practice code, or a track somebody built from pieces (pieces.js).
 export const RACE_ID = "\\d{4}-\\d{2}-\\d{2}|tour-(?:[1-9]|1\\d)m?[sn]?|practice-[a-z0-9]{1,8}|made-[0-8][sz]?[b-df-hj-np]{6,20}";
 // Everything friends may start together, including the two open maps.
-export const TRACK = new RegExp(`^(?:roam|roam-isles|${RACE_ID})$`);
+export const OPEN = /^(?:roam|roam-isles)$/, TRACK = new RegExp(`^(?:roam|roam-isles|${RACE_ID})$`);

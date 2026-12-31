@@ -311,8 +311,9 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     },
     nearestRoad: (x, z) => road(x, z),
     // Gold wheels, speed traps and jumps. Returns a message to show, or nothing.
-    update(P, dt) {
-      let news = events.update(P, dt, traffic.busy); const other = traffic.update(P, dt, !events.line); news = news || other;
+    // quiet = no events or duels may start, because friends are playing tag.
+    update(P, dt, quiet) {
+      let news = quiet ? null : events.update(P, dt, traffic.busy); const other = traffic.update(P, dt, !quiet && !events.line); news = news || other;
       lamps.update(P, dt); const bang = smash.update(P, dt); if (bang && !news) news = events.line ? { nitro: bang.nitro, strike: bang.strike } : bang;       // no words over a time trial
       for (const p of wheels) if (!found.has(p.n) && Math.hypot(p.x - P.x, p.z - P.z) < 3.2 && Math.abs(P.y + 1 - p.y) < 3) {
         found.add(p.n); store.set("wheels" + save, [...found]); p.group.visible = false;

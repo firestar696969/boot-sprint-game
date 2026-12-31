@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2026-12-31: Tag with friends
+
+- A new game for a friends' room: tag, in either open map. One player is "it", with a red tag above their car, and has to touch another car. Whoever was it for the shortest time after two minutes wins.
+- "It" drives a little faster the further away everyone is, so nobody can simply drive off. The others hear a heartbeat when it comes close.
+- Friends' name tags no longer run off the edge of a narrow phone screen. A new badge, Untouchable.
+
 ## 2026-12-31: Night racing
 
 - Every permanent track can be raced at night, under street lamps and with headlights on, with its own best times and medals. The road and the medal times are the same as by day.

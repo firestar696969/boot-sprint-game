@@ -209,7 +209,7 @@
   </div>
   <p id="mpNote" role="status"></p>
   <!-- Said before anyone can join: who handles the messages. -->
-  <p class="fine" id="mpWho">Playing together uses <strong>Supabase</strong>, another company, to pass messages between players. It receives your <strong>internet (IP) address</strong>, basic details about your browser, a random number for this visit, your car and its colour, and where your car is. Other players see only your car. There are no names and no typed chat, only ready-made messages. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p>
+  <p class="fine" id="mpWho">Playing together uses <strong>Supabase</strong>, another company, to pass messages between players. It receives your <strong>internet (IP) address</strong>, basic details about your browser, a random number for this visit, your car and its colour, where your car is, and your times. Other players see only your car. There are no names and no typed chat, only ready-made messages. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p>
   <!-- A plain age question, asked once. Only a yes or no is kept, on this device. -->
   <div id="mpAge" hidden>
     <p id="ageAsk">Before playing together: when were you born?</p>
@@ -224,7 +224,7 @@
     <ul id="mpList" aria-label="Players in the room"></ul>
     <label class="check">Track <select id="mpTrack"></select></label>
     <div class="row"><label class="check"><input type="checkbox" id="mpMirror"> Mirrored</label><label class="check">Sky <select id="mpSky"><option value="">Usual</option><option value="n">Night</option><option value="s">Storm</option></select></label></div>
-    <div class="row"><button class="primary" id="mpRace">Race together</button><button id="mpRoam">Roam Three Lands</button><button id="mpIsles">Roam Ember Isles</button></div>
+    <div class="row"><button class="primary" id="mpRace">Race together</button><button id="mpRoam">Roam Three Lands</button><button id="mpIsles">Roam Ember Isles</button><button id="mpTag">Play tag</button></div>
     <div class="row"><button id="mpFollow" hidden>Join your friends</button></div>
     <div class="row lines" role="group" aria-label="Send a message"></div>
     <p class="fine" id="mpWins"></p>
@@ -343,7 +343,16 @@
   <h2>Paused</h2>
   <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
   <label class="check">Music <input type="range" class="music" min="0" max="100" step="5"></label>
-  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button id="photo">Photo</button><button id="events">Events</button><button data-gfx>Settings</button><button data-go="title">Menu</button></div>
+  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button id="photo">Photo</button><button id="events">Events</button><button id="tagGo" hidden>Play tag</button><button data-gfx>Settings</button><button data-go="title">Menu</button></div>
+</div></section>
+
+<!-- The result of a game of tag with friends (src/tag.js). -->
+<section class="screen side" id="tagDone"><div class="panel">
+  <h2 id="tagTitle">Time's up</h2>
+  <p>How long everyone was "it". The shortest time wins.</p>
+  <ul id="tagRows" class="runs"></ul>
+  <p class="fine" id="tagWins"></p>
+  <div class="row stay"><button class="primary" id="tagAgain">Play again</button><button id="tagRoam">Keep driving</button><button data-go="title">Menu</button></div>
 </div></section>
 
 <!-- The events of the open map you are in. They are defined in src/events.js and src/world.js. -->
