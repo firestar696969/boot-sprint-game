@@ -9,6 +9,8 @@ What changed in each published version, newest first.
 - The age question is neutral now and is asked only once: "Delete everything saved" keeps its yes or no.
 - There is an email address for private questions on the privacy page.
 - The privacy page says more exactly who keeps which technical logs, and that requests about Supabase's can come to us.
+- The privacy page was compared line by line with what the game really stores and sends. New on it: who "we" are, the room code, arrival time and ready-made messages that go through Supabase, tracks you build, what shared links hold, what the game reads from the browser, countries and your rights.
+- Corrected: who can lock a room (the player who has been in it longest), and what "Calmer effects" does.
 - The test controls only work on a developer's own computer.
 - Comments added all through the code.
 
