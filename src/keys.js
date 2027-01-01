@@ -10,6 +10,7 @@ export const ACTIONS = {
 // Keys that may be used. Ctrl, Alt and the like are left out: Ctrl+W would close the page mid-race.
 const ALLOWED = /^(Key[A-Z]|Digit\d|Arrow(Up|Down|Left|Right)|Numpad\w+|Space|Shift(Left|Right)|Comma|Period|Slash|Semicolon|Quote|Bracket(Left|Right)|Backslash|IntlBackslash|Minus|Equal|Backquote)$/;
 
+// The keys as they are at first.
 const start = () => Object.fromEntries(Object.entries(ACTIONS).map(([k, [, list]]) => [k, [...list]]));
 let binds = start();
 { const old = store.get("keys"); if (old && Object.keys(ACTIONS).every(k => Array.isArray(old[k]) && old[k].length && old[k].every(c => ALLOWED.test(c)))) binds = Object.fromEntries(Object.keys(ACTIONS).map(k => [k, old[k].slice(0, 2)])); }
@@ -28,11 +29,16 @@ export function bind(action, code) {
   }
   store.set("keys", binds); return true;
 }
+// Back to those, and forget the player's own.
 export function resetKeys() { binds = start(); store.drop(k => k === "keys"); }
 
 // The names printed on the keys. Where the browser can tell, they follow the player's own layout.
 let layout = null;
+// Ask the browser what is printed on the keys, so that a French keyboard shows Z where an English one has W.
 export const readLayout = async () => { try { layout = await navigator.keyboard?.getLayoutMap?.(); } catch { /* not allowed here: use the plain names */ } };
+// Short names for the keys that have no letter on them.
 const PLAIN = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", ShiftLeft: "Shift", ShiftRight: "Shift", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", IntlBackslash: "\\", Minus: "-", Equal: "=", Backquote: "`" };
+// What to call one key on screen.
 const nameOf = code => (!PLAIN[code] || PLAIN[code].length === 1 && !code.startsWith("Arrow")) && layout?.get(code)?.toUpperCase() || PLAIN[code] || code.replace(/^(Key|Digit)/, "").replace(/^Numpad/, "Num ");
+// The names of all keys that do this, without doubles.
 export const keyNames = action => [...new Set(binds[action].map(nameOf))];

@@ -3,6 +3,7 @@
 import { $, store } from "./util.js";
 import { keyNames } from "./keys.js";
 
+// The tips that show up while you drive, until you have done what they say.
 export function makeCoach(touch) {
   // Which tips this player no longer needs, and the wording for touch or keyboard.
   const learned = store.get("learned2") || {};

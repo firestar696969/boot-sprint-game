@@ -14,6 +14,7 @@ const ENOUGH = 60;                                         // a chain with fewer
 // score = points that are safe, chain = points still at risk, metres = slid in this chain, gap = metres since the last slide,
 // far = the road sample reached so far (going back and forth over the same road earns nothing), top = the best chain.
 export const newDriftRun = id => ({ id, score: 0, chain: 0, metres: 0, gap: 0, far: 0, top: 0 });
+// How many times the chain counts: one more for every LINK metres, up to MOST.
 export const times = run => Math.min(MOST, 1 + Math.floor(run.metres / LINK));
 
 // After every physics step. When run.gap goes over GAP the chain is over, and main.js calls bank().
@@ -34,7 +35,9 @@ export function lose(run) { const gone = Math.round(run.chain * times(run)); run
 
 // The scores for a medal, the same on every track: pretend drivers scored about as much on the short twisty ones as on the long open ones.
 export const DRIFT_MEDALS = [["Gold", 9000], ["Silver", 5500], ["Bronze", 2500]];
+// The best medal this score is enough for, or nothing.
 export const driftMedal = score => DRIFT_MEDALS.find(([, n]) => score >= n)?.[0] || "";
 // The best score on each track, by track id.
 export const driftBests = () => { const b = store.get("drifts"); return b && typeof b === "object" ? b : {}; };
+// Remember the score if it is the best on this track.
 export function saveDrift(run) { const all = driftBests(); if (run.score > (all[run.id] || 0)) store.set("drifts", { ...all, [run.id]: run.score }); }

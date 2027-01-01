@@ -13,14 +13,19 @@ const PATIENT = 8000;                                       // how long the lead
 const ALONE = 13000;                                        // a friend who hears nothing from the leader for this long starts alone
 const COUNT = 3000, EXTRA = 450;                            // the countdown, and a bit more for the message about it to arrive
 const PINGS = 5;
+// send = tell everybody something, me() = our own id, others() = the ids of everyone else in the room.
 export function makeStart(send, me, others) {
   // k = the track, from = who leads, at = when it began, loaded = when my own track was ready, go = the moment of GO (null: not known yet),
   // ready = who has loaded, trip = the quickest ping to each and back, sent = when each ping left
   let hold = null, timer = 0;
+  // now = the time, stop = forget the start that was being agreed.
   const now = () => performance.now(), stop = () => { hold = null; clearInterval(timer); };
+  // Begin agreeing. from = who leads, k = the track.
   const begin = (from, k) => { clearInterval(timer); hold = { k, from, at: now(), loaded: 0, go: null, ready: new Set(), trip: new Map(), sent: new Map(), pings: 0, lastPing: 0, told: 0, lastTold: 0, again: 0 }; timer = setInterval(think, 50); };
+  // Tell everybody how long it is until GO, less the time the message itself takes to reach them.
   const tell = () => { const t = now(), left = {}; for (const id of others()) left[id] = Math.round(hold.go - t - (hold.trip.get(id) ?? 160) / 2); send({ t: "set", k: hold.k, left }); hold.told++; hold.lastTold = t; };
 
+  // Runs 20 times a second while a start is being agreed: the leader measures, waits for everybody and then sets the moment.
   function think() {
     if (!hold || !hold.loaded) return; const t = now(), rest = others();
     if (hold.from !== me()) {                               // a friend: say "ready" until the leader answers

@@ -103,6 +103,7 @@ const LESSON = { count: 38, gap: 74, sweep: .8, limit: 1.25, hill: 7, low: -6, h
 const MADE = { ramps: 0, tunnels: 0 };
 // The road round the Sunset Lake: long bends, and never far above the water. It stays out of the list for the same reason.
 const SHORE = { count: 39, gap: 74, bend: 1.9, limit: 1.25, hill: 4, low: -1, high: 5, ramps: 4, tunnels: 0, tight: 72, ease: 9 };
+// The road shape with this name, including the ones that are not picked at random.
 export const shapeOf = layout => layout === "lesson" ? LESSON : layout === "shore" ? SHORE : layout === "made" ? MADE : LAYOUTS[layout];
 
 /* ---------- the permanent tracks ---------- */
@@ -136,6 +137,7 @@ export const STORM_AIR = { rain: "rain", snow: "snowstorm", sand: "sandstorm", a
 // A place as it looks in its storm.
 export function stormy(place) {
   const kind = STORM_OF[place] || "rain", b = BIOMES[place], s = STORMS[kind], night = b.dim ? .6 : 1;
+  // Mix a colour with the storm's.
   const blend = (from, to) => new THREE.Color(from).lerp(new THREE.Color(to).multiplyScalar(night), s.mix).getHex();
   return { ...b, clouds: null, low: false, sky: b.sky.map((c, i) => blend(c, s.sky[i])), hills: b.hills.map(c => new THREE.Color(c).lerp(new THREE.Color(s.fog).multiplyScalar(night), .45).getHex()), fog: blend(b.fog, s.fog), haze: s.haze, ground: new THREE.Color(b.ground).lerp(new THREE.Color(s.fog).multiplyScalar(night), .22).multiplyScalar(kind === "rain" ? .78 : .95).getHex(), cloud: blend(b.cloud, s.sky[1]),
     light: s.light, dim: s.dim * (b.dim || 1), slick: s.slick, dust: s.dust, storm: kind, emoji: s.emoji, weather: s.label, stars: kind === "meteors", starsWere: b.stars };
@@ -144,6 +146,7 @@ export function stormy(place) {
 /* ---------- night ---------- */
 // A place as it looks at night. Only the colours change.
 const dim = c => new THREE.Color(c).lerp(new THREE.Color(0x0c1534), .78).getHex();
+// The same place at night: a dark sky with stars, and everything dimmer.
 export const nightOf = b => ({ ...b, clouds: null, low: false, hills: b.hills.map(dim), peak: b.peak && { ...b.peak, color: dim(b.peak.color), top: b.peak.glow ? b.peak.top : dim(b.peak.top) },
   sky: [0x050a1e, 0x122047, 0x33477c], sun: 0xe8eeff, light: 0xafc2ff, fill: [0x4a5c9c, 0x1f2640], fog: 0x172142, dim: .3, cloud: 0x26315a, stars: true, night: true });
 // The place as it looks today: d has { place, storm, night }.
@@ -159,12 +162,14 @@ export const lookOf = d => d.storm ? stormy(d.place) : d.night ? nightOf(BIOMES[
 // From the 8th on the nine places take turns: they are shuffled afresh every nine days, so each one comes
 // round once and none comes twice running. The tenth place, Sunset Lake, is left out: it would need its own starting day in here.
 const TURNS_FROM = "2027-01-08", ROUND = 9;
+// Which place a day's track is in. All of them take turns in shuffled rounds, so none comes back too soon.
 function placeOfDay(day) {
   const days = Math.round((Date.parse(day) - Date.parse(TURNS_FROM)) / 864e5), round = Math.floor(days / ROUND);
   const order = n => { const R = rng(hash("places " + n)), left = Object.keys(BIOMES).slice(0, ROUND), out = []; while (left.length) out.push(...left.splice(Math.floor(R() * left.length), 1)); return out; };
   const now = order(round); if (round && now[0] === order(round - 1).at(-1)) [now[0], now[1]] = [now[1], now[0]];   // not the same place as the day before
   return now[days % ROUND];
 }
+// Everything that follows from a track's id: its place, name, shape and weather.
 export function describe(id) {
   const parts = /^tour-(\d{1,2})(m?)([sn]?)$/.exec(id), tour = TOUR[+parts?.[1] - 1];
   if (tour) return { name: tour[0], place: tour[1], layout: tour[2], old: false, mirror: !!parts[2], storm: parts[3] === "s", night: parts[3] === "n", base: `tour-${parts[1]}` };
@@ -219,6 +224,7 @@ export function grass(low, high, blades = 9, tall = 1) {
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("normal", new THREE.BufferAttribute(up, 3));
   return g;
 }
+// Short names for the shapes that trees, rocks and houses are made of.
 export const cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
 export const cone = (r, h, s = 8) => new THREE.ConeGeometry(r, h, s);
 export const cube = (w, h, d) => new THREE.BoxGeometry(w, h, d);
@@ -228,11 +234,13 @@ const squash = (r, tall) => { const g = new THREE.SphereGeometry(r, 10, 5); g.sc
 const leaf = (long, wide, a, droop) => { const g = new THREE.ConeGeometry(wide, long, 3); g.scale(1, 1, .16); g.rotateX(Math.PI / 2); g.translate(0, 0, long / 2); g.rotateX(droop); g.rotateY(a); return g; };
 // A house roof: a triangle pulled out into a block.
 const roof = (w, h, d) => { const s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]), g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return g; };
+// A triangle of cloth for the boats.
 const sail = () => { const s = new THREE.Shape([new THREE.Vector2(-2.1, 0), new THREE.Vector2(.2, 0), new THREE.Vector2(.2, 5.6)]), g = new THREE.ExtrudeGeometry(s, { depth: .06, bevelEnabled: false }); g.rotateY(Math.PI / 2); return g; };
 
 // Things that shine by themselves (lit windows, lava, neon). Brighter than white, so the glow
 // effect on High picks them up.
 export const glowing = new THREE.MeshBasicMaterial({ vertexColors: true });
+// Shapes that shine by themselves, such as lava and lamps.
 const glowShape = parts => { const g = shape(parts), c = g.attributes.color; for (let i = 0; i < c.array.length; i++) c.array[i] *= 1.9; return g; };
 
 // The plants and rocks of each place, as [main tree, second tree, rock, glowing part of the

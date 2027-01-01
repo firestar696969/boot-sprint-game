@@ -2,6 +2,15 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Fixes from a fresh review
+
+- Holding only the gas and letting the guardrails steer no longer wins a medal on any of the 20 tracks. Slips that you steer out of cost as little as before.
+- The notice before the first game keeps its Play button in sight on a phone held sideways.
+- The age question is neutral now and is asked only once: "Delete everything saved" keeps its yes or no.
+- There is an email address for private questions on the privacy page.
+- The test controls only work on a developer's own computer.
+- Comments added all through the code.
+
 ## 2027-01-01: Watch your friends finish
 
 - Racing with friends: when you are done and others are still out there, press Watch friends on the results screen. You see their car from the replay cameras, hear its engine, can look around it and take photos, and switch between players. When they finish, it goes on to the next one or back to the results.

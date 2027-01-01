@@ -33,6 +33,7 @@ export function setPace(k, rivals) {
 }
 // Does a car go out at checkpoint n (counting from 0)? And the road sample of the next such gate, or the finish, for a car at sample i.
 export const cutsAt = n => GATES.includes(n);
+// The next gate where the last car drops out (or the finish), and how many cars are left.
 export const gateAhead = (track, i) => GATES.map(n => track.cps[n]).find(at => at > i) ?? track.finish;
 export const carsLeft = k => GATES.length + 2 - k.cut;
 // Has everyone but one gone through the gate where the next car goes out? Then that one is out: this returns the

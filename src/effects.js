@@ -20,6 +20,7 @@ const FALLS = {
   rain: { drops: 700, box: [44, 22, 44], up: 3, speed: 25, drift: [4, 1.5], tail: [-.13, .85, -.05], color: 0xd4e4f0, bright: 1 },
   meteors: { drops: 26, box: [420, 150, 420], up: 105, speed: 34, drift: [26, -14], tail: [-9, 11, 5], color: 0xffc48a, bright: 1.8 }
 };
+// How many drops or flakes there are at most.
 const DROPS = FALLS.rain.drops;
 const PUFFS = 120, SPARKS = 30, MARKS = 1400;          // at most 150 loose particles at once
 
@@ -56,6 +57,7 @@ export function makeEffects(scene, camera) {
   const rainPos = new Float32Array(DROPS * 6), rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
   const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xd4e4f0, transparent: true, opacity: .6, depthWrite: false, fog: false }));
   rain.frustumCulled = false; rain.visible = false; scene.add(rain); let falls = null;
+  // Falling things stay in a box around you: what leaves it on one side comes back in on the other.
   const wrap = (v, size) => ((v % size) + size) % size;
 
   return {

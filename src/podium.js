@@ -5,6 +5,7 @@ import { box, label } from "./util.js";
 const BLOCKS = [{ x: 0, h: 1.9 }, { x: 4.1, h: 1.25 }, { x: -4.1, h: .75 }, { x: -6.2, h: 0, z: 6 }];   // 1st, 2nd, 3rd, then 4th on the ground in front
 const COLOURS = [0xe0a92e, 0xb9c4d6, 0xb9763f];
 
+// The three steps with cars on them that you see after a cup.
 export function makePodium(scene) {
   let group = null, turn = 0; const at = new THREE.Vector3();
   // Built the first time it is needed.

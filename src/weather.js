@@ -29,6 +29,7 @@ export function makeWeather(sky, map, names, night, most = 1) {
 
   // kind = the weather over the car now, level = how much of it (0 to 1), forced = used by the tests.
   let kind = "", level = 0, word = "", forced = null, fog = new THREE.Color();
+  // Change the sky, the light and the haze to this weather.
   function dress(k) {
     kind = k; const [top, mid, low] = STORMS[k].sky.map(tint), c = new THREE.Color(), p = geo.attributes.position; fog = tint(STORMS[k].fog);
     for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < 80) c.lerpColors(low, mid, clamp(y / 80, 0, 1)); else c.lerpColors(mid, top, clamp((y - 80) / 200, 0, 1)); colours.setXYZ(i, c.r, c.g, c.b); }

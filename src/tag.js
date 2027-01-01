@@ -14,6 +14,7 @@ export const TAG = {
   gone: 4,          // when "it" has been away this long, someone else takes over
   alone: 12         // with nobody else on the map for this long, the game is called off
 };
+// Rounded to a tenth of a second, so messages stay short.
 const tenth = s => Math.round(s * 10) / 10;
 
 // send(message) goes to everyone in the room. news(word, data) tells main.js what happened:
@@ -24,8 +25,11 @@ export function makeTag(send, news) {
   // it: the player's id, left: seconds to go, rest, times: seconds as it by id, told: who has
   // reported their final time, late: who joined too late to win, missed: seconds this player missed }
   let g = null;
+  // A new game. it = who starts as "it", left = seconds to play, times = how long each has been it.
   const fresh = (m, left = TAG.round) => ({ k: m.k, r: m.r, n: m.n, it: m.it, left, rest: TAG.rest, times: {}, told: {}, late: {}, missed: TAG.round - left, over: 0, lost: 0, alone: 0, wait: TAG.tell });
+  // Tell everybody how the game stands.
   const state = go => send({ t: "tag", k: g.k, r: g.r, n: g.n, it: g.it, left: tenth(Math.max(0, g.left)), go });
+  // Somebody else is "it" from now on.
   const hand = (id, by) => { g.it = id; g.n++; g.rest = TAG.rest; g.lost = 0; g.wait = TAG.tell; news("it", { id, by }); };
 
   return {

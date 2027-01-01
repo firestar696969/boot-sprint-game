@@ -11,6 +11,7 @@ export const SUN = new THREE.Vector3(190, 115, 600).normalize();
 // Where the sun stands in a place: usually there, or just above the horizon.
 const LOW_SUN = new THREE.Vector3(190, 27, 600).normalize();
 export const sunOf = biome => biome.low ? LOW_SUN : SUN;
+// Numbers and triples of numbers, written the way the graphics card's language wants them.
 const n = v => v.toFixed(4), vec = (...v) => `vec3( ${v.map(n).join(", ")} )`;
 
 /* ---------- colour grading ---------- */

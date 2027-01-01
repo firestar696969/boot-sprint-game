@@ -12,12 +12,14 @@ import { patterned, setPattern, shareAt, deepen } from "./paint.js";
 // the sun. Without this a shiny car in sunshine glows all over. Red, green and blue are turned down
 // together: limiting each one by itself made red paint pink and blue paint pale in the sun.
 const noGlow = shader => { shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", "float most = max( outgoingLight.r, max( outgoingLight.g, outgoingLight.b ) );\nif ( most > .5 ) outgoingLight *= ( .5 + .62 * ( 1. - exp( ( .5 - most ) / .62 ) ) ) / most;\n#include <opaque_fragment>"); };
+// Car paint and chrome: shiny, but without the glow effect lighting up their reflections.
 const shiny = opts => Object.assign(new THREE.MeshPhysicalMaterial(opts), { onBeforeCompile: noGlow });
 // Lights brighter than white, so the glow effect picks them up.
 const light = (color, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
 
 // These are the same on every car.
 const glass = shiny({ color: 0x0d1626, metalness: .7, roughness: .06, clearcoat: 1 });
+// The materials that every car shares: chrome, dark trim, rubber, and the two kinds of lamp.
 const chrome = shiny({ color: 0xd9dee6, metalness: 1, roughness: .18 });
 const trim = new THREE.MeshStandardMaterial({ color: 0x14161b, metalness: .2, roughness: .6 });
 const rubber = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: .85 });
@@ -162,6 +164,7 @@ function collector() {
 
 // Short names for a box and a tube.
 const cube = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+// The tube stands upright. r2 = the radius of its other end, if that differs.
 const tube = (r, len, seg = 16, r2 = r) => new THREE.CylinderGeometry(r, r2, len, seg);
 
 // Boost flames: two see-through cones, orange outside and blue inside, pointing backwards.
@@ -178,6 +181,7 @@ function buildBlocks() {
   return { lamp: .78, body: P.merged(), tyre, rim: R.merged().rim, flameOuter: flame(.2, 2), flameInner: flame(.11, 1.1),
     moving: { cog: cogShape(mergeGeometries, .42, 10, .07, 0xd9a441), pinion: cogShape(mergeGeometries, .24, 7, .07, 0xb96a42), propeller: propellerShape(mergeGeometries, .44) } };
 }
+// Works out all the shapes of one kind of car. That takes a moment, so each kind is only built once and then shared.
 function buildShapes(kind) {
   if (BODIES[kind].blocks) return buildBlocks();
   const style = BODIES[kind], lines = outline(style), { width, deck } = lines;
@@ -322,6 +326,7 @@ function buildShapes(kind) {
   return { lamp: ty, body: P.merged(), tyre, rim: R.merged().rim, flameOuter: flame(.2, 2), flameInner: flame(.11, 1.1) };
 }
 
+// The fire from the exhausts: bright, see-through and glowing.
 const flameMat = (color, power) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 const outerFire = flameMat(0xff6a14, 1.15), innerFire = flameMat(0x2f9cff, 1.25);     // brighter than this and their glow bleaches the car
 const glowTail = new THREE.SpriteMaterial({ map: softDot(), color: 0xff2a1e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -337,8 +342,10 @@ export function paintRims(car, color) {
 // one takes 15 drawing jobs, and from that distance nobody can tell.
 const FAR = 85;              // metres from the camera
 const farPaint = new THREE.MeshLambertMaterial({ vertexColors: true });
+// The simple car that is drawn when one is far away: a few blocks in the right colours instead of every detail.
 function farCopy(shapes, style, paint, art) {
   const second = art.uSecond.value, mixed = new THREE.Color(), colours = { paint, trim: 0x14161b, glass: 0x2b3850, chrome: 0xb9bec8, head: 0xffffff, brake: 0xff2a1e, caliper: 0xd7262e, rubber: 0x101114, ember: 0xff8a2a, block: 0xffffff }, list = [], c = new THREE.Color();
+  // Adds one coloured block to it, at this place and size.
   const part = (geo, colour, x = 0, y = 0, z = 0, size = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, colors = new Float32Array(n * 3); c.set(colour);
     if (g.attributes.color) colors.set(g.attributes.color.array); else for (let i = 0; i < n; i++) c.toArray(colors, i * 3);       // blocks bring their own colours
@@ -366,6 +373,8 @@ export function repaint(car, colour, pattern = "Plain", second = 0xffffff) {
   if (u.far) { u.far.geometry.dispose(); u.far.removeFromParent(); u.far = null; u.body.visible = true; for (const w of u.wheels) w.hub.visible = true; }
 }
 
+// A whole car, ready to put in the scene. paint = its colour, ghost = see-through, kind = which car (a name from CARS).
+// userData holds the parts that move or change: body, wheels, paint, lamps and flames.
 export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   const boss = kind === "Admin"; if (boss) kind = "Arrow";   // the admin car (admin.js) is an Arrow with a golden crown
   const style = BODIES[kind], shapes = shapeCache[kind] ||= buildShapes(kind);

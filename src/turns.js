@@ -17,6 +17,7 @@ export function newParty(players, races) {
   while (tracks.length < races) tracks.push(left.splice(Math.floor(Math.random() * left.length), 1)[0]);
   return { seats, tracks, race: 0, order: [...seats], turn: 0, runs: [], points: Object.fromEntries(seats.map(s => [s, 0])) };
 }
+// The track being driven now, whose turn it is, and whether everybody has had all their turns.
 export const trackNow = p => p.tracks[p.race];
 export const seatNow = p => p.order[p.turn];
 // This track's runs, quickest first, with skipped turns at the end.

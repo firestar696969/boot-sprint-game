@@ -12,6 +12,7 @@ import { driftBests, driftMedal } from "./driftrun.js";
 import { today } from "./progress.js";
 import { goalText, speedText, farText } from "./units.js";
 
+// A saved list, or an empty one if there is none (or something odd was saved).
 const keep = name => { const v = store.get(name); return v && typeof v === "object" ? v : {}; };
 const all = keep("stats");                              // since the first race: { near: 12, km: 40.2, ... }
 let day = keep("goals"), dirty = false;                 // today only: { day, n: { near: 2, ... }, done: [goal numbers] }
@@ -21,16 +22,20 @@ function page() { const d = today(); if (day.day !== d) day = { day: d, n: {}, d
 // While friends take turns on this device, nothing is counted: rest(true) stops it and rest(false) starts it again.
 let resting = false;
 export const rest = on => { resting = on; };
+// Count something (add), or keep the highest value seen (most), for all time and for today.
 export function add(what, n = 1) { if (resting) return; const p = page(); all[what] = (all[what] || 0) + n; p.n[what] = (p.n[what] || 0) + n; dirty = true; }
 export function most(what, v) { if (resting) return; const p = page(); if (v > (all[what] || 0)) { all[what] = v; dirty = true; } if (v > (p.n[what] || 0)) { p.n[what] = v; dirty = true; } }
+// Write it to the browser's storage, if anything changed.
 export function save() { if (!dirty || save.off) return; dirty = false; store.set("stats", all); store.set("goals", day); }
 // Forget what is not saved yet. Used just before the saved data is replaced or deleted.
 export function drop() { dirty = false; save.off = true; }
+// How much of something there has been in all.
 export const total = what => all[what] || 0;
 
 /* ---------- three goals a day ---------- */
 // [what is counted, the goal in words, how many (one of these is picked)]
 const s = n => n === 1 ? "" : "s";
+// The daily goals to pick from. Nothing may be added here, or everybody's goals for today would change.
 const POOL = [
   ["drift", n => `Drift for ${n} seconds in total`, [20, 30, 45]], ["longDrift", n => `Hold one drift for ${n} seconds`, [2, 3]],
   ["near", n => `Get ${n} near misses`, [2, 4, 6]], ["passed", n => `Pass ${n} rivals`, [4, 8, 12]],
@@ -59,14 +64,18 @@ export function newlyDone() {
   if (fresh.length) save();
   return fresh;
 }
+// Stars earned with daily goals. They unlock wheel colours.
 export const stars = () => Math.floor(total("stars"));
 
 /* ---------- badges ---------- */
 const wheels = () => ENDINGS.reduce((n, end) => n + (store.get("wheels" + end)?.length || 0), 0);
+// On how many tracks there is a medal of at least this rank. kind = "m" mirrored, "s" storm, "n" night, or none for the plain ones.
 const versions = (kind, rank = 1) => Object.entries(tourMedals()).filter(([id, r]) => (kind ? new RegExp(kind).test(id.slice(5)) : /^\d+$/.test(id.slice(5))) && r >= rank).length;
+// How many cups have been won.
 const cupsWon = () => Object.values(trophies()).filter(p => p === 1).length;
 // [picture, name, how to earn it, how far you are, how much is needed]
 const goalOf = km => goalText(Math.floor(km));
+// Every badge: picture, name, how to get it, how far you are, and how much it takes.
 const BADGES = [
   ["🏁", "First Finish", "Finish a race", () => total("races"), 1], ["🔁", "Regular", "Finish 25 races", () => total("races"), 25], ["🎖️", "Veteran", "Finish 100 races", () => total("races"), 100],
   ["🌀", "Sideways", "Drift for 5 minutes in total", () => total("drift"), 300], ["📏", "Long Slide", "Hold one drift for 4 seconds", () => total("longDrift"), 4],
@@ -84,6 +93,7 @@ const BADGES = [
   ["🌪️", "Slide Show", "Win a drift medal on 6 tracks", () => Object.values(driftBests()).filter(driftMedal).length, 6],
   ["🏗️", "Road Builder", "Finish a track built from pieces", () => total("built"), 1], ["🏷️", "Untouchable", "Win a game of tag", () => total("tagWins"), 1], ["🛸", "Pathfinder", "Find 72 gold wheels in the open maps", wheels, 72]
 ];
+// The badges as the record book shows them.
 export const badges = () => BADGES.map(([icon, name, how, have, n, show = Math.floor]) => ({ far: n === 1 ? "" : ` (${String(show(Math.min(n, have()))).split(" ")[0]} of ${show(n)})`, icon, name, how: how.call ? how() : how, n, have: Math.min(n, have()), won: have() >= n }));
 // Badges won since the last time this was asked.
 export function newBadges() {

@@ -43,6 +43,7 @@ function dyed(geo, colour) {
   for (let i = 0; i < n; i++) c.toArray(a, i * 3);
   g.deleteAttribute("uv"); g.setAttribute("color", new THREE.BufferAttribute(a, 3)); return g;
 }
+// A plain block: width, height, depth.
 const cube = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 // Everything that stands still. P = the collector of car.js, axles = [z, distance from the middle] of the wheels.

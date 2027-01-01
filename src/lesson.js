@@ -30,7 +30,9 @@ const HELP_AFTER = 14, PRAISE = 1.3;      // seconds
 // done(at) is called when a step is finished, and over() after the last one.
 export function makeLesson({ done, over }) {
   let at = -1, m = null, praise = 0, shown = "";
+  // The text of this step, fitting the controls: accelerating by itself, controller, touch or keyboard.
   const words = how => { const s = STEPS[at], t = s.all || (how.auto && s.auto) || s[how.pad ? "pad" : how.touch ? "touch" : "keys"]; return typeof t === "function" ? t() : t; };
+  // On to the next step, with everything that is counted back at 0.
   const next = P => { at++; m = { left: 0, right: 0, brake: 0, drift: 0, green: 0, boost: 0, nitro: 0, reset: 0, secs: 0 }; STEPS[at]?.begin?.(P); };
   return {
     get at() { return at; }, steps: STEPS.length,

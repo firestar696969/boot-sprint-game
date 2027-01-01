@@ -24,6 +24,7 @@ export const soften = (list, n) => list.map((_, i) => { let sum = 0, k = 0; for 
 export function racingLine({ S }) {
   const HOP = 6, h = HOP * STEP, n = Math.floor((S.length - 1) / HOP) + 1, wide = 5.2, straighten = 2e-9;
   const curve = soften(S.map(s => s.curve), 3), k = Array.from({ length: n + 4 }, (_, j) => curve[clamp((j - 2) * HOP, 0, S.length - 1)]), x = new Array(n + 4).fill(0);
+  // How sharply the racing line bends at point j: the road's own bend, and what moving sideways adds or takes away.
   const bend = j => k[j] + (x[j - 1] - 2 * x[j] + x[j + 1]) / (h * h);
   for (let sweep = 0; sweep < 420; sweep++) for (let j = 2; j < n + 2; j++) {
     const pull = (bend(j - 1) - 2 * bend(j) + bend(j + 1)) / (h * h) + straighten * x[j];
@@ -77,6 +78,7 @@ export function planLine(r, track, base) {
 // How they drive when the whole race should take them "goal" seconds. A slower driver brakes earlier and is more careful in
 // the bends and on the gas, but is nearly as quick on the straights. level = how much of the car they dare to use.
 function pace(r, track, goal) {
+  // What a driver of quality q (1 is good) can do: top speed, cornering, braking and accelerating.
   const limits = q => ({ top: Math.min(60, 57 * q ** .3), corner: 26 * q, brake: 15 * q ** .6, accel: 15.5 * q ** .25 });
   let lo = .08, hi = 2.6, v, times; const bends = soften(r.plan.bend, 3);
   for (let k = 0; k < 13; k++) { const q = Math.sqrt(lo * hi); v = pacing(track, bends, limits(q)); times = timing(track, v); if (times[track.finish] > goal) lo = q; else hi = q; }
@@ -87,6 +89,7 @@ function pace(r, track, goal) {
 /* ---------- during the race ---------- */
 // Read a list with a number for every road sample at a place between two samples.
 const read = (list, at) => { const i = clamp(Math.floor(at), 0, list.length - 2); return lerp(list[i], list[i + 1], at - i); };
+// True once in a while: p is how often (0 to 1).
 const chance = p => Math.random() < p;
 
 // Put a rival on the road at sample "at", standing on the grid or already on the move.

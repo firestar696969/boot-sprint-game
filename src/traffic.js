@@ -19,7 +19,9 @@ const RACE_SPEED = { "Apex Annie": 56, "Dusty Miles": 52, "Backfire Bob": 47.5 }
 
 // Three simple bodies: a hatchback, a van and a pickup. White parts take the colour of the car.
 const wheels = (x, z) => [[x, z], [-x, z], [x, -z], [-x, -z]].map(([a, b]) => { const g = cyl(.42, .42, .34, 10); g.rotateZ(Math.PI / 2); return [g, 0x17191f, a, .42, b]; });
+// The lamps at the front and back of a car.
 const lights = (z, back, y) => [[cube(1.5, .18, .06), 0xfff3c8, 0, y, z], [cube(1.5, .18, .06), 0xff3a30, 0, y, -back]];
+// The kinds of cars in the traffic, made of a few blocks each.
 const BODIES = [
   () => shape([[cube(1.8, .62, 4), 0xffffff, 0, .72], [cube(1.6, .58, 2.2), 0x1b2230, 0, 1.3, -.35], [cube(1.5, .12, 1.8), 0xffffff, 0, 1.62, -.4], ...lights(2.02, 2.02, .78), ...wheels(.82, 1.25)]),
   () => shape([[cube(1.95, 1.75, 4.6), 0xffffff, 0, 1.4], [cube(1.75, .62, .1), 0x1b2230, 0, 1.75, 2.3], [cube(1.99, .5, 1), 0x1b2230, 0, 1.75, 1.35], ...lights(2.33, 2.33, .8), ...wheels(.86, 1.5)]),
@@ -43,6 +45,7 @@ export function pose(rival, c, dt, hot) {
 export function makeTraffic(world, map, rivals) {
   /* ---------- the loops they drive ---------- */
   const TURN = Math.PI * 2, polar = (a, r) => [Math.sin(a) * r, Math.cos(a) * r];
+  // Points for a route: round on a ring road (arc), or along a road that leads outwards (out).
   const arc = (r, from, to) => { const n = Math.ceil(Math.abs(to - from) * r / 3); return Array.from({ length: n }, (_, i) => polar(from + (to - from) * i / n, r)); };
   const out = (a, from, to) => { const n = Math.ceil(Math.abs(to - from) / 3); return Array.from({ length: n }, (_, i) => polar(a, from + (to - from) * i / n)); };
   // Turn a list of points into a loop: move it to the right-hand lane, then round off its corners.
@@ -63,6 +66,7 @@ export function makeTraffic(world, map, rivals) {
   const kinds = BODIES.map(b => { const m = new THREE.InstancedMesh(b(), solid, COUNT / 3); m.castShadow = true; m.frustumCulled = false; world.add(m); return m; });
   // After dark their lamps shine and light the road in front. These shapes share the cars' own places.
   const beamGeo = far => new THREE.PlaneGeometry(6, 17).rotateX(-Math.PI / 2).translate(0, .085, far + 8), warm = map.night && pool(0xfff0cc, .3);
+  // One shape drawn for every car of the same kind, moving with it.
   const follow = (geo, material, places, count) => { const m = new THREE.InstancedMesh(geo, material, count); m.instanceMatrix = places; m.frustumCulled = false; world.add(m); return m; };
   const cruiserAt = new THREE.InstancedBufferAttribute(new Float32Array(3 * 16), 16);
   if (map.night) {
@@ -80,6 +84,7 @@ export function makeTraffic(world, map, rivals) {
 
   // Move along a loop by some metres, and say where that is.
   const go = (c, metres) => { while (metres > 0) { const i = Math.floor(c.at) % c.road.N, left = (1 - c.at % 1) * c.road.len[i]; if (metres < left) { c.at += metres / c.road.len[i]; break; } metres -= left; c.at = Math.floor(c.at) + 1; if (c.at >= c.road.N) c.at -= c.road.N; } };
+  // Put a car's picture where the car is.
   function sit(c) {
     const { pts, h, N } = c.road, i = Math.floor(c.at) % N, f = c.at % 1, a = pts[i], b = pts[(i + 1) % N];
     c.x = lerp(a[0], b[0], f) + c.knock[0]; c.z = lerp(a[1], b[1], f) + c.knock[1]; c.h = h[i] + turnTo(h[i], h[(i + 1) % N]) * f;
@@ -98,6 +103,7 @@ export function makeTraffic(world, map, rivals) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(6.4, .26, 8, 40), glow(1, 1.6)), beam = new THREE.Mesh(new THREE.CylinderGeometry(.7, .7, 70, 8, 1, true), glow(.22, 1.4)); ring.position.y = 1.6; beam.position.y = 35;
     flag.add(ring, beam); flag.visible = false; world.add(flag);
   }
+  // Begin a duel with this rival: pick a route and count down.
   function challenge(c) {
     const { road } = c, route = []; let k = Math.floor(c.at), far = 0;
     while (route.length < DUEL.rings) { far += road.len[k % road.N]; k++; if (far >= DUEL.length * (route.length + 1) / DUEL.rings) route.push({ x: road.pts[k % road.N][0], z: road.pts[k % road.N][1], h: road.h[k % road.N], after: far }); }
@@ -105,7 +111,9 @@ export function makeTraffic(world, map, rivals) {
     duel = { c, count: 3, clock: 0, route, next: 0, left: far, mine: far }; place();
     news = { text: `DUEL: ${c.rival.name.toUpperCase()}`, more: "First through the four golden rings wins", secs: 1.6, tone: 700 };
   }
+  // Move the flag to the next ring of the duel.
   const place = () => { const g = duel.route[duel.next]; flag.position.set(g.x, 0, g.z); flag.rotation.y = g.h; flag.visible = true; };
+  // The duel is over. result = what to tell the player.
   function endDuel(result) { duel = null; flag.visible = false; rest = DUEL.rest; news = result || news; }
 
   // One step of thinking for a car: how fast it wants to go now.

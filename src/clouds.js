@@ -14,9 +14,11 @@ const mix = (a, b, t) => a + (b - a) * t, step = (a, b, v) => { const t = clamp(
 const GRID = 256, hills = (() => { const R = rng(hash("clouds")), h = new Float32Array(GRID * GRID); for (let i = 0; i < h.length; i++) h[i] = R(); return h; })();
 function noise(x, y) {
   const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+  // The height at a crossing of the grid, going round again at the edges.
   const at = (p, q) => hills[(p & GRID - 1) + (q & GRID - 1) * GRID];
   return mix(mix(at(i, j), at(i + 1, j), u), mix(at(i, j + 1), at(i + 1, j + 1), u), v);
 }
+// Hills in several sizes on top of each other, which looks like a cloud.
 const cloud = (x, y, sizes = 5) => { let sum = 0, part = .5, k = 1; for (let i = 0; i < sizes; i++) { sum += noise(x * k + i * 17, y * k + i * 9) * part; part *= .52; k *= 2.07; } return sum; };
 
 // look = the colours: gap (the sky behind the clouds, high and low), dark (the clouds), fire (their lit edges, high and low) and hot (the strip along the horizon).

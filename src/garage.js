@@ -14,6 +14,7 @@ import { ENDINGS } from "./codes.js";
 // need = the ways to unlock it (any one of them is enough): the best medal won
 // (1 bronze to 3 gold), gold wheels found in free roam, or medals or golds on the permanent tracks.
 const plain = { mass: 1250, power: 400, top: 0, gears: [15, 25, 36, 47, 60, 80], shift: .2, rear: 1, front: .48, base: 2.6, tall: .5, lag: .13, lazy: 1, swing: 1.05, grip: 1.02, loose: 1, tail: .96, soft: 1, fill: 1, drag: .0009, glide: .2 };
+// Every car. New ones go at the end, because links and saves count on the order.
 export const CARS = {
   Comet: { ...plain, about: "All-rounder coupe: balanced, rear-wheel drive", need: null },
   Badger: { ...plain, about: "Rally hatch: four-wheel drive, soft springs, at home on loose ground", mass: 1180, power: 395, top: -2, rear: .55, front: .55, base: 2.5, tall: .58, lag: .17, loose: 1.35, soft: 1.35, need: { medal: 1, wheels: 3 } },
@@ -33,23 +34,28 @@ export const RIMS = { Chrome: [0xd9dee6, 0], Black: [0x2a2d35, 3], White: [0xf6f
 // Medals are numbered 1 bronze, 2 silver, 3 gold. Only the best one you ever won is kept, plus
 // the best on each permanent track.
 const RANKS = { Bronze: 1, Silver: 2, Gold: 3 };
+// The best medal on each track, as { track id: medal number }.
 export const tourMedals = () => { const m = store.get("tour"); return m && typeof m === "object" ? m : {}; };
+// Remember a medal, if it is better than the one this track already has.
 export const winMedal = (name, id) => {
   const rank = RANKS[name] || 0;
   if (rank > (store.get("rank") || 0)) store.set("rank", rank);
   const all = tourMedals();
   if (id.startsWith("tour-") && rank > (all[id] || 0)) store.set("tour", { ...all, [id]: rank });
 };
+// From a medal's name to its number (1 to 3), and back.
 export const rankOf = name => RANKS[name] || 0;
 export const medalName = rank => Object.keys(RANKS).find(k => RANKS[k] === rank) || "";
 // Gold wheels found on all the open maps.
 const wheelsFound = () => ENDINGS.reduce((n, end) => n + (store.get("wheels" + end)?.length || 0), 0);
+// May this car be driven yet?
 export const unlocked = name => {
   const need = CARS[name].need; if (!need) return true;
   const won = Object.values(tourMedals());
   return wheelsFound() >= need.wheels || (need.medal && (store.get("rank") || 0) >= need.medal)
     || (need.medals && won.length >= need.medals) || (need.golds && won.filter(r => r === 3).length >= need.golds) || false;
 };
+// What is still missing, in words.
 export const howToUnlock = name => {
   const need = CARS[name].need;
   const win = need.medal ? `Win ${need.medal > 1 ? "a gold medal" : "any medal"}` : need.medals ? `Win medals on ${need.medals} different tour tracks` : `Win gold on ${need.golds} tour tracks`;

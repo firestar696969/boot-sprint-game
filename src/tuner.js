@@ -16,6 +16,7 @@ export const stepsFor = dots => ALL.filter(([level, sharp], k) => !k || ALL[k - 
 export function makeTuner(steps, start, use) {
   let at = start, good = start;      // good = the last step that was worth taking
   let before = 0, useless = 0, settled = false;
+  // Done looking: stay at this level.
   const leave = step => { settled = true; at = step; use(steps[at], true); return true; };
   return {
     get at() { return at; },

@@ -33,6 +33,7 @@ export function packGhost(rec, time, track) {
   }
   return out;
 }
+// How steep the road is at a sample.
 const slope = (S, i) => i + 1 < S.length ? (S[i + 1].pos.y - S[i].pos.y) / STEP : 0;
 
 // The other way round: letters back into a run saved 20 times a second. Returns null if they are

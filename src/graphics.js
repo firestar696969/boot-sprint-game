@@ -20,6 +20,7 @@ export const PRESETS = {
   medium: { sharp: 1.25, shadowSize: 1024, lawn: .5, detail: true,  shadows: true,  glow: false, particles: true },
   high:   { sharp: 1.75, shadowSize: 2048, lawn: 1,  detail: true,  shadows: true,  glow: true,  particles: true }
 };
+// The effects that can be switched on and off one by one.
 export const SWITCHES = ["shadows", "glow", "shake", "particles"];
 
 // A first guess for this device. Phones and small computers start lower.
@@ -31,9 +32,11 @@ function guess() {
   return "high";
 }
 
+// Everything about how good the picture is: the levels, the single effects and the picture's finishing touches.
 export function makeGraphics({ renderer, scene, camera, sun }) {
   // People who ask their device for less motion start with camera shake off.
   const shakeDefault = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The settings that belong to a level.
   const preset = level => ({ level, ...PRESETS[level], shake: shakeDefault });
   const saved = store.get("gfx");
   const valid = saved && PRESETS[saved.level] && SWITCHES.every(k => typeof saved[k] === "boolean");
@@ -44,6 +47,7 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
   // The automatic setting remembers what worked on this device for a week, then tries again.
   const today = () => Math.floor(Date.now() / 864e5), KEEP = 7;
   let tuner = null;
+  // Lets tuner.js find the best level this device can keep up with. Only until the player picks one.
   function startTuner() {
     const steps = stepsFor(devicePixelRatio || 1), old = store.get("autogfx");
     const kept = old && today() - old.day < KEEP ? steps.findIndex(([level, sharp]) => level === old.level && sharp === old.sharp) : -1;
@@ -58,6 +62,7 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
   if (!valid) startTuner();
 
   let composer = null, env = null, rays = null;
+  // The chain of steps the picture goes through after drawing: glow, light shafts, smooth edges and colours.
   function makeComposer() {
     // samples: 4 keeps edges smooth while the picture goes through the glow effect.
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -75,6 +80,7 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
     composer.addPass(new OutputPass());      // does the colour correction after the glow
   }
 
+  // Put the settings to work, after any of them changed.
   function apply() {
     const ratio = Math.min(devicePixelRatio || 1, settings.sharp);
     renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
@@ -92,6 +98,7 @@ export function makeGraphics({ renderer, scene, camera, sun }) {
   addEventListener("resize", apply);
   apply();
 
+  // Remember what the player picked. From then on nothing changes by itself.
   const save = () => { chosen = true; store.set("gfx", Object.fromEntries(["level", ...SWITCHES].map(k => [k, settings[k]]))); };
 
   return {

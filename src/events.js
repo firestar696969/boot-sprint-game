@@ -8,7 +8,9 @@ import * as THREE from "three";
 import { clamp, label, store, bothSides } from "./util.js";
 import { speedText, nearText } from "./units.js";
 
+// A time as text, such as 1:05.3.
 const fmt = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+// The medals' names and pictures, by number (0 = none), and the colours of the gates.
 const MEDALS = ["", "Bronze", "Silver", "Gold"], ICONS = ["", "🥉", "🥈", "🥇"];
 const CYAN = 0x35d6ff, PURPLE = 0xb56bff, GOLD = 0xffc21f;
 // How a result is written, and which way is better.
@@ -24,9 +26,11 @@ const medalFor = (e, v) => v == null || !v ? 0 : e.medals.filter(m => KINDS[e.ki
 // trials and zones = the routes. world = the scene group everything is added to.
 export function makeEvents(world, map) {
   const { ring, half, spokes: S, free, pave, save } = map, TURN = Math.PI * 2;
+  // A spot on the map from a direction (angle) and a distance from the middle.
   const polar = (a, r) => [Math.sin(a) * r, Math.cos(a) * r];
   // Points along a circle round the middle, or along the road through region k.
   const arc = (r, from, to, n) => Array.from({ length: n }, (_, i) => polar(from + (to - from) * (i + 1) / n, r));
+  // Gates along one of the roads that lead outwards.
   const spoke = (k, from, to, n) => Array.from({ length: n }, (_, i) => polar(S[k], from + (to - from) * (i + 1) / n));
   // A path over open country: from spot to spot, always onwards, choosing places with no trees on them.
   function wild(from, far, n) {
@@ -60,6 +64,7 @@ export function makeEvents(world, map) {
 
   /* ---------- what they look like ---------- */
   const own = m => Object.assign(m, { userData: { own: true } });
+  // A glowing material for gates and rings.
   const glow = (colour, opacity = 1) => own(new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(1.6), transparent: opacity < 1, opacity, depthWrite: opacity >= 1, side: THREE.DoubleSide }));
   // A sign on two legs. wide = across the road.
   function sign(words, x, z, h, width, high, colour, across) {
@@ -76,6 +81,7 @@ export function makeEvents(world, map) {
   // Two gates that move along the route: the next one, and a fainter one after it.
   const hoop = new THREE.TorusGeometry(half - .6, .26, 8, 40), tall = new THREE.CylinderGeometry(.6, .6, 60, 8, 1, true);
   const gates = [1, .3].map((o, k) => { const g = new THREE.Group(), m = glow(CYAN, o); g.add(new THREE.Mesh(hoop, m)); if (!k) g.add(new THREE.Mesh(tall, faint)); g.children[0].position.y = 1.6; g.visible = false; g.userData.skin = m; world.add(g); return g; });
+  // Show the gates of the trial that is on, or the starting rings of all of them.
   function showGates() {
     gates.forEach((g, k) => {
       const at = trial && trial.route[next + k]; g.visible = !!at; if (!at) return;
@@ -104,6 +110,7 @@ export function makeEvents(world, map) {
     const goal = medal < 3 ? `${MEDALS[medal + 1]} is ${kind.show(e.medals[medal])}` : "";
     return { text: `${ICONS[medal]} ${kind.show(v)}${better && was ? "  NEW BEST" : ""}`.trim(), more: `${e.name}. ${medal ? `${MEDALS[medal]} medal. ` : ""}${goal}`, secs: 2.4, tone: medal ? 1040 : 520, medal, fresh: medal > had };
   }
+  // End whatever event is on, without a result.
   const stop = () => { trial = null; zone = null; showGates(); };
 
   return {

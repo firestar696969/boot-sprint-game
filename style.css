@@ -504,4 +504,7 @@ body.admin :is(#share, #shareGhost, #overShare, #saveCopy) { display:none; }
 /* The notice before the first game. */
 #first { background:#0b0e16; max-height:calc(100% - 24px); overflow:auto; width:calc(100% - 24px); z-index:10; }
 #first::backdrop { background:rgba(5,7,12,.72); }
+/* Play stays in sight at the bottom while the text above it scrolls. */
+#first .stay { position:sticky; bottom:-24px; display:flex; align-items:center; gap:6px 18px; margin:12px -26px -26px; padding:10px 26px 20px; background:#0b0e16; border-top:1px solid var(--edge); }
+#first .stay p { flex:1; margin:0; font-size:14px; } #first .stay button { flex:none; margin:0; }
 #first p { margin-top:12px; } #first strong { color:var(--hot); }

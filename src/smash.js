@@ -21,6 +21,7 @@ const LAYOUT = {
   pins: rows([1, 2, 3, 4], 1.7, 0, 1.5), crates: rows([4, 3, 2], 1.36, 1.3, 0), barrels: rows([3, 2, 1], 1.12, 1.3, 0),
   cones: Array.from({ length: 8 }, (_, i) => [i % 2 ? 1.2 : -1.2, i * 3.4, 0])
 };
+// What stands in each third of a map.
 const PER_REGION = ["pins", "crates", "barrels", "pins", "cones", "crates"];
 const GRAVITY = 26, AWAY = 130;                              // metres you must be away before a site is put back up
 
@@ -50,6 +51,7 @@ export function makeSmash(world, map) {
   const meshes = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => {
     const m = new THREE.InstancedMesh(k.make(), solid, Math.max(1, all[kind].length)); m.castShadow = true; m.frustumCulled = false; world.add(m); all[kind].forEach(it => pose(m, it)); return [kind, m];
   }));
+  // Put one thing where it is now, lying or standing.
   function pose(m, it) { dummy.position.set(it.x, it.y, it.z); dummy.rotation.set(it.roll, it.face, 0); dummy.updateMatrix(); m.setMatrixAt(it.n, dummy.matrix); m.instanceMatrix.needsUpdate = true; }
 
   let fresh = 0;                                             // knocked over since main.js last asked

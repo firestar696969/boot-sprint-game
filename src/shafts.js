@@ -11,6 +11,7 @@ import { SUN } from "./look.js";
 const STEPS = 22;                                          // how many times each beam is sampled on its way to the sun
 const flat = "varying vec2 at; void main() { at = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }";
 
+// The extra drawing step that adds them: it smears the bright sky away from the sun.
 class Shafts extends Pass {
   constructor(camera) {
     super(); this.needsSwap = false; this.camera = camera; this.power = 0;
@@ -53,4 +54,5 @@ class Shafts extends Pass {
   }
   dispose() { this.small.dispose(); this.smear.material.dispose(); this.smear.dispose(); this.add.material.dispose(); this.add.dispose(); }
 }
+// Makes that step, for graphics.js.
 export const makeShafts = camera => new Shafts(camera);

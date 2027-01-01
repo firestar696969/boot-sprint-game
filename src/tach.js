@@ -9,6 +9,7 @@ export function revs(kmh, gears = GEARS) {
   return { gear, rpm: Math.min(1, Math.max(.1, v / gears[gear - 1])) };
 }
 
+// The round speedometer in the corner.
 export function makeTach(canvas) {
   const g = canvas.getContext("2d"), k = 2, W = canvas.width, H = canvas.height;
   canvas.width = W * k; canvas.height = H * k; g.scale(k, k);

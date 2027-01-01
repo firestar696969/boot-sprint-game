@@ -11,10 +11,12 @@ export const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to 
 // With the admin car (admin.js) nothing that is won may be kept. Then everything except these settings goes into made: a pretend
 // store in front of the real one, which is gone when the page is closed or opened again.
 const SETTINGS = ["admin", "auto", "autogfx", "big", "brakeDrift", "brakeHelp", "calm", "drive", "fps", "gfx", "help", "keys", "matched", "miles", "mpAge", "music", "muted", "notice", "view", "volume", "weather", "night"];
+// The admin car's switch: on or off for this tab only. While it is on (pretending), everything won goes into "made" and is forgotten afterwards.
 const SWITCH = "bootsprint.adminOn";
 export const pretending = (() => { try { return sessionStorage.getItem(SWITCH) === "1"; } catch { return false; } })();
 export const pretend = on => { try { on ? sessionStorage.setItem(SWITCH, "1") : sessionStorage.removeItem(SWITCH); } catch {} };
 const made = new Map();
+// The browser's storage, with names that begin with "bootsprint.". It never fails: without storage the game just forgets.
 export const store = {
   get(k) { try { return JSON.parse(made.has(k) ? made.get(k) : localStorage.getItem("bootsprint." + k)); } catch { return null; } },
   set(k, v) { try { if (pretending && !SETTINGS.includes(k)) made.set(k, JSON.stringify(v)); else localStorage.setItem("bootsprint." + k, JSON.stringify(v)); } catch {} },
@@ -50,7 +52,9 @@ function paintSign(g, x, y, tall, text, bg, fg) {
   while (g.measureText(text).width > 470) g.font = `700 ${--size}px system-ui, sans-serif`;
   g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, x + 256, y + tall / 2);
 }
+// The drawn picture of a sign, as something that can be put on it.
 const signFace = c => { const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map }); };
+// The two colours that signs are written in.
 const DARK = "#10141c", WHITE = "#ffffff";
 
 // Text drawn onto a flat sign.
@@ -94,6 +98,7 @@ export function rng(seed) {
   let a = seed >>> 0;
   return () => { a = a + 0x6D2B79F5 >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
+// Turns text into a number, always the same one for the same text. The random numbers of a track start from it.
 export function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
 
 // The wide glow round the sun: strongest in the middle and gone long before the edge, so no circle shows in the sky.

@@ -4,6 +4,7 @@
 import { rng, hash, clamp, store } from "./util.js";
 import { soundOut } from "./audio.js";
 
+// Scales: the steps above the key note that fit together.
 const MINOR = [0, 2, 3, 5, 7, 8, 10], MAJOR = [0, 2, 4, 5, 7, 9, 11], DORIAN = [0, 2, 3, 5, 7, 9, 10];
 // bpm = beats a minute, key = the bass note (45 is a low A), chords = one for each bar, counted in
 // steps of the scale, warm = how bright the synths are (higher is brighter), swing = how much
@@ -20,6 +21,7 @@ const MOODS = {
   jungle:    { bpm: 122, key: 46, scale: MINOR,  chords: [0, 6, 3, 4], warm: 1,    swing: .12 },
   lake:      { bpm: 110, key: 44, scale: DORIAN, chords: [0, 3, 5, 4], warm: .95,  swing: .06 }
 };
+// From a note's number to its pitch (69 is the A of 440 Hz).
 const hertz = note => 440 * 2 ** ((note - 69) / 12);
 
 // The band: a few simple synths and drums. Kept apart from the clock below so it can be tested.
@@ -29,6 +31,7 @@ export function makeBand(ac, out, noise) {
   const mix = gain(1, out), pump = gain(1, mix), drums = gain(.9, mix);
   // An echo, for the plucked notes and the melody.
   const echo = ac.createDelay(1), again = gain(.32, echo), wet = gain(.35, mix); echo.connect(again); echo.connect(wet);
+  // Plays one note: shape, pitch, when, how long, how loud, and a filter that moves from cut to to. send = how much echo.
   const wave = (type, f, t, long, vol, cut, to, send = 0, detune = 0, soft = .006) => {
     const o = ac.createOscillator(), filter = ac.createBiquadFilter(), g = gain(0);
     o.type = type; o.frequency.value = f; o.detune.value = detune; filter.type = "lowpass"; filter.Q.value = 1.2; filter.frequency.automationRate = "k-rate";     // cheaper to play
@@ -37,11 +40,13 @@ export function makeBand(ac, out, noise) {
     o.connect(filter).connect(g).connect(to); if (send) { const s = gain(send, echo); g.connect(s); }
     o.start(t); o.stop(t + long + .02);
   };
+  // Plays a puff of noise, for hi-hats and snares.
   const hiss = (t, long, vol, type, f) => {
     const s = ac.createBufferSource(), filter = ac.createBiquadFilter(), g = gain(0);
     s.buffer = noise; filter.type = type; filter.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + long);
     s.connect(filter).connect(g).connect(drums); s.start(t, (t * 7.3) % .5); s.stop(t + long + .02);
   };
+  // Plays one beat of the bass drum: a low note that falls quickly.
   const kick = (t, vol) => {
     const o = ac.createOscillator(), g = gain(0); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(46, t + .11);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + .24); o.connect(g).connect(drums); o.start(t); o.stop(t + .26);
@@ -51,6 +56,7 @@ export function makeBand(ac, out, noise) {
 
   // The melody: two short ideas made once per track, played A A B A over the four chords.
   let tune = null, tuneFor = "";
+  // Make up the melody. seed = a text (the track), and the same one always gives the same melody.
   function compose(seed) {
     const R = rng(hash("tune " + seed)), idea = () => {
       let at = 2 + Math.floor(R() * 4);
@@ -98,7 +104,9 @@ export function makeBand(ac, out, noise) {
 
 /* ---------- the clock: plays the band a moment ahead, so it never stumbles ---------- */
 export const music = { volume: clamp(store.get("music") ?? .5, 0, 1) };
+// What is playing now, where it goes, which beat comes next, and what was asked for last.
 let band = null, bus = null, soft = null, n = 0, next = 0, now = { place: "woods", seed: "", heat: 0, muffled: false };
+// How loud the music is (0 to 1). Remembered.
 export function setMusic(volume) { music.volume = clamp(volume, 0, 1); store.set("music", music.volume); if (bus) bus.gain.value = music.volume * 1.1; }
 // Called every frame with what is going on. heat: 0 in menus, about .5 while racing, 1 on nitro.
 export function playMusic(place, seed, heat, muffled) {

@@ -20,6 +20,7 @@ const RIVALS_FROM = 10;                                 // where the rivals star
 // A smooth curve through four saved points, so the car does not look as if it turns in tiny steps.
 const curve = (a, b, c, d, f) => b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
 
+// The player for replays. It moves the car along the saved path and the camera around it.
 export function makeReplay(camera) {
   let track = null, path = [], tape = null, hits = [], at = 0, i = 0, wait = 0;
   let cut = 0, kind = "low", left = 0, yaw = 0, spin = 0, spotAt = 0;

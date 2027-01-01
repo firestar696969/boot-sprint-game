@@ -23,6 +23,7 @@ export function makeMarks(scene, camera, holder) {
     const m = { tag, dot, text, ribbon, geo, pos, col, trail: [], wait: 0, said: "" };
     all.set(id, m); return m;
   }
+  // Take away somebody's tag and ribbon, and free their memory.
   function remove(id) { const m = all.get(id); if (!m) return; m.tag.remove(); scene.remove(m.ribbon); m.geo.dispose(); m.ribbon.material.dispose(); all.delete(id); }
 
   // Lay the ribbon along the last places the car has been, fading out towards the end.

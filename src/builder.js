@@ -6,6 +6,7 @@ import { BIOMES, describe } from "./places.js";
 import { PIECES, LEAST, MOST, whyNot, readMade, madeId, pointsOf, surprise } from "./pieces.js";
 import { farText } from "./units.js";
 
+// KEEP = how many built tracks are remembered, PLACES = the places you can build in.
 const KEEP = 8, PLACES = Object.keys(BIOMES).slice(0, 10);
 const SKIES = [["#buildDay", ""], ["#buildNight", "z"], ["#buildStorm", "s"]];          // the three kinds of weather, as pieces.js writes them
 const COLOURS = { ramp: "#ff8a3d", tunnel: "#9fb0d0", patch: "#c08a55" };
@@ -38,6 +39,7 @@ export function makeBuilder({ race, best }) {
   // A track of fewer than six pieces is not a real id yet, so the draft is kept as "place.sky.pieces".
   let list = [...half[2] || ""].filter((c, i, all) => PIECES[c] && !whyNot(all.slice(0, i), c));
   let place = Math.min(8, Math.max(0, Math.floor(+half[0]) || 0)), sky = ["s", "z"].includes(half[1]) ? half[1] : "";
+  // The tracks built before that are still valid.
   const made = () => (store.get("made") || []).filter(id => typeof id === "string" && readMade(id));
 
   // One button for each kind of piece, with a drawing or a small picture of it.
@@ -52,6 +54,7 @@ export function makeBuilder({ race, best }) {
   $("#pieceList").replaceChildren(...buttons.map(([, b]) => b));
   $("#buildPlace").append(...PLACES.map((p, i) => new Option(`${BIOMES[p].emoji} ${BIOMES[p].label}`, i)));
 
+  // Draw the whole screen again: place, pieces, map, length and the list of earlier tracks.
   function refresh() {
     store.set("draft", `${place}.${sky}.${list.join("")}`);
     $("#buildPlace").value = place; for (const [id, s] of SKIES) $(id).ariaPressed = String(s === sky);

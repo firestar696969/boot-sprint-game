@@ -7,6 +7,7 @@ import { readMade } from "./pieces.js";
 
 const MARK = "BOOTSPRINT1.";                            // so the text can be recognised
 const isNum = v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e9;
+// The thing itself if it is a proper list of names and values, otherwise an empty one.
 const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 // Merge two lists of { name: number }, keeping the higher (or lower) number. Odd entries are dropped.
 const merge = (a, b, low = () => false) => {
@@ -14,6 +15,7 @@ const merge = (a, b, low = () => false) => {
   for (const [k, v] of Object.entries(obj(b)).slice(0, 400)) if (/^[\w\/ .-]{1,40}$/.test(k) && isNum(v)) out[k] = !isNum(out[k]) ? v : low(k) ? Math.min(out[k], v) : Math.max(out[k], v);
   return out;
 };
+// Everything that is in either of two lists, once each. ok decides what may stay.
 const together = (a, b, ok) => [...new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].filter(ok))].slice(0, 100);
 // Every saved thing that moves, and how two copies become one.
 const PARTS = {
@@ -30,10 +32,12 @@ for (const end of ENDINGS) {
   PARTS["wheels" + end] = (a, b) => together(a, b, n => Number.isInteger(n) && n >= 0 && n < 24);
 }
 for (const k of ["rank", ...ENDINGS.flatMap(end => ["jump" + end, ...[0, 1, 2].map(n => "trap" + end + n)])]) PARTS[k] = (a, b) => !isNum(b) ? a : isNum(a) ? Math.max(a, b) : b;
+// What a valid track id looks like.
 const ID = new RegExp(`^(?:${RACE_ID})$`);
 
 // The version of the driving (drive.js) and of how the roads are laid (track.js). Raise it, and the "best7." in the names of the best times, whenever lap times change.
 const DRIVE = 4;
+// The results in the open maps without the time trials, whose times don't count any more after the cars changed.
 const noTrials = events => Object.fromEntries(Object.entries(obj(events)).filter(([k]) => !k.startsWith("trial")));
 // Run once in every browser after such a change: times start fresh, while medals, cars, badges and everything found stay.
 export function freshTimes() {
@@ -44,6 +48,7 @@ export function freshTimes() {
 
 // Squeeze text and back. Browsers without the tools for it just get longer text.
 async function through(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+// Squeeze bytes into letters that are safe to copy and paste, and back.
 const toText = bytes => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", ""); };
 const toBytes = text => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
 

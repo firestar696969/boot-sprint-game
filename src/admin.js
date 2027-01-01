@@ -10,6 +10,7 @@
 import { store, pretending, pretend } from "./util.js";
 import { CARS } from "./garage.js";
 
+// The fingerprint (SHA-256) of the phrase. The phrase itself can't be worked out from it.
 const FINGERPRINT = "a9f7587609c052f5106eab48c490215d09fa36720674c24a5c80bd3f8ed80a82";
 export const adminOn = pretending;                         // is the admin car out now?
 export const adminKnown = () => store.get("admin") === true; // has the phrase been typed in this browser?

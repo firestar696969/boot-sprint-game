@@ -7,6 +7,7 @@ export function makeMap(canvas) {
   const W = canvas.width, H = canvas.height, pad = 10, k = 2;   // drawn at twice the size, for sharp lines
   canvas.width = road.width = W * k; canvas.height = road.height = H * k;
   g.scale(k, k);
+  // toX and toY turn a place in the world into a place on the map. open = the drawing of an open map, if that is what it shows.
   let toX = () => 0, toY = () => 0, open = null;
   const SCALE = .26;                  // free roam: map pixels per metre, centred on you
   // A triangle pointing the way the car faces.

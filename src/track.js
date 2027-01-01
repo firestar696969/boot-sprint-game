@@ -188,6 +188,7 @@ export function makeSky(biome, R) {
 function bake(world, slice, shared) {
   world.updateMatrixWorld(true);
   const found = [], bright = new Set([lamp, ...shared]), flat = [];
+  // Go through a thing and everything it is made of, and sort its plain shapes: shining ones and ordinary ones.
   const walk = o => {
     if (o.userData.moving || o.userData.keep) return;
     if (o.isMesh && bright.has(o.material)) flat.push(o);
@@ -264,6 +265,7 @@ const SKIP = 391;            // random numbers passed over first: keeps every da
 // sides, over and over, so the same bend becomes longer and wider. L.ease then rounds off how bends
 // begin and end. The road never points further sideways than it did, so it still cannot cross itself.
 export const TIGHT = 54, EASE = 8;
+// Turn rough points into a smooth road, and open up any bend that is too tight for the cars.
 function lay(pts, { tight = TIGHT, ease = EASE }) {
   const line = new THREE.CatmullRomCurve3(pts, false, "centripetal"), n = Math.floor(line.getLength() / STEP);
   const at = [], way = []; for (let i = 0; i <= n; i++) at.push(line.getPointAt(i / n));
@@ -284,6 +286,7 @@ function lay(pts, { tight = TIGHT, ease = EASE }) {
 }
 // Just the points of a road, for drawing its shape on the Tracks screen. They are kept, because the screen asks for all of them each time.
 const drawn = new Map();
+// Only the road of a track, without the scenery. For the little maps in the menus.
 export function routeOf(id) {
   if (drawn.has(id)) return drawn.get(id);
   const { base, layout, mirror, pieces } = describe(id), R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R();
@@ -307,6 +310,7 @@ export function buildTrack(scene, id, old) {
   const world = new THREE.Group(), extra = new THREE.Group(); world.add(extra); scene.add(world);   // "extra" is hidden on Low
   // Scenery is filed in slices along the track, so slices far off in the haze can be skipped.
   const slices = new Map();
+  // The scenery is kept in slices along the road, so that the far ones can be left out of the picture. This finds or makes one.
   const slice = (z, parent = world) => {
     const key = (parent === extra ? "x" : "w") + Math.floor(z / SLICE);
     if (!slices.has(key)) { const g = new THREE.Group(); g.userData.z = (Math.floor(z / SLICE) + .5) * SLICE; parent.add(g); slices.set(key, g); }
@@ -362,6 +366,7 @@ export function buildTrack(scene, id, old) {
     if (S.slice(a - 14, b + 20).some(s => s.lift || Math.abs(s.curve) > .02)) continue;
     tunnels.push({ a, b }); for (let i = a; i <= b; i++) S[i].tunnel = true;
   }
+  // Is there a tunnel here, or a river?
   const inTunnel = (i, near = 0) => tunnels.some(t => i > t.a - near && i < t.b + near);
   // A stream or lava runs beside parts of the road in some places.
   const rivers = [];
@@ -396,6 +401,7 @@ export function buildTrack(scene, id, old) {
   // The road, painted lines and curbs. Normals point up for both windings.
   // In the rain the road is dark and shiny. "wet" is handed back so main.js can give it the sky to reflect.
   const wet = biome.storm === "rain" ? Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: grain, roughness: .3, metalness: .25 }), { userData: { own: true } }) : null;
+  // Wet road is darker.
   const dark = c => wet ? new THREE.Color(c).multiplyScalar(.62) : c;
   ribbon(ROAD, -ROAD, 0, 0, i => dark(S[i].lift ? 0x3d8bff : S[i].patch ? biome.patch : biome.road), true, wet || grain);
   ribbon(.16, -.16, .03, .03, i => (i % 6 < 3 && !S[i].patch && !S[i].lift ? 0xfff6d8 : S[i].patch ? biome.patch : biome.road), true);
@@ -460,6 +466,7 @@ export function buildTrack(scene, id, old) {
 
   // 4. Scenery. "Instanced" meshes draw hundreds of copies of one shape very cheaply.
   const dummy = new THREE.Object3D();
+  // Draw the same shape in many places at once, which is far quicker than one by one. vary = how much their shades differ.
   const scatter = (geo, material, list, { parent = world, shadow = false, vary = 0 } = {}) => {
     const groups = new Map();
     for (const s of list) { const g = slice(s.v.z, parent); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }
@@ -475,6 +482,7 @@ export function buildTrack(scene, id, old) {
   const groundAt = (s, off, side) => s.pos.y + tilt(s, side * Math.min(off, ROAD + 1)) - (off < 26 ? .05 + (off - ROAD - 1.3) / 16.7 * 2.95 : off < 80 ? 3 + (off - 26) / 54 * 25 : 28 + (off - 80) / 50 * 24);
   // True if a spot is well away from every part of the road ("room" metres), any tunnel and the sea.
   const clear = (v, room = ROAD + 5) => S.every((s, i) => i % 4 || (s.pos.x - v.x) ** 2 + (s.pos.z - v.z) ** 2 > (s.tunnel ? Math.max(room, 21) : room) ** 2);
+  // Is this spot above the water?
   const dry = v => !biome.sea || v.y > seaY + (biome.reeds ? .6 : 1.5);
   const spots = [];
   for (let i = 0; i < n; i += 3) for (const side of [-1, 1]) {
@@ -656,6 +664,7 @@ export function buildTrack(scene, id, old) {
     tyres.push({ v }); beside.push([i, outside, 3]);
     if (i % 12 < 4) arrows.push({ i, outside });
   }
+  // A tyre, lying flat. The barriers are stacks of them.
   const ring = () => { const t = new THREE.TorusGeometry(.55, .24, 5, 9); t.rotateX(Math.PI / 2); return t; };
   scatter(shape([[ring(), 0x17191f, 0, .25], [ring(), 0xe8ebf0, 0, .72], [ring(), 0x17191f, 0, 1.19]]), solid, tyres, { shadow: true });
   for (const { i, outside } of arrows) {

@@ -23,6 +23,7 @@ export const DRIVERS = [
     width: .7, habit: .5, pads: 2, slide: .6, brave: .011, slips: .07, guard: .1, flick: true, asleep: .4 }
 ];
 
+// The three rivals: who they are and their cars.
 export function makeRivals(scene) {
   return DRIVERS.map(d => { const car = makeCar(d.paint, false, d.body); repaint(car, d.paint, d.art, d.second); scene.add(car); car.rotation.order = "YXZ"; return { ...d, car, mass: CARS[d.body].mass, times: [], at: 0, i: 0, x: 0, z: 0, v: 0, dodge: 0, dodgeV: 0, slip: 0, nose: 0, clock: 0 }; });
 }
@@ -32,6 +33,7 @@ export function makeRivals(scene) {
 const middle = track => soften(track.S.map(s => s.curve), 7);                    // drivers cut across small wiggles
 const strongLap = (track, bends) => timing(track, pacing(track, bends, { top: 57, corner: 26, brake: 14, accel: 15 }))[track.finish] * .955;
 
+// Work out how each of them will drive this track, and the medal times with it.
 export function planRivals(rivals, track) {
   const bends = middle(track), strong = strongLap(track, bends), base = racingLine(track);
   for (const r of rivals) {
@@ -72,6 +74,7 @@ export function driveRivals(rivals, track, dt, me) {
   rivals.forEach((a, k) => { for (const b of rivals.slice(k + 1)) { const hit = Math.abs(a.at - b.at) < 3 && touching(body(a), body(b)); if (!hit) continue; const { nx, nz, deep } = hit, share = b.mass / (a.mass + b.mass); shove(a, track, nx * 2.4 * share, nz * 2.4 * share, nx * deep * share * .5, nz * deep * share * .5); shove(b, track, -nx * 2.4 * (1 - share), -nz * 2.4 * (1 - share), -nx * deep * (1 - share) * .5, -nz * deep * (1 - share) * .5); } });
   for (const r of rivals) { land(r, track, dt); seat(r, track); }
 }
+// Where a rival is, as the rules for bumping into each other want it.
 export const body = r => ({ x: r.x, z: r.z, h: r.car.rotation.y });
 // How high the road is under a rival.
 function under(r, { S }) {
@@ -102,6 +105,7 @@ export function seat(r, track) {
 // For replays: everything that is needed to draw a rival, as a short list of numbers, and back.
 export const NOTES = 7;                                    // how many numbers that is
 export const note = r => [+r.at.toFixed(3), +r.dodge.toFixed(2), +r.skew.toFixed(3), +(r.y || 0).toFixed(2), +r.v.toFixed(1), +r.push.toFixed(1), +r.chasing];
+// Put a rival where a replay's note says it was. note() writes them.
 export function readNote(r, track, [at, dodge, skew, y, v, push, hot]) { Object.assign(r, { at, dodge, dodgeV: 0, nose: 0, slip: skew, y, v, push, chasing: hot > .5, air: false }); seat(r, track); }
 // A replay without notes: they simply drive their medal time.
 export function byClock(r, track, secs) {

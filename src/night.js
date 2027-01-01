@@ -32,6 +32,7 @@ export function makeHeadlights(world) {
 }
 // Other cars only get a pool of light on the road in front of them. It is made the first time it is needed.
 let ahead = null;
+// Switch a car's lamps and their pool of light on or off.
 export function carLights(car, on) {
   if (on && !car.userData.ahead) {
     ahead ||= { geo: new THREE.PlaneGeometry(6, 17).rotateX(-Math.PI / 2).translate(0, .1, 10), mat: pool(0xfff0cc, .3) };

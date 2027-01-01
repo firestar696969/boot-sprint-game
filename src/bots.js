@@ -44,6 +44,7 @@ export function makeBots(rivals, track) {
     return { way, pace, hunts: it === c.id };
   }
 
+  // Move one car a step towards what it wants: wish = { way: where to point, pace: how fast }.
   function drive(c, dt, wish) {
     const sin = Math.sin(c.h), cos = Math.cos(c.h); let { way, pace } = wish;
     // Trees, rocks and lamp posts: look one and a half seconds ahead and pass on the freer side.

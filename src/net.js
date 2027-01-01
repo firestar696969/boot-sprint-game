@@ -16,6 +16,7 @@ const GAPS = [1000, 125, 170, 200];
 
 // Everything that arrives is checked, because anyone could send anything.
 const num = v => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e5;
+// A whole number from 0 to most.
 const whole = (v, most) => Number.isInteger(v) && v >= 0 && v <= most;
 
 // settings = { url, key }. me() returns { k: track id or "", p: [x, y, z, h, vx, vz, i] }.
@@ -38,6 +39,7 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
   const known = new Set(), barred = new Set(); let locked = false;      // known = everyone who was let in, barred = everyone who was removed
   const older = (a, b) => a.since < b.since || (a.since === b.since && a.id < b.id), hostId = () => [...peers.values()].reduce((h, p) => older(p, h) ? p : h, { id, since }).id;
   let joined = false, last = 0, timer = 0, gone = false, asked = 0;
+  // Send a message to the room, and say who we are (reply = this answers somebody else's hello).
   const send = data => { if (joined) channel.send({ type: "broadcast", event: "m", payload: { ...data, id } }); };
   const hello = reply => send({ t: "hi", ...look, since, reply });
 

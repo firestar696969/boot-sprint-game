@@ -19,6 +19,7 @@ export const PATTERNS = {
   Checks:   { need: 12, look: (x, y, z) => z < -.35 && (Math.floor(x / .22) + Math.floor(y / .22) + Math.floor(z / .22)) % 2 ? 1 : 0,
               glsl: "( 1.0 - soft( p.z, -.35 ) ) * mod( floor( p.x / .22 ) + floor( p.y / .22 ) + floor( p.z / .22 ), 2.0 )" }
 };
+// The patterns by number, which is how the graphics card knows them.
 const NAMES = Object.keys(PATTERNS);
 
 // The part of the paint that runs on the graphics chip. "soft" is a clean edge without jagged steps.
@@ -44,6 +45,7 @@ export function patterned(material) {
   };
   return own;
 }
+// Change a car's pattern and its second colour.
 export const setPattern = (own, name, second) => { own.uPattern.value = Math.max(0, NAMES.indexOf(name)); own.uSecond.value.set(second); };
 // How much of the second colour one corner of the far-away copy gets.
 export const shareAt = (own, x, y, z) => PATTERNS[NAMES[own.uPattern.value]].look(x, y, z);

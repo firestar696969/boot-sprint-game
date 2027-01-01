@@ -20,6 +20,7 @@ let ac, master, cars, echo, noise;                      // cars = everything out
 let N = {};                                             // the parts that are turned up and down while driving, by name
 // Mute and volume are remembered in this browser.
 export const sound = { muted: !!store.get("muted"), volume: clamp(store.get("volume") ?? .7, 0, 1) };
+// Mute, or set the loudness (0 to 1). Both are remembered.
 export function setSound(changes) {
   Object.assign(sound, changes);
   store.set("muted", sound.muted); store.set("volume", sound.volume);
@@ -54,6 +55,7 @@ const hiss = (out, rate, ...filters) => { const g = node("gain", { gain: 0 }); f
 // One turn of an engine as a wave. Two turns of the crank fire every cylinder once, so the strong notes are at
 // each multiple of "beats", and the weaker ones between them are the unevenness that makes it sound like a machine.
 const waves = {};
+// Draws one turn of this car's engine as a sound wave, from its voice above. Each is only worked out once.
 function wave(body) {
   if (waves[body]) return waves[body];
   const { beats, lump } = VOICES[body], most = 72, re = new Float32Array(most), im = new Float32Array(most);
@@ -70,6 +72,7 @@ function makeEngine(out) {
   let now = "";
   return { a, dress(body) { if (body !== now) { now = body; a.setPeriodicWave(wave(body)); b.setPeriodicWave(wave(body)); } }, tune(f, t, ease) { const { beats } = VOICES[now]; a.frequency.setTargetAtTime(f / beats, t, ease); b.frequency.setTargetAtTime(f / beats, t, ease * 1.4); } };
 }
+// Any car without a voice of its own sounds like the Comet.
 const bodyOf = name => VOICES[name] ? name : "Comet";
 // How often the cylinders fire: from a slow beat standing still to a howl at the top of a gear.
 const beat = (rpm, gear, body) => (36 + rpm * 178 + gear * 5) * VOICES[body].deep;
@@ -124,6 +127,7 @@ export function audioInit() {
 // What the music (music.js) needs to play through the same volume and mute button.
 export const soundOut = () => ({ ac, master, noise, silent: sound.muted || !sound.volume });
 
+// No sound yet (browsers wait for a first press), or muted.
 const silent = () => !ac || sound.muted;
 // One note that dies away: a quick but not instant start, so it cannot click, and a quiet octave above it to make it rounder.
 function note(f, d, v, type = "sine", out = master, at = ac.currentTime, to = f) {
@@ -200,6 +204,8 @@ export function stormSound(kind, indoors) {
 // its gear, rpm (0 to 1), pull (0 to 1: an engine under load is louder and brighter) and body (which car it is).
 // ground = what is under the tyres: loose (a patch), wet, air (all four wheels are off it).
 let gearWas = 1, pullWas = 0, popping = 0;
+// Called every picture with how the car is doing: on = can be heard, speed in m/s, slide = how loud the tyres squeal (0 to 1),
+// and how the engine feels (gear, revs, pull). loose, wet and air say what is under the wheels.
 export function engineSound(on, speed = 0, slide = 0, boosting = false, scraping = false, { gear, rpm, pull = 1, body } = revs(speed * 3.6), { loose = false, wet = false, air = false } = {}) {
   if (!ac) return;
   if (!on) otherEngines([]);

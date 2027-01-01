@@ -66,8 +66,9 @@
   <p><strong>Seizure warning.</strong> This game has fast movement, bright lights and quick changes of colour. A small number of people can have a seizure from pictures like these, even if they never had one before.</p>
   <p>If you or someone in your family has epilepsy or has ever had a seizure, ask a doctor before you play. Stop at once if you feel dizzy or sick, your sight changes, or a muscle or eye twitches. <a href="privacy.html#health" target="_blank" rel="noopener">More about playing safely</a></p>
   <label class="check"><input type="checkbox" id="firstCalm"> Calmer effects: a steady camera and less movement</label>
-  <p>By pressing Play you agree to the <a href="privacy.html#terms" target="_blank" rel="noopener">terms of play</a>. The <a href="privacy.html" target="_blank" rel="noopener">privacy page</a> says what is kept, and where.</p>
-  <div class="row"><button class="primary" id="firstGo">Play</button></div>
+  <!-- This part stays at the bottom of the window, so that Play and what it means are always in sight, also on a phone held sideways. -->
+  <div class="stay"><p>By pressing Play you agree to the <a href="privacy.html#terms" target="_blank" rel="noopener">terms of play</a>. The <a href="privacy.html" target="_blank" rel="noopener">privacy page</a> says what is kept, and where.</p>
+  <button class="primary" id="firstGo">Play</button></div>
 </dialog>
 
 <!-- Menu screens. Only the one with class "on" is visible. -->
@@ -93,7 +94,7 @@
     <button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button><button data-go="more"><b>More races</b> <small>Cups and challenges</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals</button><button data-gfx>Settings</button></div>
-  <p class="fine">For ages 13 and up. Fast movement and bright effects: <a href="privacy.html#health">seizure warning</a>. <a href="guide.html">How to play</a>, <a href="privacy.html">privacy</a> and <a href="privacy.html#terms">terms</a>.</p>
+  <p class="fine">Fast movement and bright effects: <a href="privacy.html#health">seizure warning</a>. <a href="guide.html">How to play</a>, <a href="privacy.html">privacy</a> and <a href="privacy.html#terms">terms</a>.</p>
   </div>
   <noscript><p>Turn on JavaScript to play.</p></noscript>
   <p id="nogl" hidden>This browser can't show 3D graphics (WebGL), so the game can't start.</p>
@@ -245,7 +246,8 @@
   <p id="mpNote" role="status"></p>
   <div id="mpStart">
     <h3>Online, everyone on their own device</h3>
-    <!-- A plain age question, asked once. Only a yes or no is kept, on this device. -->
+    <!-- A plain age question, asked once. Only a yes or no is kept, on this device. Neither this screen nor the start screen says which age
+         counts, because that invites a made-up answer. The age limit is in the terms and the guide. -->
     <div id="mpAge" hidden>
       <p id="ageAsk">First, when were you born?</p>
       <div class="row" role="group" aria-labelledby="ageAsk"><label class="check">Month <select id="ageMonth"><option value="">Choose</option></select></label><label class="check">Year <input type="text" inputmode="numeric" id="ageYear" maxlength="4" autocomplete="off"></label><button id="ageGo">Continue</button></div>

@@ -43,11 +43,13 @@ const MAPS = {
 };
 // The shore of the wide lake, and the island in it: how far out each lies in a direction. bank = the ground beside a causeway.
 const shoreAt = a => 172 + 12 * Math.sin(a * 3 + .6) + 7 * Math.sin(a * 7 + 1), isleAt = a => 46 + 4 * Math.sin(a * 2 + 1) + 2 * Math.sin(a * 5), BANK = HALF + 4;
+// The colour of what can be collected.
 const GOLD = 0xffc21f;
 // The events in each map (the rules are in events.js). trials = the routes: from is where the start
 // pad goes, route the gates, medals the bronze, silver and gold times. zones = drift zones on a ring
 // road, as [start angle, end angle].
 const THIRD = Math.PI * 2 / 3;
+// The events of each open map, by region (see events.js).
 const EVENTS = {
   roam: {
     trials: ({ arc, spoke, wild, ring, S, TURN }) => [
@@ -120,6 +122,7 @@ function rampHeight(ramps, x, z) {
 export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [], night = false) {
   clearTrack(scene, old);
   const map = MAPS[id] || MAPS.roam, NAMES = map.names, RAMPS = rampSpots(map), save = map.save;
+  // How far the nearest road is, and how high the ground is (only the ramps are).
   const road = (x, z) => nearRoad(map.rings, x, z), heightAt = (x, z) => rampHeight(RAMPS, x, z);
   const la = SPOKES[map.lake.region] + map.lake.turn, LAKE = { x: Math.sin(la) * map.lake.far, z: Math.cos(la) * map.lake.far, r: map.lake.r, wide: map.lake.wide };
   // Is a spot in the lake, or closer than "room" metres to it? (On the wide lake: anywhere inside the shore, island and causeways too.)
@@ -135,7 +138,9 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   const waters = [], pond = look => { const m = makeWater(sunset, { clouds: sunset.clouds && paintSky(sunset.clouds), sun: sunOf(sunset), ...look }); waters.push(m); return m; };     // everything that mirrors the sky
   // Small helpers: add a shape to the map, and build a coloured shape from a list of corners.
   const own = m => Object.assign(m, { userData: { own: true } });
+  // Put one thing into the world.
   const add = (geo, material, shadows = false) => { const m = new THREE.Mesh(geo, material); m.receiveShadow = shadows; world.add(m); return m; };
+  // A flat shape with its own colour at every corner, for grounds and roads.
   const painted = (positions, colors, uv, map) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
@@ -214,12 +219,14 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
 
   // Scenery, filed in squares so only the ones near you are drawn.
   const chunks = new Map(), solids = new Map(), dummy = new THREE.Object3D();
+  // The square of a grid that a place is in. Looking only in the squares nearby makes finding things quick.
   const cell = (x, z, size) => Math.floor(x / size) + "," + Math.floor(z / size);
   const chunk = (x, z, parent, near = 0) => {             // near = how close you must be to see it, if not the usual distance
     const key = (parent === extra ? "x" : "w") + near + cell(x, z, CHUNK);
     if (!chunks.has(key)) { const g = new THREE.Group(); g.userData = { near, x: (Math.floor(x / CHUNK) + .5) * CHUNK, z: (Math.floor(z / CHUNK) + .5) * CHUNK }; parent.add(g); chunks.set(key, g); }
     return chunks.get(key);
   };
+  // Draw the same shape in many places at once, which is far quicker than one by one. near = only drawn this close to you.
   const scatter = (geo, list, { parent = world, shadow = false, material = solid, vary = 0, near = 0 } = {}) => {
     const groups = new Map();
     for (const s of list) { const g = chunk(s.x, s.z, parent, near); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }
@@ -271,7 +278,9 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
   });
   // Grass beside the roads, where the place has any. It is small, so only the part close to the car is drawn.
   const G = rng(hash(map.seed + " grass")), lawns = NAMES.map(() => []);
+  // Maybe plant a tuft of grass here, if grass grows in this region and the spot is free.
   const sow = (x, z) => { const { lawn } = BIOMES[NAMES[regionOf(x, z)]]; if (lawn && G() * 7 < lawn[0] && road(x, z).d > HALF + 1.2 && !nearRamp(x, z) && !wet(x, z)) lawns[regionOf(x, z)].push({ x, z, sc: .7 + G() * .7, rot: G() * 7 }); };
+  // A distance beside the road, mostly close to it, on either side.
   const aside = () => (HALF + 1.4 + G() ** 1.8 * 12) * (G() < .5 ? -1 : 1);
   for (const r of map.rings) for (let run = 0; run < Math.PI * 2 * r; run += .7) { const a = run / r, far = r + aside(); sow(Math.sin(a) * far, Math.cos(a) * far); }
   for (const a of SPOKES) for (let far = 40; far < RING; far += .7) { const off = aside(); sow(Math.sin(a) * far + Math.cos(a) * off, Math.cos(a) * far - Math.sin(a) * off); }
