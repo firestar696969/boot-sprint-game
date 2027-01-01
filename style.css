@@ -478,3 +478,6 @@ body.touch #slant { bottom:64px; width:160px; }
 
 /* ---- the admin car (src/admin.js) is out: nothing to share, and no progress to copy ---- */
 body.admin :is(#share, #shareGhost, #overShare, #saveCopy) { display:none; }
+
+/* ---- the host's Remove buttons in the list of players ---- */
+#mpList .small { padding:4px 10px; font-size:13px; flex:none; }

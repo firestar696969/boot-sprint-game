@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Smoother drift switching, safer rooms
+
+- Swinging from a drift one way to a drift the other way is one smooth movement. The car used to slide straight for a moment and then snap round.
+- Whoever made a room can lock it, or remove a player. Removing somebody locks the room, so they can't come back.
+- The privacy page says how to delete your data, and where to ask a question.
+
 ## 2027-01-01: Drifts you balance, calmer bends, easier rooms
 
 - Drifting is heavier, and no longer set to one angle. You balance it: steer in to slide wider, steer the other way to slide less, lift off to come back sooner. Too little and the tyres grip again. Too much and the car spins.

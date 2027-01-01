@@ -498,12 +498,12 @@ function steerAndPush(dt, gas, fwd) {
   // The rear can also let go by itself, from too much gas, or from lifting off or braking in a bend.
   P.sliding = Math.abs(P.lead) > .2 && fwd > TUNE.driftFrom ? (P.sliding || 0) + dt : 0;
   if (!P.drifting && P.rested && P.sliding > .12) startDrift(Math.sign(P.lead), 0);
-  let hand = false;
+  let hand = 0;                                             // how hard the handbrake is pulled, 0 to 1
   if (keys.brake && fwd > 20 && !(brakeDrift && way)) coach.learn("brake");
   if (P.drifting) {
     P.kick -= dt; if (P.kick > 0 && (P.lead * P.latch > .2 || !way)) P.kick = 0;
     if (P.kick > 0) P.yaw += P.latch * 2 * clamp((PULL - P.kick) / .3, 0, 1) * dt;      // and a push that comes in gently, so one tap always works
-    hand = P.kick > 0 || (keys.drift && way !== 0 && P.lead * way < .16);
+    hand = P.kick > 0 ? 1 : keys.drift && way ? clamp((.3 - P.lead * way) / .3, 0, 1) : 0;      // (it lets go little by little as the tail comes round)
     if (keys.drift && way) P.latch = way;
     // It is over once the car runs straight again. A swing from one side to the other passes through straight, so give that a moment.
     P.loose = Math.abs(P.lead) < .09 && P.kick < -.1 && Math.abs(P.yaw - P.feltSide / fwd) < .6 ? P.loose + dt : 0;
@@ -1102,11 +1102,17 @@ const labelOf = id => { if (MAP_NAMES[id]) return MAP_NAMES[id]; const d = descr
 const through = f => f.time && f.timeOn === f.k, racing = f => f.k && !f.k.startsWith("roam") && !through(f);
 const stillRacing = () => !room ? [] : [...(!track.roam && (state === "race" || state === "paused") ? ["you"] : []), ...[...room.peers.values()].filter(racing).map(nameOf)];
 // The list of who is in the room, and what each of them is doing.
+let removing = "";                                         // the friend whose Remove button was pressed once
+// The lock on the room. Only the host can turn it, the others see whether it is on.
+function roomLock() { if (!room) return; $("#mpLock").checked = room.locked; $("#mpLock").disabled = !room.host; $("#mpLockText").textContent = room.host ? "Lock the room, so nobody else can join" : room.locked ? "The room is locked" : "The room is open to anyone with the code"; }
 function listFriends() {
   const row = (name, colour, doing) => { const li = document.createElement("li"), dot = document.createElement("i"), small = document.createElement("small"); dot.style.background = RIBBON[colour]; small.textContent = doing; li.append(dot, name + " ", small); return li; };
   const all = room ? [...room.peers.values()] : [], busy = all.find(f => f.k); $("#mpFollow").hidden = !busy; $("#mpWins").textContent = winLine();
   if (busy) $("#mpFollow").textContent = `Join ${nameOf(busy)} on ${labelOf(busy.k)}`;
   $("#mpList").replaceChildren(row(nameOf({ id: room?.id, paint, car: model }), paint, "That's you"), ...all.map(f => row(nameOf(f), f.paint, !f.k ? "Here" : f.k.startsWith("roam") ? `Exploring ${labelOf(f.k)}` : `${through(f) ? "Finished" : "Racing"} ${labelOf(f.k)}`)));
+  // Whoever has been here longest can remove somebody, with one press to ask and one to do it.
+  if (room?.host) all.forEach((f, i) => { const b = document.createElement("button"); b.className = "small"; b.textContent = "Remove"; b.ariaLabel = `Remove ${nameOf(f)}`; if (removing === f.id) b.textContent = "Sure?"; b.onclick = () => { if (removing === f.id) { removing = ""; room.remove(f.id); } else { removing = f.id; listFriends(); } }; $("#mpList").children[i + 1].append(b); });
+  roomLock();
   // The start screen shows the way back to the room, and "Menu" buttons lead there as well.
   const [b, small] = $("#mpOpen").children; b.textContent = room ? "Your room" : "Play with friends"; small.textContent = room ? `${room.code}, ${all.length + 1} ${all.length ? "players" : "player"}` : "One screen or online";
   for (const e of document.querySelectorAll(".home")) e.textContent = room ? "Room" : "Menu";
@@ -1213,10 +1219,12 @@ async function enterRoom(code) {
     done() { listFriends(); if (state === "done") friendTimes(); },
     tag(f, m) { tag.hear(m, f.id, track.roam && state !== "menu" ? track.id : ""); },
     tagged(f, m) { tag.heard(m, f.id); },
+    lock() { roomLock(); },
     // Someone came, went or sent one of the ready-made messages.
-    news(f, what) { toast(`${nameOf(f)} ${what === "in" ? "joined" : what === "out" ? "left" : `says: ${LINES[what]}`}`); beep(what === "out" ? 330 : 740, .1, .05); if (state === "done") friendTimes(); },
+    news(f, what) { toast(`${nameOf(f)} ${what === "in" ? "joined" : what === "out" ? "left" : what === "gone" ? "was removed. The room is locked now" : `says: ${LINES[what]}`}`); beep(what === "out" || what === "gone" ? 330 : 740, .1, .05); if (state === "done") friendTimes(); },
     status(word) {
       const was = online; if (word === "in") online = true; else if (online) online = false;
+      if (word === "locked" || word === "removed") { if (state !== "menu") goMenu(); leaveRoom(); show("mp"); roomScreen(word === "locked" ? "That room is locked. Ask your friend to open it." : "You were removed from that room."); return; }
       if (word === "full") { room = null; roomScreen(`That room is full (${MAX_PLAYERS} players).`); }
       else roomScreen(word === "in" ? undefined : "Can't reach the room. Check your connection. It keeps trying by itself.");
       if (word === "error" && was) toast("Connection to your friends lost. Trying again…"); else if (word === "in" && was === false) toast("Back with your friends");
@@ -1790,6 +1798,7 @@ const builder = makeBuilder({ race: id => together(id), best: id => { const b = 
 $("#buildOpen").onclick = () => { builder.refresh(); show("build"); };
 $("#rebuild").onclick = () => { const { id } = track; goMenu(); builder.edit(id); show("build"); };
 $("#mpOpen").onclick = () => { if (adminOn) return toast(ALONE); show("mp"); roomScreen(""); roomScreen(); };
+$("#mpLock").onchange = e => room?.lock(e.target.checked);
 $("#mpCar").onclick = () => show("garage");
 // The age question for playing with friends.
 $("#ageMonth").append(...["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((name, i) => new Option(name, i + 1)));
