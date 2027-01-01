@@ -571,9 +571,9 @@ function steerAndPush(dt, gas, fwd) {
   }
   // After a knock you get back up to speed quickly. pride = the speed you had before it.
   P.pride = Math.max(0, P.pride - dt * 9); const back = P.pride - fwd > 6 && gas && P.knocks < .9 ? TUNE.rally : 0;
-  P.hand = hand; swagger(dt, P.lead * .5 * P.slack);
+  P.hand = hand; swagger(dt, P.lead * .15 * P.slack);
   drive(P, mine, {
-    gas: gas && P.ease < .2, brake: keys.brake ? 1 : P.ease, hand, steer: want, nitro: boosting, push: (towed ? 5 : 0) + back, help, drift: P.drifting,
+    gas: gas && P.ease < .2, brake: keys.brake ? 1 : P.ease, hand, steer: want, nitro: boosting, settle: keys.brake && !(brakeDrift && way) && P.kick <= 0 ? 1 : 0, push: (towed ? 5 : 0) + back, help, drift: P.drifting,
     top: TUNE.top + mine.top + (boosting ? NITRO_TOP : 0) + (towed ? 6 : 0) + hunt
   }, {
     grip: loose * (biome.slick || 1), drag: s.patch && biome.patchName !== "ice" && !boosting ? .09 : 0,

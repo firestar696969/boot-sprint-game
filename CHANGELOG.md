@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Getting out of a drift
+
+- Let go of the steering and a drift always straightens, however wide it was, also with your foot on the gas.
+- Braking in a drift pulls the car straight instead of throwing the tail further out.
+- The car is now drawn close to the angle it is really at. Before, it could look half as far round again.
+- Holding the steering into the bend still slides you wider, until you spin.
+
 ## 2027-01-01: Small print
 
 - The privacy page now mentions the security cookie that can be set when you play with friends, and gives the legal reason for using data in the EU and UK.

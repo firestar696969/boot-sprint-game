@@ -32,6 +32,8 @@ const SWING = .45, HEAVY = 1.2;                              // seconds the quic
 const IN = 1.9, OUT = 5.5, TIP = 3.2, BALANCE = .56, DRAG = 3, PULLED = 3.4, LIFT = 1.3;
 export const SPUN = 1.13;                                   // radians, about 65 degrees
 const OVER = .3;                                            // radians (17 degrees) over which a drift builds up its sideways pull, so a swing from one side to the other is one smooth movement
+// Getting out of a drift: with no steering the angle closes at least this fast (HOME), and on the brakes it closes faster still (STOP), whatever the angle.
+const HOME = 1.2, STOP = 5;                                 // radians per second, every second
 const LOCK = .6, CATCH = 1;                                // furthest the front wheels turn, in radians, and how far when catching a slide
 export const NITRO = 15;                                   // m/s2 of extra push from nitro
 export const NITRO_TOP = 16;                               // and how much faster than its normal top speed it can take the car
@@ -49,7 +51,8 @@ export const newDrive = car => ({ front: car.front, wheel: 0, yaw: 0, steer: 0, 
 // One step of dt seconds.
 // p = the car (all of the above). car = its weight, power and so on (garage.js).
 // c = the controls: gas, brake (from 0 to 1), hand (the handbrake), steer from -1 to 1, nitro, top (its top speed now, in m/s),
-//     push (extra push in m/s2), help (steering help), drift (sliding on purpose).
+//     push (extra push in m/s2), help (steering help), drift (sliding on purpose),
+//     settle (1 while the player is braking to straighten a drift).
 // road = what is under it: grip (1 is dry asphalt), drag (loose ground), slope (uphill is positive), bank (sideways pull in m/s2).
 export function drive(p, car, c, road, dt) {
   const sin = Math.sin(p.h), cos = Math.cos(p.h);
@@ -138,8 +141,11 @@ export function drive(p, car, c, road, dt) {
   // drive closes its angle on the gas, where a rear-wheel drive keeps it open.
   const angle = Math.abs(p.lead), same = (1 + inside * Math.sign(p.steer)) / 2;      // same = is the steering towards the side it slides to: 1 yes, 0 no, and in between while it swings over
   const steering = p.steer * lerp(OUT, IN * (1 - (c.help ? .35 : 0) * clamp((angle - .55) / .3, 0, 1)), same);      // steering help softens the last push over the edge
-  const falling = clamp(TIP * (angle - BALANCE - (car.tail - .96) * 1.5), -1.25 * (1 - .7 * same * Math.abs(p.steer) * clamp(1.5 - angle / OVER, 0, 1)), 2.4) + (c.gas ? lerp(-.5, .12, Math.min(1, car.rear * 1.6)) : -LIFT)
-    - .6 * (1 - Math.min(1, Math.abs(p.steer) * 3));        // hands off the wheel: it straightens out by itself, in its own time
+  const free = 1 - Math.min(1, Math.abs(p.steer) * 3);      // 1 = hands off the wheel
+  let falling = clamp(TIP * (angle - BALANCE - (car.tail - .96) * 1.5), -1.25 * (1 - .7 * same * Math.abs(p.steer) * clamp(1.5 - angle / OVER, 0, 1)), 2.4) + (c.gas ? lerp(-.5, .12, Math.min(1, car.rear * 1.6)) : -LIFT)
+    - .6 * free;                                           // hands off the wheel: it straightens out by itself, in its own time
+  falling = lerp(falling, Math.min(falling, -HOME), free);  // and it always does: letting go never leaves the tail out or lets it come further round
+  falling = lerp(falling, -STOP, c.settle || 0);            // braking pulls the car straight, even with the wheel still turned in
   const swinging = (steering + inside * falling + PULLED * c.hand * Math.sign(c.steer)) / car.swing - growing * (DRAG + Math.abs(growing) * HEAVY);
   const bend = p.feltSide / Math.max(8, speed);
   p.yaw += (lerp(calm, swinging, slack) * dt + (bend - p.bend) * slack) * slow; p.bend = bend;      // (the nose follows the path by itself, the balance only changes the angle between them)
