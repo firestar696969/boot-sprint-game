@@ -8,6 +8,7 @@ What changed in each published version, newest first.
 - The notice before the first game keeps its Play button in sight on a phone held sideways.
 - The age question is neutral now and is asked only once: "Delete everything saved" keeps its yes or no.
 - There is an email address for private questions on the privacy page.
+- The privacy page says more exactly who keeps which technical logs, and that requests about Supabase's can come to us.
 - The test controls only work on a developer's own computer.
 - Comments added all through the code.
 
