@@ -1472,8 +1472,8 @@ function draw(dt, now) {
   // The podium and the garage have their own slow circling camera.
   if (state === "podium") podium.film(camera, dt);
   else if (garage) {
-    spin += calm ? 0 : dt * .35; const far = camera.aspect < 1 ? 9.5 : 7.4;
-    camera.position.set(P.x + Math.sin(P.h + spin) * far, P.y + 2.3, P.z + Math.cos(P.h + spin) * far); camera.lookAt(P.x, P.y + .75, P.z);
+    spin += calm ? 0 : dt * .35; const tall = CARS[model].tall > .7 ? 1 : 0, far = (camera.aspect < 1 ? 9.5 : 7.4) + tall * 1.6;      // a bit further back for a tall car
+    camera.position.set(P.x + Math.sin(P.h + spin) * far, P.y + 2.3, P.z + Math.cos(P.h + spin) * far); camera.lookAt(P.x, P.y + .75 + tall * .35, P.z);
   }
   // The start screen looks back at the cars waiting on the grid, swaying gently from side to side.
   else if (state === "menu") {

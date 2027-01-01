@@ -35,7 +35,8 @@ const VOICES = {
   Thumper: { beats: 8, lump: .8,  deep: .8,   raw: .7,  pops: .6 },
   Wisp:    { beats: 4, lump: .2,  deep: 1.28, raw: .6,  pops: .5 },
   Pebble:  { beats: 3, lump: .4,  deep: 1.12, raw: .35, pops: 0 },
-  Mammoth: { beats: 8, lump: .6,  deep: .66,  raw: .9,  pops: .2 }
+  Mammoth: { beats: 8, lump: .6,  deep: .66,  raw: .9,  pops: .2 },
+  Gearloft: { beats: 2, lump: .85, deep: .9,  raw: .35, pops: .15 }
 };
 
 // Small helpers: make a volume or filter node, and a sound of looping noise.

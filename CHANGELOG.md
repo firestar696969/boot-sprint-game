@@ -2,6 +2,10 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: The Gearloft
+
+- A new car, free from the start: a flying machine made of little blocks, in wood, brass and copper. It has cogs that turn with the wheels, two propellers and a small balloon in your own colour and pattern. Light and floaty, and it fills its nitro a little faster.
+
 ## 2027-01-01: Everyone starts together, health notice, clearer terms
 
 - Racing with friends: the countdown waits until everybody has loaded the track, and GO comes at the same moment for all. Before, a slower device could start seconds behind.

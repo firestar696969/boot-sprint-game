@@ -1,10 +1,11 @@
-// The cars: five original arcade cars, built from code so there are no model files to download.
+// The cars: original arcade cars, built from code so there are no model files to download.
 // Each one is a skin stretched over a list of outlines (see BODIES), with its own lights, wings
 // and trim bolted on. None of them copies a real car. The rivals drive them too, and the ghost
 // is a see-through one.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { softDot } from "./util.js";
+import { buildBlockBody, cogShape, propellerShape, MOVING } from "./blockcar.js";
 import { patterned, setPattern, shareAt, deepen } from "./paint.js";
 
 // Paint, glass and chrome never go far above white, so the glow effect only picks up lights and
@@ -21,6 +22,7 @@ const chrome = shiny({ color: 0xd9dee6, metalness: 1, roughness: .18 });
 const trim = new THREE.MeshStandardMaterial({ color: 0x14161b, metalness: .2, roughness: .6 });
 const rubber = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: .85 });
 const head = light(0xfff1cf, 2.3);
+const block = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .25, roughness: .62 }), ember = light(0xff7a1e, 1.5), brass = new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: .25, roughness: .55 });      // for the car made of blocks
 const caliper = new THREE.MeshStandardMaterial({ color: 0xd7262e, roughness: .4 });
 
 // Smooth line through [z, value] points (Catmull-Rom), so the body flows instead of kinking.
@@ -91,7 +93,9 @@ const BODIES = {
     shoulder: [[TAIL, .9], [-1.9, .92], [-1.3, .94], [-.75, .95], [-.5, 1.02], [.55, 1.04], [1.35, 1.06], [1.9, 1.02], [NOSE, .9]],
     deck: [[TAIL, .9], [-1.9, .9], [-1.3, .9], [-.75, .92], [-.5, 1.06], [.55, 1.08], [1.35, 1.06], [1.9, 1.02], [NOSE, .9]],
     roof: [[-.62, 1.0], [-.5, 1.62], [-.1, 1.76], [.35, 1.72], [1.05, 1.08]], from: -.62, front: 1.05, glassTail: -.48, lift: .26, wheel: 1.34, spokes: 6
-  }
+  },
+  // Built from little blocks instead of a skin (blockcar.js).
+  Gearloft: { blocks: true, lift: .06, wheel: 1.1, spokes: 4 }
 };
 // The outlines of one body, as smooth functions of z.
 const outline = style => ({ width: curve(style.width), shoulder: curve(style.shoulder), deck: curve(style.deck) });
@@ -160,9 +164,22 @@ function collector() {
 const cube = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const tube = (r, len, seg = 16, r2 = r) => new THREE.CylinderGeometry(r, r2, len, seg);
 
+// Boost flames: two see-through cones, orange outside and blue inside, pointing backwards.
+const flame = (r, len) => { const g = new THREE.ConeGeometry(r, len, 12, 1, true); g.translate(0, len / 2, 0); g.rotateX(-Math.PI / 2); return g; };
+
 // The shapes of each body are worked out once and shared by every car of that kind.
 const shapeCache = {};
+// The car made of blocks: its body, square-cut wheels and the parts that turn.
+function buildBlocks() {
+  const P = collector(), flat = g => { g = g.toNonIndexed(); g.computeVertexNormals(); g.deleteAttribute("uv"); return g; };
+  buildBlockBody(P, AXLES, TAIL);
+  const tyre = flat(new THREE.LatheGeometry([[.3, -.2], [WHEEL, -.2], [WHEEL, .2], [.3, .2]].map(([x, y]) => new THREE.Vector2(x, y)), 10)); tyre.rotateZ(Math.PI / 2);
+  const R = collector(); for (const s of [-1, 1]) { for (let k = 0; k < 2; k++) R.add("rim", cube(.06, .62, .12), s * .17, 0, 0, k * Math.PI / 2); R.add("rim", cube(.1, .2, .2), s * .18); }
+  return { lamp: .78, body: P.merged(), tyre, rim: R.merged().rim, flameOuter: flame(.2, 2), flameInner: flame(.11, 1.1),
+    moving: { cog: cogShape(mergeGeometries, .42, 10, .07, 0xd9a441), pinion: cogShape(mergeGeometries, .24, 7, .07, 0xb96a42), propeller: propellerShape(mergeGeometries, .44) } };
+}
 function buildShapes(kind) {
+  if (BODIES[kind].blocks) return buildBlocks();
   const style = BODIES[kind], lines = outline(style), { width, deck } = lines;
   const P = collector();
   const zs = []; for (let i = 0; i <= 72; i++) zs.push(TAIL + (NOSE - TAIL) * i / 72);
@@ -302,9 +319,6 @@ function buildShapes(kind) {
     R.add("rim", tube(.085, .05, 12), s * .2, 0, 0, 0, 0, Math.PI / 2);
   }
 
-  // Boost flames: two see-through cones, orange outside and blue inside, pointing backwards.
-  const flame = (r, len) => { const g = new THREE.ConeGeometry(r, len, 12, 1, true); g.translate(0, len / 2, 0); g.rotateX(-Math.PI / 2); return g; };
-
   return { lamp: ty, body: P.merged(), tyre, rim: R.merged().rim, flameOuter: flame(.2, 2), flameInner: flame(.11, 1.1) };
 }
 
@@ -324,15 +338,15 @@ export function paintRims(car, color) {
 const FAR = 85;              // metres from the camera
 const farPaint = new THREE.MeshLambertMaterial({ vertexColors: true });
 function farCopy(shapes, style, paint, art) {
-  const second = art.uSecond.value, mixed = new THREE.Color(), colours = { paint, trim: 0x14161b, glass: 0x2b3850, chrome: 0xb9bec8, head: 0xffffff, brake: 0xff2a1e, caliper: 0xd7262e, rubber: 0x101114 }, list = [], c = new THREE.Color();
+  const second = art.uSecond.value, mixed = new THREE.Color(), colours = { paint, trim: 0x14161b, glass: 0x2b3850, chrome: 0xb9bec8, head: 0xffffff, brake: 0xff2a1e, caliper: 0xd7262e, rubber: 0x101114, ember: 0xff8a2a, block: 0xffffff }, list = [], c = new THREE.Color();
   const part = (geo, colour, x = 0, y = 0, z = 0, size = 1) => {
     const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, colors = new Float32Array(n * 3); c.set(colour);
-    for (let i = 0; i < n; i++) c.toArray(colors, i * 3);
+    if (g.attributes.color) colors.set(g.attributes.color.array); else for (let i = 0; i < n; i++) c.toArray(colors, i * 3);       // blocks bring their own colours
     if (colour === paint) for (let i = 0, at = g.attributes.position; i < n; i++) deepen(mixed.copy(c).lerp(second, shareAt(art, at.getX(i), at.getY(i), at.getZ(i)))).toArray(colors, i * 3);
     g.deleteAttribute("uv"); g.scale(size, size, size); g.translate(x, y, z); g.setAttribute("color", new THREE.BufferAttribute(colors, 3)); list.push(g);
   };
   for (const [key, geo] of Object.entries(shapes.body)) if (colours[key] !== undefined) part(geo, colours[key], 0, style.lift, 0);
-  for (const [z, out] of AXLES) for (const s of [-1, 1]) { const at = [s * out, WHEEL * style.wheel, z, style.wheel]; part(shapes.tyre, 0x101114, ...at); part(shapes.rim, 0xc9cdd6, ...at); }
+  for (const [z, out] of AXLES) for (const s of [-1, 1]) { const at = [s * out, WHEEL * style.wheel, z, style.wheel]; part(shapes.tyre, 0x101114, ...at); part(shapes.rim, style.blocks ? 0xd9a441 : 0xc9cdd6, ...at); }
   const mesh = new THREE.Mesh(mergeGeometries(list).scale(style.size || 1, style.size || 1, style.size || 1), farPaint); mesh.castShadow = true; mesh.visible = false; list.forEach(g => g.dispose());
   return mesh;
 }
@@ -363,9 +377,9 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   const art = patterned(skin);
   // The tail light has its own material so it can brighten when braking.
   const brake = new THREE.MeshStandardMaterial({ color: 0x8c0f0f, emissive: 0xff1a14, emissiveIntensity: 2, roughness: .35 });
-  const materials = { paint: skin, trim, glass, chrome, head, brake, caliper, rubber };
+  const materials = { paint: skin, trim, glass, chrome, head, brake, caliper, rubber, block, ember };
   for (const [key, geo] of Object.entries(shapes.body)) {
-    const m = new THREE.Mesh(geo, materials[key]); m.castShadow = key === "paint" || key === "trim"; m.receiveShadow = key === "paint"; shell.add(m);
+    const m = new THREE.Mesh(geo, materials[key]); m.castShadow = ["paint", "trim", "block"].includes(key); m.receiveShadow = key === "paint" || key === "block"; shell.add(m);
   }
 
   // Four wheels. "hub" turns for steering, "spin" rolls as the car moves.
@@ -373,8 +387,14 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   for (const [z, out] of AXLES) for (const s of [-1, 1]) {
     const hub = new THREE.Group(), spin = new THREE.Group(); hub.position.set(s * out * size, WHEEL * style.wheel * size, z * size); hub.scale.setScalar(style.wheel * size); hub.add(spin);
     const tyre = new THREE.Mesh(shapes.tyre, rubber); tyre.castShadow = true;
-    const rim = new THREE.Mesh(shapes.rim, chrome); rims.push(rim); spin.add(tyre, rim);
+    const rim = new THREE.Mesh(shapes.rim, style.blocks ? brass : chrome); rims.push(rim); spin.add(tyre, rim);
     car.add(hub); wheels.push({ hub, spin, front: z > 0 });
+  }
+
+  // Cogs and propellers turn with the wheels, and slowly when the car stands still. Each works out its own turn just before it is drawn.
+  if (shapes.moving) for (const [what, x, y, z, turns, axis] of MOVING(TAIL)) {
+    const part = new THREE.Mesh(shapes.moving[what], block); part.position.set(x, y, z); part.castShadow = true; shell.add(part);
+    part.onBeforeRender = () => { part.rotation[axis] = (wheels[0].spin.rotation.x + performance.now() * .0012) * turns; };
   }
 
   // Flames stay hidden until a boost.
