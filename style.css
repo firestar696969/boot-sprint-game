@@ -214,9 +214,24 @@ input.vol, input.music { width:150px; accent-color:var(--hot); }
 body.roam #clockChip, body.roam #bar { display:none; }
 
 /* Play with friends. */
-#mpCode { width:9em; padding:6px 8px; font:inherit; text-transform:uppercase; letter-spacing:.1em; border-radius:3px; border:1px solid var(--edge); background:rgba(255,255,255,.12); color:var(--text); }
-#mpRoom { letter-spacing:.25em; user-select:all; }
-#mpList { list-style:none; padding:0; }
+#mpCode { width:7.5em; padding:6px 8px; font:inherit; text-transform:uppercase; letter-spacing:.1em; border-radius:3px; border:1px solid var(--edge); background:rgba(255,255,255,.12); color:var(--text); }
+#mpRoom { display:block; letter-spacing:.2em; user-select:all; font-size:34px; line-height:1.15; color:var(--text); }
+/* The room: the code with its invite button, then who is here. */
+.code { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 18px; margin-top:12px; padding:10px 14px; border:1px solid var(--edge); background:rgba(255,255,255,.07); font-size:13px; color:var(--soft); }
+#mpList { list-style:none; padding:0; margin-top:10px; }
+#mpList li { display:flex; align-items:center; gap:9px; padding:6px 2px; border-bottom:1px solid var(--edge); font-weight:700; }
+#mpList i { width:14px; height:14px; border-radius:50%; border:1px solid rgba(255,255,255,.6); flex:none; }
+#mpList small { margin-left:auto; color:var(--soft); font-weight:600; text-align:right; }
+/* Make a room, or type a code: two ways in, side by side. */
+.choices { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; margin-top:12px; }
+.choices[hidden] { display:none; }
+.choices > div { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:12px 14px; border:1px solid var(--edge); background:rgba(255,255,255,.07); }
+.choices small { color:var(--soft); flex:1; }
+.choices span { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.modes.three { grid-template-columns:repeat(3, minmax(0,1fr)); }
+#mp summary { cursor:pointer; }
+#mp details p { margin-top:6px; }
+@media (max-width:480px) { .choices, .modes.three { grid-template-columns:1fr; } }
 .panel p.fine { font-size:12px; opacity:.85; }
 #ageYear { width:5em; }
 #ageYear, #ageMonth { padding:6px 8px; font:inherit; border-radius:3px; border:1px solid var(--edge); background:#1a2036; color:#fff; }
@@ -267,7 +282,7 @@ body.roam #clockChip, body.roam #bar { display:none; }
 #trackName { color:var(--text); font-weight:800; font-size:17px; }
 #resWhere { color:var(--text); font-weight:700; margin-top:0; }
 #resPace { font-size:26px; line-height:1.2; margin-top:6px; }
-#mpTrack, #cupLevel, #partySize, #partyRaces { width:auto; padding:6px 8px; margin:0; border-radius:3px; border:1px solid var(--edge); background:#1a2036; color:#fff; }
+#cupLevel, #partySize, #partyRaces { width:auto; padding:6px 8px; margin:0; border-radius:3px; border:1px solid var(--edge); background:#1a2036; color:#fff; }
 
 /* ---------- the phone's steering pad: one wide area, so a thumb can slide across it ---------- */
 #touch #steer { grid-column:1 / -1; display:flex; gap:8px; padding:10px; margin:0 0 -10px -10px; touch-action:none; user-select:none; -webkit-user-select:none; }
@@ -419,6 +434,7 @@ body:not(.roam) #events, #events.off { display:none; }
 .stack { display:block; margin-top:14px; font-weight:600; font-size:14px; }
 .stack textarea { display:block; width:100%; margin-top:6px; padding:8px 10px; font:12px/1.4 ui-monospace, Consolas, monospace; color:#fff; background:rgba(255,255,255,.08); border:1px solid var(--edge); border-radius:3px; resize:vertical; }
 /* The ready-made messages for friends. */
+.lines span { flex-basis:100%; font-size:13px; color:var(--soft); margin-bottom:-4px; }
 .lines button { font-size:13px; padding:7px 10px; }
 .lines[hidden], .row:has(> [hidden]:only-child) { display:none; }
 
@@ -451,3 +467,14 @@ body.lesson #msg { top:42%; }
 /* The smallest phones: the start screen keeps only the names of things. */
 @media (max-width:360px), (max-height:480px) and (max-width:760px) { #intro, #title .modes small { display:none; } #title .modes button { min-height:46px; } #title .panel { padding-top:14px; padding-bottom:12px; } }
 @media (max-width:480px) { body.wide-buttons #pauseBtn { bottom:206px; } body.wide-buttons.touch #tip { bottom:250px; } }
+
+/* The drift gauge: where the car's angle is between too little (grey), good (green) and about to spin (red). */
+#slant { position:absolute; left:50%; bottom:66px; width:210px; height:12px; transform:translateX(-50%) skewX(-18deg); opacity:0; transition:opacity .18s; border:1px solid rgba(255,255,255,.6); background:linear-gradient(90deg, rgba(150,160,178,.75) 0 25%, rgba(47,191,113,.9) 25% 64%, rgba(255,176,32,.9) 64% 82%, rgba(221,58,48,.95) 82%); }
+#slant.on { opacity:1; }
+#slantAt { position:absolute; top:-6px; bottom:-6px; width:5px; margin-left:-3px; background:#fff; box-shadow:0 0 5px rgba(0,0,0,.9); }
+/* On phones it stays clear of the tip below it and of the driving buttons. */
+body.touch #slant { bottom:64px; width:160px; }
+@media (max-width:480px) { body.touch #slant { bottom:288px; } body.wide-buttons.touch #slant { bottom:322px; } }
+
+/* ---- the admin car (src/admin.js) is out: nothing to share, and no progress to copy ---- */
+body.admin :is(#share, #shareGhost, #overShare, #saveCopy) { display:none; }

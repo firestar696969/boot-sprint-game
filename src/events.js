@@ -141,7 +141,7 @@ export function makeEvents(world, map) {
       const r = Math.hypot(P.x, P.z), a = (Math.atan2(P.x, P.z) + TURN * 2) % TURN;
       const inside = events.find(e => e.kind === "drift" && Math.abs(r - e.r) < half + 6 && ((a - e.from) % TURN + TURN) % TURN < e.to - e.from) || null;
       if (inside && !zone) { zone = inside; score = 0; return { text: "DRIFT ZONE", more: "Swing left and right to stay sideways", secs: 1, tone: 880 }; }
-      if (zone && inside === zone) { if (P.drifting && !P.air) score += Math.abs(Math.sin(clamp(P.lead, -1.2, 1.2))) * Math.hypot(P.vx, P.vz) * dt * 29; }
+      if (zone && inside === zone) { if (P.drifting && !P.air) score += Math.abs(Math.sin(clamp(P.lead, -.72, .72))) * Math.hypot(P.vx, P.vz) * dt * 10; }
       else if (zone) { const e = zone, v = score; zone = null; if (v > 20) return finish(e, v); }
       return null;
     }

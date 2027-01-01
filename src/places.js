@@ -89,10 +89,10 @@ export const BIOMES = {
 // tight = the tightest a bend may be (its radius in metres) and ease = how gently bends begin (see lay in track.js),
 // hill = how much it may climb or drop between bends, low/high = the lowest and highest it goes.
 export const LAYOUTS = {
-  classic: { count: 38, gap: 66, bend: 2.3, limit: 1.45, hill: 15, low: -12, high: 22, ramps: 5, tunnels: 1, tight: 50 },
-  fast:    { count: 34, gap: 84, bend: 1.6, limit: 1.2,  hill: 15, low: -12, high: 24, ramps: 4, tunnels: 2, tight: 72 },
-  twisty:  { count: 44, gap: 54, bend: 2.7, limit: 1.25, hill: 9,  low: -10, high: 16, ramps: 3, tunnels: 1, tight: 40, ease: 6 },
-  hilly:   { count: 37, gap: 70, bend: 1.9, limit: 1.2,  hill: 24, low: -14, high: 34, ramps: 6, tunnels: 1, tight: 54 }
+  classic: { count: 38, gap: 66, bend: 2.3, limit: 1.45, hill: 15, low: -12, high: 22, ramps: 5, tunnels: 1, tight: 62, ease: 9 },
+  fast:    { count: 34, gap: 84, bend: 1.6, limit: 1.2,  hill: 15, low: -12, high: 24, ramps: 4, tunnels: 2, tight: 80 },
+  twisty:  { count: 44, gap: 54, bend: 2.7, limit: 1.25, hill: 9,  low: -10, high: 16, ramps: 3, tunnels: 1, tight: 54, ease: 8 },
+  hilly:   { count: 37, gap: 70, bend: 1.9, limit: 1.2,  hill: 24, low: -14, high: 34, ramps: 6, tunnels: 1, tight: 66, ease: 9 }
 };
 
 // The driving lesson's road: one long bend after another, to and fro (sweep = how quickly they change over), and nothing in the way.
@@ -102,7 +102,7 @@ const LESSON = { count: 38, gap: 74, sweep: .8, limit: 1.25, hill: 7, low: -6, h
 // A track built by a player gets its ramps, tunnels and loose ground from its pieces instead.
 const MADE = { ramps: 0, tunnels: 0 };
 // The road round the Sunset Lake: long bends, and never far above the water. It stays out of the list for the same reason.
-const SHORE = { count: 39, gap: 74, bend: 1.9, limit: 1.25, hill: 4, low: -1, high: 5, ramps: 4, tunnels: 0, tight: 64, ease: 9 };
+const SHORE = { count: 39, gap: 74, bend: 1.9, limit: 1.25, hill: 4, low: -1, high: 5, ramps: 4, tunnels: 0, tight: 72, ease: 9 };
 export const shapeOf = layout => layout === "lesson" ? LESSON : layout === "shore" ? SHORE : layout === "made" ? MADE : LAYOUTS[layout];
 
 /* ---------- the permanent tracks ---------- */

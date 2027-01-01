@@ -282,7 +282,8 @@ export function buildWorld(scene, old, id = "roam", onAir = () => {}, rivals = [
     for (let i = 0; i < 1500; i++) { const a = G() * Math.PI * 2; if (Math.sin(a * 5) + G() * 1.6 > .5) reed(a, shoreAt(a) + G() * 9 - 7); if (i % 4 === 0) reed(a, isleAt(a) + G() * 4 - 1); }
     for (const a of SPOKES) for (let d = 48; d < 170; d += .8) { if (Math.sin(d * .09 + a) + G() > .7) { const off = (BANK + G() * 2.5) * (G() < .5 ? -1 : 1); reed(a + Math.atan2(off, d), Math.hypot(d, off)); } }
     scatter(grass(0x20261a, BIOMES.lake.tuft[1], 11, 2.1), stand.sort((a, b) => a.rot - b.rot), { parent: extra, material: blades, vary: .25, near: 260 });
-    const pines = [.62, .93, 2.5, 3, 4.75, 5.2].map((a, i) => ({ x: Math.sin(a) * (27 + i % 3 * 5), z: Math.cos(a) * (27 + i % 3 * 5), sc: 1 + i % 3 * .18, rot: a * 3 }));
+    // Their directions keep them well clear of the three roads that cross the island.
+    const pines = [.58, 1.55, 2.6, 3.7, 4.7, 5.85].map((a, i) => ({ x: Math.sin(a) * (27 + i % 3 * 5), z: Math.cos(a) * (27 + i % 3 * 5), sc: 1 + i % 3 * .18, rot: a * 3 }));
     scatter(shaded(PLANTS.lake()[0]), pines, { shadow: true, vary: .2 });
     for (const p of pines) { const key = cell(p.x, p.z, 20); if (!solids.has(key)) solids.set(key, []); solids.get(key).push({ x: p.x, z: p.z, r: .7 }); }
   }

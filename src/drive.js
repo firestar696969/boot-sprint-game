@@ -20,8 +20,17 @@ import { clamp, lerp } from "./util.js";
 export const G = 26;                                       // m/s2 that a tyre with a grip of 1 can give
 const PEAK = .115;                                         // slip (radians) at which a tyre pushes hardest, about 7 degrees
 const SLIDE = .74;                                         // how much push is left when it is sliding far past that
-const CARRY = 6;                                           // m/s2 that a drift helps you round a bend with
-const SWING = .45, HEAVY = 3;                              // seconds the quickest car takes to swing into a drift, and how much a fast swing is held back
+const EASE = .5, AGAINST = -.2;                             // share of a drift's cornering that is left with the wheel straight, and when steering against it
+const CARRY = 11, GLIDE = 3;                                           // m/s2 that a drift helps you round a bend with, and how much of the lost speed a good one gives back
+const SWING = .45, HEAVY = 1.2;                              // seconds the quickest car takes to swing into a drift, and how much a fast swing is held back
+// The balance of a drift. Its angle is how far the nose points into the bend, away from where the car is going. There is no fixed angle:
+// steering into the bend opens it, steering the other way closes it, and both take a moment because the car is heavy.
+//   IN, OUT = how hard steering in opens the angle, and steering against it closes it (radians per second, every second)
+//   TIP = how strongly the tail's own weight carries on: past BALANCE it wants to come round, below that it falls back in line
+//   DRAG = how much the swing is slowed. PULLED = what the handbrake adds to get it going. LIFT = how much letting go of the gas closes it.
+// Too little angle and the tyres grip again, so the car runs wide. Too much (SPUN) and the tail overtakes the nose: main.js then spins the car.
+const IN = 1.9, OUT = 4, TIP = 3.2, BALANCE = .56, DRAG = 3, PULLED = 3.4, LIFT = 1.3;
+export const SPUN = 1.13;                                   // radians, about 65 degrees
 const LOCK = .6, CATCH = 1;                                // furthest the front wheels turn, in radians, and how far when catching a slide
 export const NITRO = 15;                                   // m/s2 of extra push from nitro
 export const NITRO_TOP = 16;                               // and how much faster than its normal top speed it can take the car
@@ -33,8 +42,8 @@ const torque = rpm => clamp(.62 + 1.25 * rpm - 1.02 * rpm * rpm, .3, 1);
 
 // What a car has besides its place and speed (which are x, z, h, vx and vz). front = share of the weight on the front tyres now,
 // wheel = angle of the front wheels, yaw = how fast the car is turning, lead = how far the nose points away from where the car is going, spin and wide = how much the
-// driven tyres are spinning and the front ones pushing wide (0 to 1), out and slack = how far a drift has built up (0 = gripping, 1 = fully sliding; slack is the smoother one), hold = the share of their grip the rear tyres still have, load = how hard the road presses back (more in a dip, less over a crest), gear and rpm = the engine, shift = seconds left of a gear change.
-export const newDrive = car => ({ front: car.front, wheel: 0, yaw: 0, steer: 0, lead: 0, spin: 0, wide: 0, out: 0, slack: 0, hold: 1, gear: 1, rpm: .1, shift: 0, load: 1, felt: 0, feltSide: 0 });
+// driven tyres are spinning and the front ones pushing wide (0 to 1), out and slack = how far a drift has built up (0 = gripping, 1 = fully sliding; slack is the smoother one), hold = the share of their grip the rear tyres still have, load = how hard the road presses back (more in a dip, less over a crest), bend = how fast its path was turning a step ago, gear and rpm = the engine, shift = seconds left of a gear change.
+export const newDrive = car => ({ front: car.front, wheel: 0, yaw: 0, steer: 0, lead: 0, spin: 0, wide: 0, out: 0, slack: 0, hold: 1, gear: 1, rpm: .1, shift: 0, load: 1, felt: 0, feltSide: 0, bend: 0 });
 
 // One step of dt seconds.
 // p = the car (all of the above). car = its weight, power and so on (garage.js).
@@ -80,7 +89,7 @@ export function drive(p, car, c, road, dt) {
 
   /* Letting go. A drift is a swing, not a switch: the rear tyres lose their hold bit by bit, and the hands and the
      stability control let the tail out at the same pace. A heavy, soft car takes longer. Coming back is a little quicker. */
-  p.out = clamp(p.out + (c.drift ? dt / (SWING + car.lag * 1.8) : -dt / .45), 0, 1);
+  p.out = clamp(p.out + (c.drift ? dt / (SWING + car.lag * 1.8) : -dt / .6), 0, 1);
   const slack = p.slack = p.out * p.out * (3 - 2 * p.out);  // the same from 0 to 1, but starting and ending gently
   p.hold += clamp((c.hand && fwd > 8 ? .42 : c.drift ? car.tail : 1) - p.hold, -1.5 * dt, 2.2 * dt);
 
@@ -94,9 +103,11 @@ export function drive(p, car, c, road, dt) {
   let ask = p.steer;
   // The further the tail is out, the less more steering that way does, until the hands turn the other way. So it slides, but it doesn't spin.
   // The hands look a moment ahead: what counts is where the tail will be, not only where it is.
-  const growing = p.yaw - p.feltSide / Math.max(8, speed), soon = p.lead + growing * lerp(.16, .06, slack);      // (in a drift they look less far ahead, so the tail swings a touch too wide and settles back)
-  const over = clamp((Math.abs(soon) - lerp(.13, .3, slack)) / lerp(.16, .22, slack), 0, 2) * (c.help ? 1 : .6);
-  if (fwd > 8 && Math.sign(ask) !== -Math.sign(soon)) ask -= Math.sign(soon) * over;
+  const growing = p.yaw - p.feltSide / Math.max(8, speed), soon = p.lead + growing * .16;
+  const over = clamp((Math.abs(soon) - .13) / .16, 0, 2) * (c.help ? 1 : .6);
+  if (fwd > 8 && Math.sign(ask) !== -Math.sign(soon)) ask -= Math.sign(soon) * over * (1 - slack);
+  // In a drift the front tyres keep pulling the car round the bend. Steering in tightens it, steering against it opens it up.
+  const inside = clamp(p.lead / .12, -1, 1); ask = lerp(ask, inside * .5 + p.steer * .5, slack * Math.abs(inside));
   const most = lerp(LOCK * .8, PEAK * 1.12, clamp((Math.abs(fwd) - 3) / 15, 0, 1));
   const want = clamp((fwd > 3 ? going : 0) + clamp(ask, -1, 1) * most, Math.abs(p.lead) > .2 ? -CATCH : -LOCK, Math.abs(p.lead) > .2 ? CATCH : LOCK);
   p.wheel += clamp(want - p.wheel, -7 * dt, 7 * dt);
@@ -114,12 +125,23 @@ export function drive(p, car, c, road, dt) {
   if (fwd > c.top) along -= (fwd - c.top) * 1.4;            // settle back down after a boost
   // Sliding pays: as in the great arcade racers a drift takes you round a bend a little tighter than gripping does.
   // Real tyres do the opposite, so this push towards the inside is a present. It grows and fades with the slide.
-  const across = sideF * Math.cos(p.wheel) + sideR + road.bank + slack * CARRY * clamp(p.lead / .3, -1, 1) * clamp(fwd / 25, 0, 1) * road.grip;
+  // The wheel also says how much of the slide turns into cornering: steer in and it carries you round, let go and it eases off, steer against it
+  // and the path straightens at once, while the heavy body is still swinging back. Without this every drift would end in the inside rail.
+  const inwards = p.steer * inside, carve = lerp(1, inwards > 0 ? lerp(EASE, 1.08, inwards) : lerp(EASE, AGAINST, -inwards), slack * Math.abs(inside));
+  const across = (sideF * Math.cos(p.wheel) + sideR + slack * CARRY * clamp(p.lead / .3, -1, 1) * clamp(fwd / 25, 0, 1) * road.grip) * carve + road.bank;
   const twist = (a * sideF - b * sideR) / (car.swing * car.base * car.base * .25);
   const slow = clamp((Math.abs(fwd) - 2.5) / 4, 0, 1);      // at walking pace it simply rolls where the wheels point
   // Stability control: it calms the tail when the car turns faster or slower than its path does. The path itself stays the tyres' business.
-  // In a drift it lets go, but the faster the car spins round the more it holds back. So the tail swings across with some weight.
-  p.yaw += (twist - growing * (lerp(c.help ? 7 : 4.5, 3, slack) + slack * Math.abs(growing) * HEAVY)) * dt * slow;
+  const calm = twist - growing * (c.help ? 7 : 4.5);
+  // In a drift the balance takes over (see BALANCE above). Each car has its own: a heavy one swings slower, and a front-wheel
+  // drive closes its angle on the gas, where a rear-wheel drive keeps it open.
+  const angle = Math.abs(p.lead), inward = p.steer * inside > 0;
+  const steering = p.steer * (inward ? IN * (1 - (c.help ? .35 : 0) * clamp((angle - .55) / .3, 0, 1)) : OUT);      // steering help softens the last push over the edge
+  const falling = clamp(TIP * (angle - BALANCE - (car.tail - .96) * 1.5), -1.25, 2.4) + (c.gas ? lerp(-.5, .12, Math.min(1, car.rear * 1.6)) : -LIFT)
+    - .6 * (1 - Math.min(1, Math.abs(p.steer) * 3));        // hands off the wheel: it straightens out by itself, in its own time
+  const swinging = (steering + inside * falling + (c.hand ? PULLED * Math.sign(c.steer) : 0)) / car.swing - growing * (DRAG + Math.abs(growing) * HEAVY);
+  const bend = p.feltSide / Math.max(8, speed);
+  p.yaw += (lerp(calm, swinging, slack) * dt + (bend - p.bend) * slack) * slow; p.bend = bend;      // (the nose follows the path by itself, the balance only changes the angle between them)
   p.yaw = lerp(fwd * Math.tan(p.wheel) / car.base, p.yaw, slow);
   p.h += p.yaw * dt;
 
@@ -129,8 +151,8 @@ export function drive(p, car, c, road, dt) {
     const s2 = Math.sin(p.h), c2 = Math.cos(p.h), f2 = p.vx * s2 + p.vz * c2, l2 = (p.vx * c2 - p.vz * s2) * slow; p.vx = f2 * s2 + l2 * c2; p.vz = f2 * c2 - l2 * s2;
     if (!c.gas && !c.brake && Math.abs(f2) < .25) p.vx = p.vz = 0;
   }
-  // A drift gives back part of the speed that the sideways tyres scrub off.
+  // A drift gives back part of the speed that the sideways tyres scrub off: most of it at a good angle, hardly any when it is far too wide.
   const now = Math.hypot(p.vx, p.vz);
-  if (c.drift && now > 1 && Math.abs(p.lead) > .08) { const scrub = Math.abs(across * Math.sin(p.lead)) * car.glide * dt; p.vx += p.vx / now * scrub; p.vz += p.vz / now * scrub; }
+  if (c.drift && now > 1 && Math.abs(p.lead) > .08) { const scrub = Math.abs(across * Math.sin(p.lead)) * Math.min(.9, car.glide * lerp(GLIDE, .3, clamp((Math.abs(p.lead) - .6) / .3, 0, 1))) * dt; p.vx += p.vx / now * scrub; p.vz += p.vz / now * scrub; }
   p.felt = along; p.feltSide = across;
 }

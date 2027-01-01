@@ -20,7 +20,7 @@ const whole = (v, most) => Number.isInteger(v) && v >= 0 && v <= most;
 
 // settings = { url, key }. me() returns { k: track id or "", p: [x, y, z, h, vx, vz, i] }.
 // on.players() is called when someone comes or goes, on.go(track) when a friend starts a
-// race, on.done(player) when one finishes, on.news(player, word) with "in", "out" or a line number, and
+// race, on.next(player, track) when one picks the race after this one, on.done(player) when one finishes, on.news(player, word) with "in", "out" or a line number, and
 // on.status(word) with "in", "full" or "error". on.tag(player, m) and on.tagged(player, m) are about a
 // game of tag (tag.js).
 // mine = { paint, car, pattern, second, rims }: how your car looks. allowed lists what each can be.
@@ -69,10 +69,11 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
       return;
     }
     p.at = performance.now();
-    // "s" = where their car is, "go" = they started a race, "done" = they finished, "tag" = who is
+    // "s" = where their car is, "go" = they started a race, "next" = they picked what comes after this one, "done" = they finished, "tag" = who is
     // it, "tagged" = how long they were it.
     if (m.t === "s" && (m.k === "" || TRACK.test(m.k)) && Array.isArray(m.p) && m.p.length === 7 && m.p.every(num)) { const moved = p.k !== m.k; p.k = m.k; p.p = m.p; p.seen = p.at; if (moved) on.players(); }
-    else if (m.t === "go" && typeof m.k === "string" && TRACK.test(m.k)) { for (const q of peers.values()) if (q.k !== m.k) q.time = null; p.time = null; on.go(m.k); }
+    else if (m.t === "go" && typeof m.k === "string" && TRACK.test(m.k)) { for (const q of peers.values()) q.time = null; on.go(m.k); }
+    else if (m.t === "next" && typeof m.k === "string" && TRACK.test(m.k)) on.next(p, m.k);
     else if (m.t === "done" && typeof m.k === "string" && TRACK.test(m.k) && num(m.time) && m.time > 5) { p.time = m.time; p.timeOn = m.k; p.counted = false; on.done(p); }
     else if (m.t === "tag" && OPEN.test(m.k) && whole(m.r, 1e9) && whole(m.n, 9999) && (m.it === id || peers.has(m.it)) && num(m.left) && m.left >= 0 && m.left < 1000) on.tag(p, { k: m.k, r: m.r, n: m.n, it: m.it, left: m.left, go: m.go === true });
     else if (m.t === "tagged" && whole(m.r, 1e9) && num(m.secs) && m.secs >= 0) on.tagged(p, { r: m.r, secs: m.secs, late: m.late === true });
@@ -97,8 +98,9 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
   }, 40);
 
   return {
-    code, id, peers, leave,
+    code, id, since, peers, leave,
     go(k) { for (const p of peers.values()) p.time = null; send({ t: "go", k }); },
+    next(k) { send({ t: "next", k }); },
     say(n) { send({ t: "say", n }); },
     tell(message) { send(message); },                      // a message about a game of tag
     done(k, time) { send({ t: "done", k, time }); },

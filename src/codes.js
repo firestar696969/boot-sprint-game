@@ -8,7 +8,7 @@ export const readCode = text => /^(?:.*#room=)?([A-HJ-NP-Z2-9]{6})$/i.exec(Strin
 
 // The ready-made messages friends can send each other. Only the number of the line is sent, so nobody
 // can type anything to anyone. Add new ones at the end.
-export const LINES = ["👋 Hello!", "👍 Good race!", "🔥 Nice drift!", "🔁 Again?", "😅 Oops!"];
+export const LINES = ["👋 Hello!", "👍 Good race!", "🔥 Nice drift!", "🔁 Again?", "😅 Oops!", "✅ Ready!", "⏳ Wait for me!", "👉 You pick!"];
 
 // The only shapes a race track's id can have: a date, a permanent track (with m for mirrored and
 // s for a storm or n for night), a practice code, or a track somebody built from pieces (pieces.js).

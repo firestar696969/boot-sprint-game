@@ -353,6 +353,7 @@ export function repaint(car, colour, pattern = "Plain", second = 0xffffff) {
 }
 
 export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
+  const boss = kind === "Admin"; if (boss) kind = "Arrow";   // the admin car (admin.js) is an Arrow with a golden crown
   const style = BODIES[kind], shapes = shapeCache[kind] ||= buildShapes(kind);
   const car = new THREE.Group(), body = new THREE.Group(), size = style.size || 1; car.add(body);
   const shell = new THREE.Group(); shell.position.y = style.lift; shell.scale.setScalar(size); body.add(shell);   // the body, at its ride height
@@ -385,6 +386,13 @@ export function makeCar(paint = 0xeef1f5, ghost = false, kind = "Comet") {
   }
   // A soft red halo behind the tail light while braking (also shows without the glow effect).
   const halo = new THREE.Sprite(glowTail.clone()); halo.position.set(0, shapes.lamp, TAIL - .12); halo.scale.set(2.6, .7, 1); halo.visible = false; shell.add(halo);
+
+  if (boss) {                                                // five points and a band, in gold, on the roof
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc93c, metalness: .9, roughness: .25, emissive: 0x7a4b00, emissiveIntensity: .6 }), crown = new THREE.Group();
+    crown.add(new THREE.Mesh(new THREE.CylinderGeometry(.34, .3, .16, 15, 1, true), gold)); gold.side = THREE.DoubleSide;
+    for (let k = 0; k < 5; k++) { const p = new THREE.Mesh(new THREE.ConeGeometry(.11, .3, 6), gold), a = k / 5 * Math.PI * 2; p.position.set(Math.sin(a) * .31, .2, Math.cos(a) * .31); crown.add(p); }
+    crown.position.set(0, 1.36, -.35); shell.add(crown);
+  }
 
   if (ghost) {
     const see = new THREE.MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: .22, depthWrite: false });

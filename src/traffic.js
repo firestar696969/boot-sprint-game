@@ -119,10 +119,12 @@ export function makeTraffic(world, map, rivals) {
     for (const o of [...all, { x: P.x, z: P.z, v: speed, h: P.h, me: true }]) {
       if (o === c || o.size < .5) continue;
       const dx = o.x - c.x, dz = o.z - c.z, ahead = dx * sin + dz * cos; if (ahead < 0 || ahead > SEE || Math.abs(dx * cos - dz * sin) > 2.3) continue;
-      const same = Math.cos(turnTo(c.h, o.h)); if (!o.me && same < .4) continue;        // crossing or oncoming: they sort it out
-      v = Math.min(v, Math.max(0, o.v * same) + Math.max(0, ahead - 8) * .9); if (o.me && ahead < 12 && speed < 3) blocked = true;
+      const same = Math.cos(turnTo(c.h, o.h)); if (!o.me && same < .4) continue;        // crossing or oncoming: see yields()
+      // Keep up with the car in front, 8 metres behind it. Closer than that, go slower than it does, or two cars that
+      // joined a road at the same moment would stay inside each other.
+      v = Math.min(v, Math.max(0, o.v * same) * (o.me ? 1 : clamp(ahead / 8, .25, 1)) + Math.max(0, ahead - 8) * .9); if (o.me && ahead < 12 && speed < 3) blocked = true;
     }
-    c.blocked = blocked; return givesWay(c, P, speed) ? 0 : v;
+    c.blocked = blocked; return givesWay(c, P, speed) || yields(c) ? 0 : v;
   }
   // Look before crossing: would you and this car meet in the next two seconds? A car that is already
   // in your way keeps going, because stopping there would be worse.
@@ -131,6 +133,19 @@ export function makeTraffic(world, map, rivals) {
     const dx = c.x - P.x, dz = c.z - P.z, aside = Math.abs(dx * P.vz - dz * P.vx) / speed; if (aside < 4.2) return false;
     const pace = Math.max(c.v, 7), sin = Math.sin(c.h) * pace, cos = Math.cos(c.h) * pace;
     for (let t = .1; t < 2.1; t += .1) if (Math.hypot(dx + (sin - P.vx) * t, dz + (cos - P.vz) * t) < 6.5) return true;
+    return false;
+  }
+
+  // The same between two cars at a crossing. The one later in the list waits, so they never both wait for each other.
+  function yields(c) {
+    const sin = Math.sin(c.h), cos = Math.cos(c.h), pace = Math.max(c.v, 7);
+    for (const o of all) {
+      if (o === c) return false;
+      const dx = o.x - c.x, dz = o.z - c.z; if (o.size < .5 || o.v < 1 || Math.abs(dx) > 50 || Math.abs(dz) > 50 || dx * sin + dz * cos < 0) continue;
+      const same = Math.cos(turnTo(c.h, o.h)); if (same > .75 || same < -.9) continue;                    // same road: handled above, or passing by in the other lane
+      const ox = Math.sin(o.h), oz = Math.cos(o.h); if (Math.abs(dx * oz - dz * ox) < 3.4) continue;      // already in its way: get out of there
+      for (let t = .2; t < 2; t += .2) if (Math.hypot(dx + (ox * o.v - sin * pace) * t, dz + (oz * o.v - cos * pace) * t) < 4.5) return true;
+    }
     return false;
   }
 

@@ -2,6 +2,17 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Drifts you balance, calmer bends, easier rooms
+
+- Drifting is heavier, and no longer set to one angle. You balance it: steer in to slide wider, steer the other way to slide less, lift off to come back sooner. Too little and the tyres grip again. Too much and the car spins.
+- A bar below the car shows how wide you slide: grey, green, amber, red. The driving lesson has a new step for it.
+- The sharpest bends are wider on every track. The tightest was 41 metres round and is now 55.
+- Road barriers stand where you see them coming, not behind a jump or in the way out of a tight bend.
+- Sunset Lake: three trees stood on the road, and are gone from it. In all open maps, cars keep their distance and wait for each other at crossings instead of driving through one another.
+- Playing with friends: anyone can pick the next track from the results, and everyone goes along. The room has clearer words, a list of who is there and who is still racing, a different colour for each player, and wins counted per room.
+- The privacy page says exactly what friends receive, and that the game uses your device's own fonts.
+- Because the tracks are quicker, best times start fresh and the medal times are a little lower. Medals, cars, badges and drift scores stay.
+
 ## 2026-12-31: Better boosts on every map
 
 - Every boost on every track has a better place: on firm road, on a straight or at the way out of a bend, and never next to a barrier or on loose ground.

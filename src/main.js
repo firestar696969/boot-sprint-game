@@ -12,6 +12,7 @@
  *   photo.js    saving a photo of the game
  *   drive.js    how a car drives: weight, tyres, engine and gears
  *   garage.js   how each car handles and how to unlock it
+ *   admin.js    the secret admin car, for the owner to play alone with
  *   records.js  daily goals, badges and everything that is counted
  *   tach.js     the speedometer dial
  *   rivals.js   the three rival drivers and medal times
@@ -77,6 +78,7 @@ import { makeReplay, tapeRow, SHOTS } from "./replay.js";
 import { savePhoto } from "./photo.js";
 import { ACTIONS, actionOf, bind, resetKeys, readLayout, keyNames } from "./keys.js";
 import { packSave, loadSave, freshTimes } from "./save.js";
+import { adminOn, adminKnown, isPhrase, setAdmin } from "./admin.js";
 import { add, most, rest, save as saveCounts, drop as dropCounts, total, goals, newlyDone, stars, badges, newBadges, tidy } from "./records.js";
 import { makeEffects } from "./effects.js";
 import { makeMap } from "./minimap.js";
@@ -94,7 +96,7 @@ import { makePad, moveFocus, rumble } from "./pad.js";
 import { inMiles, useMiles, speedUnit, speedNumber, speedText, farText, nearText, weightText } from "./units.js";
 import { sunOf, wind } from "./look.js";
 import { makeGraphics, SWITCHES } from "./graphics.js";
-import { drive, newDrive, NITRO_TOP, G } from "./drive.js";
+import { drive, newDrive, NITRO_TOP, SPUN, G } from "./drive.js";
 
 /* ---------- the driving "feel": change these numbers to tune the car ---------- */
 // How the car itself moves is in drive.js, and what each car is made of in garage.js. This is what the game adds on top.
@@ -142,7 +144,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 /* ---------- what is happening right now ---------- */
 const map = makeMap($("#map")), tach = makeTach($("#tach"));
 // The car you drive. A car that is not unlocked yet cannot be picked.
-let model = CARS[store.get("car")] && unlocked(store.get("car")) ? store.get("car") : "Comet";
+let model = adminOn ? "Admin" : CARS[store.get("car")] && unlocked(store.get("car")) ? store.get("car") : "Comet";
 let car = makeCar(0xffffff, false, model); car.rotation.order = "YXZ"; const ghost = makeCar(0xffffff, true); scene.add(car, ghost);
 const rivals = makeRivals(scene), fx = makeEffects(scene, camera);
 // The colour of your car. Picked on the title screen and remembered on this device.
@@ -215,7 +217,7 @@ let splitT = 0;                                          // how long the split t
 const say = (t, s = 1.4) => { $("#msg").textContent = t; msgT = s; };
 // Best times and ghosts are saved under a new name whenever the driving rules change, because
 // times set under the old rules would not be a fair race. The old ones are cleared away.
-const bestKey = id => "best6." + id;
+const bestKey = id => "best7." + id;
 freshTimes();
 const rearWheels = [-1.05, 1.05];   // how far each rear wheel sits to the side of the car
 
@@ -258,7 +260,7 @@ function place(i) {
     // latch = which way it goes, loose = time since you stopped steering that way
     nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, scrape: 0, punch: 0, rub: 0,
     // latG / longG = the sideways and forward forces felt; the rest is explained in drive.js
-    latG: 0, longG: 0, flair: 0, ease: 0, pride: 0, knocks: 0, weary: 0, rested: true, side: 0, carve: 0, worth: 0, ...newDrive(CARS[model]) };
+    latG: 0, longG: 0, flair: 0, ease: 0, pride: 0, knocks: 0, weary: 0, rested: true, spun: 0, side: 0, carve: 0, worth: 0, ...newDrive(CARS[model]) };
   for (const k in sus) sus[k] = 0; slope = 0;
   camPos.set(P.x - s.t.x * 9, P.y + 4.2, P.z - s.t.z * 9);
   camYaw = P.h; camSpin = 0; camH = P.y; camHV = camSide = camSideV = surge = 0;
@@ -471,6 +473,7 @@ function roamStep(dt, gas) {
 /* ---------- physics and race rules (runs 120 times a second) ---------- */
 // The controls, the drift rules and the road under the wheels, handed to drive.js, which moves the car.
 function steerAndPush(dt, gas, fwd) {
+  if (CARS[model].boss) P.nitro = 1;                       // the admin car
   const { S, biome, roam } = track, s = S[P.i], mine = CARS[model], boosting = P.boost > 0, towed = P.draft > .3;
   // want = which way the player steers (1 full left, -1 full right), way = just the direction.
   let want = clamp((keys.left ? 1 : 0) - (keys.right ? 1 : 0) + (keys.axis || 0), -1, 1); const way = Math.abs(want) > .2 ? Math.sign(want) : 0;
@@ -478,8 +481,10 @@ function steerAndPush(dt, gas, fwd) {
     P.steer += (want - P.steer) * Math.min(1, dt * 6); P.yaw += (P.steer * .6 - P.yaw) * Math.min(1, dt * 5); P.h += P.yaw * dt; P.lead = P.spin = P.wide = 0;
     P.rpm += ((gas ? 1 : .3) - P.rpm) * Math.min(1, dt * 4); P.load += (.5 - P.load) * Math.min(1, dt * 12); swagger(dt, 0); return;
   }
-  // Drift: tap Space while steering, which pulls the handbrake until the tail is out (PULL seconds at most). The rear lets go bit by bit (drive.js), and it keeps sliding for as long as you
-  // steer into it on the gas. Holding Space pulls it again each time the tail comes back, to swing from side to side.
+  if (P.spun > 0) return spinRound(dt, s, roam);            // the tail has overtaken the nose: nothing to do but wait
+  // Drift: tap Space while steering, which pulls the handbrake until the tail is out (PULL seconds at most). The rear lets go bit by bit (drive.js),
+  // and from then on the angle is yours to balance: steer in to open it, the other way to close it, lift off the gas to close it faster.
+  // Too little and the tyres grip again, too much and the car spins. Holding Space pulls it again each time the tail comes back, to swing from side to side.
   // Swinging from side to side over and over wears the tyres' hold out: after a few quick swings the drift ends, and they need a moment before the next.
   // Linking real bends is slower than that, so it is always allowed.
   P.weary = Math.max(0, P.weary - dt * .5);
@@ -505,9 +510,9 @@ function steerAndPush(dt, gas, fwd) {
     if (fwd < 12) endDrift(false); else if (P.loose > (keys.drift ? .5 : .22)) endDrift(true);
   }
   if (P.drifting && Math.abs(P.lead) > .1) {                // only real sliding counts, and only when it takes you round something
-    const rate = dt * clamp(Math.abs(P.lead) / .26, .5, 1.3) * P.worth, was = P.charge;
+    const rate = dt * slideWorth(Math.abs(P.lead)) * P.worth, was = P.charge;
     P.charge += rate; P.nitro = Math.min(1, P.nitro + rate * TUNE.fill * mine.fill);
-    if (was < TUNE.longDrift && P.charge >= TUNE.longDrift) beep(990, .09, .05);   // boost is ready
+    if (was < TUNE.longDrift && P.charge >= TUNE.longDrift) { beep(990, .09, .05); coach.learn("balance"); }   // boost is ready
   }
   // Steering help (a setting): stops you turning across the road by accident. The further the nose
   // already points off the road ahead, the less more steering that way does. It never steers for you.
@@ -533,9 +538,25 @@ function steerAndPush(dt, gas, fwd) {
     grip: loose * (biome.slick || 1), drag: s.patch && biome.patchName !== "ice" && !boosting ? .09 : 0,
     slope: roam ? 0 : (S[Math.min(track.n, P.i + 2)].pos.y - s.pos.y) / 4 * Math.sign(s.t.x * Math.sin(P.h) + s.t.z * Math.cos(P.h)), bank: roam ? 0 : -(s.bank || 0) * 20
   }, dt);
-  // Never let a slide swing the nose more than about 60 degrees off the road.
-  const askew = roam ? 0 : turnTo(Math.atan2(s.t.x, s.t.z), P.h);
-  if (help && P.drifting && Math.abs(askew) > 1.05 && Math.sign(P.yaw) === Math.sign(askew)) P.yaw *= 1 - Math.min(1, dt * 14);
+  if (P.drifting && Math.abs(P.lead) > SPUN) mine.boss ? endDrift(false) : spinOut();
+}
+// What a drift angle earns (radians). A shallow slide earns little, GOOD is the best part, and a far too wide one less again. The gauge on screen shows the same.
+const GOOD = [.28, .72];
+const slideWorth = angle => angle < GOOD[0] ? lerp(.3, 1.3, clamp((angle - .1) / (GOOD[0] - .1), 0, 1)) : lerp(1.3, .4, clamp((angle - GOOD[1]) / .25, 0, 1));
+// Too much angle: the car goes round once, loses a good part of its speed, and ends up facing the way it is moving, so you can drive on.
+const SPIN_TIME = 1.15;
+function spinOut() {
+  const from = P.lead; endDrift(false); P.boost = 0; P.spun = SPIN_TIME; P.spinFrom = from; P.rested = false; P.weary = 1;
+  loseChain(); say("SPUN OUT", 1.2); shake = Math.max(shake, .3); thump("crash", .35); buzz([40, 30, 60]);
+}
+// While it goes round. spinFrom = the angle it began with (its sign says which way round).
+function spinRound(dt, s, roam) {
+  P.spun = Math.max(0, P.spun - dt); const speed = Math.hypot(P.vx, P.vz), keep = speed > 12 ? Math.exp(-dt * .75) : 1; let course = Math.atan2(P.vx, P.vz);
+  if (!roam) course += clamp(turnTo(course, Math.atan2(s.t.x, s.t.z)), -1.1 * dt, 1.1 * dt);      // it slides on along the road, not straight into the rail
+  P.vx = Math.sin(course) * speed * keep; P.vz = Math.cos(course) * speed * keep;
+  const done = 1 - P.spun / SPIN_TIME, ease = Math.sin(done * Math.PI / 2), way = Math.sign(P.spinFrom);
+  P.h = course + way * lerp(Math.abs(P.spinFrom), Math.PI * 2, ease); if (!P.spun) P.h = course;
+  Object.assign(P, { yaw: 0, steer: 0, wheel: 0, lead: 0, out: 0, slack: 0, felt: -speed * .75, feltSide: 0, bend: 0, spin: P.spun ? 1 : 0, rpm: .5 }); swagger(dt, 0);
 }
 // The car is drawn a little further round than it really is in a drift. flair = that extra angle. It always moves smoothly, so the picture never jumps.
 const swagger = (dt, to) => { P.flair += (to - P.flair) * Math.min(1, dt * 12); };
@@ -648,6 +669,7 @@ function step(dt) {
     const d = Math.hypot(hz.x - P.x, hz.z - P.z), level = P.y - hz.y < 1.6;
     if (!hz.hit && level && d < 2.3) {                       // a crash costs speed, but not the race
       hz.hit = true; hz.fly = { x: P.vx * .7, y: 9, z: P.vz * .7 }; hits.push({ at: clock, hz, fly: { ...hz.fly } });
+      if (CARS[model].boss) { crunch(3); continue; }          // the admin car just knocks it away
       const keep = barge(CARS[model]); P.pride = Math.hypot(P.vx, P.vz); P.vx *= keep; P.vz *= keep; P.hurt = 1; P.boost = 0; endDrift(false); shake = .6; run.crashes++; say("CRASH!"); thump("barrier", .9); buzz(60); loseChain();
     } else if (!hz.hit && !hz.passed && P.i > hz.i) {
       hz.passed = true;
@@ -688,7 +710,7 @@ function step(dt) {
   // Checkpoints, with the time difference against your best.
   if (lesson) {
     if (bi >= track.cps[cpNext]) lastCp = track.cps[cpNext++];
-    lesson.update(dt, { speed: Math.hypot(P.vx, P.vz), steer: P.steer, drifting: P.drifting, braking: keys.brake && Math.hypot(P.vx, P.vz) > 6 }, P, { touch, auto, pad: padOn });
+    lesson.update(dt, { speed: Math.hypot(P.vx, P.vz), steer: P.steer, drifting: P.drifting, green: P.drifting && Math.abs(P.lead) > GOOD[0] && Math.abs(P.lead) < GOOD[1], braking: keys.brake && Math.hypot(P.vx, P.vz) > 6 }, P, { touch, auto, pad: padOn });
     if (state !== "race") return;                          // that was the last step
   } else if (cpNext < track.cps.length && bi >= track.cps[cpNext]) {
     if (slides) { lastCp = track.cps[cpNext++]; splits.push(clock); chime(); return; }
@@ -1073,28 +1095,74 @@ function nameOf(f) {
   const plain = p => `${p.paint} ${p.car}`, same = room ? [{ id: room.id, paint, car: model }, ...room.peers.values()].filter(p => plain(p) === plain(f)).map(p => p.id).sort() : [];
   return plain(f) + (same.length > 1 ? ` ${same.indexOf(f.id) + 1}` : "");
 }
-// The list of who is in the room, and their times on the results screen.
+// What a track or open map is called, with its picture, such as "🌋 Magma Rush, night".
+const MAP_NAMES = { roam: "🌲 Three Lands", "roam-isles": "🌋 Ember Isles", "roam-frontier": "🛸 Far Frontier", "roam-lake": "🌅 Sunset Lake" };
+const labelOf = id => { if (MAP_NAMES[id]) return MAP_NAMES[id]; const d = describe(id); return `${BIOMES[d.place].emoji} ${d.name}${extrasOf({ mirror: d.mirror, biome: lookOf(d) })}`; };
+// Has this friend finished the track they are on? And who is still racing (friends, and perhaps you)?
+const through = f => f.time && f.timeOn === f.k, racing = f => f.k && !f.k.startsWith("roam") && !through(f);
+const stillRacing = () => !room ? [] : [...(!track.roam && (state === "race" || state === "paused") ? ["you"] : []), ...[...room.peers.values()].filter(racing).map(nameOf)];
+// The list of who is in the room, and what each of them is doing.
 function listFriends() {
-  const me = document.createElement("li"); me.textContent = `You: ${nameOf({ id: room?.id, paint, car: model })}`;
-  const busy = room && [...room.peers.values()].find(f => f.k); $("#mpFollow").hidden = !busy; $("#mpWins").textContent = winLine();
-  if (busy) $("#mpFollow").textContent = busy.k.startsWith("roam") ? "Join them in the open map" : "Race the track they are on";
-  $("#mpList").replaceChildren(me, ...(room ? [...room.peers.values()].map(f => { const li = document.createElement("li"); li.textContent = `Friend: ${nameOf(f)}`; return li; }) : []));
+  const row = (name, colour, doing) => { const li = document.createElement("li"), dot = document.createElement("i"), small = document.createElement("small"); dot.style.background = RIBBON[colour]; small.textContent = doing; li.append(dot, name + " ", small); return li; };
+  const all = room ? [...room.peers.values()] : [], busy = all.find(f => f.k); $("#mpFollow").hidden = !busy; $("#mpWins").textContent = winLine();
+  if (busy) $("#mpFollow").textContent = `Join ${nameOf(busy)} on ${labelOf(busy.k)}`;
+  $("#mpList").replaceChildren(row(nameOf({ id: room?.id, paint, car: model }), paint, "That's you"), ...all.map(f => row(nameOf(f), f.paint, !f.k ? "Here" : f.k.startsWith("roam") ? `Exploring ${labelOf(f.k)}` : `${through(f) ? "Finished" : "Racing"} ${labelOf(f.k)}`)));
+  // The start screen shows the way back to the room, and "Menu" buttons lead there as well.
+  const [b, small] = $("#mpOpen").children; b.textContent = room ? "Your room" : "Play with friends"; small.textContent = room ? `${room.code}, ${all.length + 1} ${all.length ? "players" : "player"}` : "One screen or online";
+  for (const e of document.querySelectorAll(".home")) e.textContent = room ? "Room" : "Menu";
+  showNext();
+}
+// Everybody in the room races the same thing. Whoever picks it starts it for all, unless somebody is still racing: then
+// it waits as "next up", and starts a few seconds after the last one is over the line. nextUp = { id, by }, by = "" for your own pick.
+// Nobody can cut a race short at once: "Don't wait" only shows up after PATIENCE, for when a friend has walked away.
+let nextUp = null, nextT = 0;
+const PATIENCE = 30000;                                     // milliseconds
+const forgetNext = () => { nextUp = null; clearTimeout(nextT); nextT = 0; };
+function goTogether(id) { forgetNext(); room?.go(id); start(id); }
+function together(id) {
+  if (!stillRacing().length) return goTogether(id);
+  clearTimeout(nextT); nextT = 0; nextUp = { id, by: "", at: performance.now() }; room.next(id); showNext(); setTimeout(showNext, PATIENCE + 100); toast(`Next up: ${labelOf(id)}`); backFrom();
+}
+function showNext() {
+  const wait = stillRacing(), ready = nextUp && !wait.length;
+  for (const e of [$("#mpNext"), $("#resNext")]) {
+    e.hidden = !nextUp; if (!nextUp) continue;
+    const go = document.createElement("button"); go.type = "button"; go.textContent = ready ? "Start now" : "Don't wait"; go.hidden = !ready && performance.now() - nextUp.at < PATIENCE; go.onclick = () => goTogether(nextUp.id);
+    e.replaceChildren(`${nextUp.by ? `${nextUp.by} picked` : "Next up:"} ${labelOf(nextUp.id)}. ${ready ? "Starting in a moment." : `It starts when ${wait.join(" and ")} ${wait.length > 1 || wait[0] === "you" ? "finish" : "finishes"}.`} `, go);
+  }
+  // Only the one who picked sends the start, so it can't happen twice.
+  if (ready && !nextUp.by && !nextT) nextT = setTimeout(() => { nextT = 0; if (nextUp && !nextUp.by && !stillRacing().length) goTogether(nextUp.id); }, 5000);
+}
+// Where "Back" and "Menu" lead when you are in a room: the results or pause screen you came from, or the room itself.
+function backFrom(home = false) {
+  if (!home && (state === "done" || state === "paused")) return show(state === "done" ? "results" : "pause");
+  if (state !== "menu") goMenu(); show("mp"); roomScreen();
 }
 // Wins in this room so far, such as "Wins: you 2, Red Comet 1". Kept only until you leave.
-let wins = {}, scored = 0, raceNo = 0;
-const winLine = () => room && Object.keys(wins).length ? `Wins so far: you: ${wins.me || 0}${[...room.peers.values()].map(f => `, ${nameOf(f)}: ${wins[f.id] || 0}`).join("")}` : "";
-// Friends' finishing times on the results screen.
+let wins = {}, scored = 0, raceNo = 0, played = 0;            // played = races that counted in this room
+const winLine = () => room && Object.keys(wins).length ? `${played ? `After ${played} ${played === 1 ? "race" : "races"}, wins` : "Wins"}: you: ${wins.me || 0}${[...room.peers.values()].map(f => `, ${nameOf(f)}: ${wins[f.id] || 0}`).join("")}` : "";
+// Everyone's times on the results screen, the quickest first, then whoever is still driving.
 function friendTimes() {
-  const list = room && !track.roam ? [...room.peers.values()].filter(f => f.time && f.timeOn === track.id) : [];
-  $("#resFriends").hidden = !list.length;
+  const here = room && !track.roam && state === "done" ? [...room.peers.values()].filter(f => f.k === track.id || f.timeOn === track.id) : [], list = here.filter(f => f.time && f.timeOn === track.id);
   // One win for whoever was fastest, once everyone still on this track has finished.
-  const still = room && !track.roam && state === "done" ? friendsHere().some(f => !(f.time && f.timeOn === track.id)) : true;
+  const still = here.length ? friendsHere().some(f => !(f.time && f.timeOn === track.id)) : true, mine = +clock.toFixed(2);
   if (!still && list.length && scored !== raceNo && !list.some(f => f.counted)) {     // (an old time is not counted twice)
-    scored = raceNo; for (const f of list) f.counted = true; const first = [...list].sort((a, b) => a.time - b.time)[0], who = first.time < +clock.toFixed(2) ? first.id : "me"; wins[who] = (wins[who] || 0) + 1;
+    scored = raceNo; played++; for (const f of list) f.counted = true; const first = [...list].sort((a, b) => a.time - b.time)[0], who = first.time < mine ? first.id : "me"; wins[who] = (wins[who] || 0) + 1;
   }
+  if (here.length) {                                       // the place among friends can still change, and a medal is only about your time
+    const medal = rivals.find(r => mine <= r.finishTime)?.medal;
+    $("#resTitle").textContent = `${ordinal(1 + list.filter(f => f.time < mine).length)} place${still ? " so far" : ""}`; $("#resMedal").textContent = medal ? `${medal} medal for your time` : "";
+  }
+  $("#resMedal").hidden = !here.length;
   $("#resWins").textContent = winLine(); for (const e of document.querySelectorAll("#results .lines")) e.hidden = !room;
-  $("#resFriends").replaceChildren(...list.map(f => { const li = document.createElement("li"); li.textContent = `${nameOf(f)}: ${fmt(f.time)}`; return li; }));
+  $("#nextPick").hidden = !room; $("#watch").hidden = !!room; $("#again").classList.toggle("primary", !room);
+  const row = (name, time, you) => { const li = document.createElement("li"), b = document.createElement("b"); b.textContent = time; if (you) li.className = "you"; li.append(name + " ", b); return li; };
+  $("#resFriends").hidden = !here.length;
+  $("#resFriends").replaceChildren(...[["You", mine, true], ...list.map(f => [nameOf(f), f.time])].sort((a, b) => a[1] - b[1]).map(([name, time, you]) => row(name, fmt(time), you)),
+    ...here.filter(f => !list.includes(f)).map(f => row(nameOf(f), f.p ? `still racing, ${Math.round(clamp((f.p[6] - track.start) / (track.finish - track.start), 0, .99) * 100)}%` : "still racing")));
+  showNext();
 }
+setInterval(() => { if (room && state === "done" && stillRacing().length) friendTimes(); }, 1000);      // how far they are, while you wait
 // What friends are told about your car.
 const myState = (q = parked?.car || P) => ({ k: state === "menu" || !q ? "" : track.id, p: q ? [q.x, q.y, q.z, heading(q), q.vx, q.vz, q.i].map(v => +v.toFixed(2)) : [0, 0, 0, 0, 0, 0, 0] });
 
@@ -1102,15 +1170,25 @@ const myState = (q = parked?.car || P) => ({ k: state === "menu" || !q ? "" : tr
 // "note" replaces the message at the bottom.
 function roomScreen(note) {
   const ready = !!(CONFIG.multiplayer.url && CONFIG.multiplayer.key), old = store.get("mpAge");   // true, false or not asked
-  $("#mpWho").hidden = !ready;
-  $("#mpAge").hidden = !ready || old !== null;
-  $("#mpOut").hidden = !ready || !!room || old !== true; $("#mpIn").hidden = !room; $("#mpHere").hidden = !!room;
+  $("#mpTitle").textContent = room ? "Your room" : "Play with friends"; $("#mpBack").textContent = room ? "Start screen (stay in the room)" : "Back"; $("#mpCount").textContent = room ? `Players: ${room.peers.size + 1} of ${MAX_PLAYERS}` : ""; $("#mpStart").hidden = !!room; $("#mpIn").hidden = !room;
+  $("#mpWho").hidden = !ready || old === false; $("#mpAge").hidden = !ready || old !== null; $("#mpOut").hidden = !ready || old !== true;
   $("#mpRoom").textContent = room ? room.code : "";
   if (note !== undefined) $("#mpNote").textContent = note;
   else if (!ready) $("#mpNote").textContent = "Playing with friends isn't switched on yet.";
-  else if (old === false) $("#mpNote").textContent = "Playing with friends isn't available on this device. You can still race and free roam.";
+  else if (room) { if (online) $("#mpNote").textContent = room.peers.size ? "" : "Send your friends the code or the link. They show up here."; }
+  else if (old === false) $("#mpNote").textContent = "Online play isn't available on this device. You can still take turns on one screen, race and free roam.";
   listFriends();
 }
+// Two cars that look the same can't be told apart. Whoever came later gets a free colour, only while in this room.
+let recoloured = false;
+function standOut() {
+  const all = room ? [...room.peers.values()] : [], twin = all.some(f => f.paint === paint && (f.since < room.since || f.since === room.since && f.id < room.id));
+  if (!twin || recoloured) return;
+  const free = Object.keys(PAINTS).find(name => !cupFor(name) && !all.some(f => f.paint === name)); if (!free) return;
+  recoloured = true; paint = free; wear(); showPaints(); room.change({ paint }); toast(`You are ${free.toLowerCase()} in this room, so everyone looks different`);
+}
+// Back in your own colour after leaving.
+const ownColours = () => { if (!recoloured) return; recoloured = false; const own = store.get("paint"); paint = PAINTS[own] && ownPaint(own) ? own : "White"; wear(); showPaints(); };
 // Join a room, and say what to do when friends arrive, start a race or finish.
 // The networking is a separate file (friends.js), fetched the first time it is needed.
 let netFile = null, asked = 0, online = null;     // online = are we in touch with the room? null until the first time
@@ -1119,30 +1197,34 @@ const loadNet = () => netFile ||= new Promise((done, fail) => {
   s.onload = () => done(window.BootFriends); s.onerror = () => { netFile = null; s.remove(); fail(); };
   document.head.append(s);
 });
+const ALONE = "The admin car is for playing alone. Switch it off in Settings first.";
 async function enterRoom(code) {
   if (store.get("mpAge") !== true) return;               // the age question comes first
+  if (adminOn) return roomScreen(ALONE);
   leaveRoom(); roomScreen("Joining…");
   const mine = ++asked; let net;
   try { net = await loadNet(); } catch { return roomScreen("Can't load the friends part of the game. Check your connection and try again."); }
   if (mine !== asked || room) return;                    // another room was picked, or they left
   room = net.joinRoom(CONFIG.multiplayer, code, { paint, car: model, pattern, second, rims }, { paint: Object.keys(PAINTS), car: Object.keys(CARS), pattern: Object.keys(PATTERNS), second: Object.keys(PAINTS), rims: Object.keys(RIMS) }, myState, {
-    players() { listFriends(); },
-    go(id) { if (!(state === "race" && track.id === id && !track.roam)) start(id); },
-    done() { if (state === "done") friendTimes(); },
+    players() { standOut(); if ($("#mp").classList.contains("on")) roomScreen(); else listFriends(); if (state === "done") friendTimes(); },
+    // Somebody started something for everyone. If two press at the same moment, the second one changes nothing.
+    go(id) { forgetNext(); if (!(state === "race" && track.id === id && !track.roam && clock < 1)) start(id); },
+    next(f, id) { clearTimeout(nextT); nextT = 0; nextUp = { id, by: nameOf(f), at: performance.now() }; setTimeout(showNext, PATIENCE + 100); toast(`${nameOf(f)} picked what's next: ${labelOf(id)}`); beep(740, .1, .05); listFriends(); },
+    done() { listFriends(); if (state === "done") friendTimes(); },
     tag(f, m) { tag.hear(m, f.id, track.roam && state !== "menu" ? track.id : ""); },
     tagged(f, m) { tag.heard(m, f.id); },
     // Someone came, went or sent one of the ready-made messages.
     news(f, what) { toast(`${nameOf(f)} ${what === "in" ? "joined" : what === "out" ? "left" : `says: ${LINES[what]}`}`); beep(what === "out" ? 330 : 740, .1, .05); if (state === "done") friendTimes(); },
     status(word) {
+      const was = online; if (word === "in") online = true; else if (online) online = false;
       if (word === "full") { room = null; roomScreen(`That room is full (${MAX_PLAYERS} players).`); }
-      else roomScreen(word === "in" ? "Send your friends the code or the invite link." : "Can't reach the room. Check your connection. It keeps trying by itself.");
-      if (word === "error" && online) toast("Connection to your friends lost. Trying again…"); else if (word === "in" && online === false) toast("Back with your friends");
-      if (word === "in") online = true; else if (online) online = false;
+      else roomScreen(word === "in" ? undefined : "Can't reach the room. Check your connection. It keeps trying by itself.");
+      if (word === "error" && was) toast("Connection to your friends lost. Trying again…"); else if (word === "in" && was === false) toast("Back with your friends");
     }
   });
   roomScreen("Joining…");
 }
-function leaveRoom() { stopTag(); asked++; online = null; wins = {}; scored = 0; const old = room; room = null; old?.leave(); roomScreen(""); }
+function leaveRoom() { stopTag(); forgetNext(); asked++; online = null; wins = {}; scored = played = 0; const old = room; room = null; old?.leave(); ownColours(); roomScreen(""); }
 
 /* ---------- tag, in the open maps (tag.js), with friends or with the computer drivers (bots.js) ---------- */
 let hunt = 0, beat = 0, bots = null;                     // hunt = the extra top speed of whoever is "it", beat = seconds until the next heartbeat
@@ -1162,6 +1244,7 @@ const tagLine = () => { const s = Math.ceil(tag.left), time = `${Math.floor(s / 
 function startTag(where) {
   const alone = "Nobody else is in your room yet. Tag needs at least one friend, or leave the room to play the rivals.";
   if (room && !room.peers.size) { $("#mpNote").textContent = $("#mapNote").textContent = alone; if (state !== "menu") toast(alone); return; }
+  const busy = stillRacing(); if (room && busy.length) { toast(`Wait until ${busy.join(" and ")} finished racing`); return; }
   audioInit(); tag.begin(typeof where === "string" ? where : track.roam && state !== "menu" ? track.id : "roam", everyone());
 }
 // What the game of tag has to say.
@@ -1266,7 +1349,7 @@ function draw(dt, now) {
   // Skid marks, smoke and sparks while drifting (smoke turns blue, then orange, then pink as
   // the boost charges), dust on loose ground and a thin haze from the exhausts.
   if (live && !P.air && count <= 0) {
-    const pushing = !P.drifting && P.wide > .4 && speed > 14, lit = !P.drifting && P.spin > .3;      // the front tyres sliding wide, or the driven ones spinning
+    const pushing = !P.drifting && P.wide > .4 && speed > 14, lit = !P.drifting && P.spin > .3 || P.spun > 0;      // the front tyres sliding wide, or the driven ones spinning
     const locked = !P.drifting && keys.brake && speed > 14 && P.longG < -G * .7;                   // hard on the brakes
     const angle = Math.abs(turnTo(P.h, Math.atan2(P.vx, P.vz)));                                    // how far sideways the car is: smoke and marks build up with it
     rearWheels.forEach((side, wheel) => {
@@ -1312,7 +1395,7 @@ function draw(dt, now) {
   // about the same size, and everything beside the road rushes past.
   const dist = (8.4 - rush * 1.5 + (boosting && !calm ? 1 : 0)) * tall * far, rise = 3.35 - rush * .6;
   // In a drift the camera looks halfway between where the nose and the movement point.
-  const look = P.h + (speed > 5 ? turnTo(P.h, Math.atan2(P.vx, P.vz)) * .55 * (P.slack || 0) : 0);
+  const look = P.spun > 0 ? Math.atan2(P.vx, P.vz) : P.h + (speed > 5 ? turnTo(P.h, Math.atan2(P.vx, P.vz)) * .55 * (P.slack || 0) : 0);
   // Your head has weight too: the car runs away from the camera when you floor it, and the camera catches up when you brake.
   surge = lerp(surge, calm || state !== "race" || P.air ? 0 : clamp(P.longG / G, -1, .8), Math.min(1, dt * 5));
   if (calm || state !== "race") { camYaw = look; camSpin = 0; }
@@ -1408,6 +1491,9 @@ function draw(dt, now) {
   if (slides && state === "race") { const to = [...DRIFT_MEDALS].reverse().find(([, n]) => n > slides.score); $("#split").textContent = to ? `${to[0]} ${to[1].toLocaleString("en")}` : "Gold!"; $("#split").className = to ? "" : "gain"; }
   if ((gapWait -= dt) <= 0) { gapWait = .2; $("#gap").textContent = state === "race" && count <= 0 && !track.roam ? gapText() : ""; }
   $("#progress").style.width = clamp((P.i - track.start) / (track.finish - track.start), 0, 1) * 100 + "%";
+  // The drift gauge: too little angle on the left, good in the middle, about to spin on the right.
+  const gauge = P.drifting && live && state === "race"; $("#slant").classList.toggle("on", gauge);
+  if (gauge) { const angle = Math.abs(P.lead); $("#slantAt").style.left = clamp(angle / SPUN, 0, 1) * 100 + "%"; $("#slant").dataset.now = angle < GOOD[0] ? "little" : angle < GOOD[1] ? "good" : "much"; }
   // The NITRO tank, and how to use it once there is enough for a press.
   const ready = P.nitro >= SHOT - .001 && state === "race" && count <= 0;
   $("#charge").style.width = P.nitro * 100 + "%";
@@ -1438,7 +1524,7 @@ function draw(dt, now) {
     warned = fast; $("#turn").classList.toggle("brake", fast);
     called = bend; sharply = sharp; const way = (sharp ? "SHARP " : "") + (bend > 0 ? "LEFT" : "RIGHT"); $("#turn").textContent = bend ? (fast ? "BRAKE! " : "") + (bend > 0 ? "◀ " + way : way + " ▶") : "";
   }
-  if (state === "race" && !lesson) coach.update({ counting: count > 0, bend, fast, speed, drifting: P.drifting, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
+  if (state === "race" && !lesson) coach.update({ counting: count > 0, bend, fast, speed, drifting: P.drifting, wide: Math.abs(P.lead) > GOOD[1] + .05, ready: P.charge >= TUNE.longDrift, nitro: ready }); else coach.hide();
   map.draw(P, room ? friendsHere().map(f => ({ x: f.p[0], z: f.p[2], hot: tag.it === f.id, paint: parseInt(RIBBON[f.paint].slice(1), 16) })) : party ? [...partyCars].filter(([, c]) => c.visible).map(([seat, c]) => ({ x: c.position.x, z: c.position.z, paint: parseInt(RIBBON[seat].slice(1), 16) })) : bots ? bots.all.map(b => ({ x: b.x, z: b.z, paint: b.rival.paint, hot: tag.it === b.id })) : track.roam ? track.traffic.dots : rivals, PAINTS[party ? seatNow(party) || paint : paint]);
   // How loud the tyres squeal: more the further sideways the car is.
   // Before they let go they already sing a little: when they spin, push wide or brake at their limit.
@@ -1497,7 +1583,7 @@ function titleLines() {
 }
 // Back to the title screen, with the track sitting behind the menu. Pause and resume below.
 function goMenu() { stopTag(); cutFilm(); saveCounts(); state = "menu"; cup = null; marathon = knock = slides = null; warnings.hide(); endParty(); setLesson(false); podium.hide(); load(challenge?.id || today()); place(track.start - 3); clock = 0; fx.clear(); lineUp(rivals, track); resetHazards(); confetti = 0; show("title"); }
-const pause = () => { if (state !== "race") return; saveCounts(); state = "paused"; for (const k in keys) keys[k] = false; $("#tagGo").hidden = !track.roam || (tag.on && !!room); $("#tagGo").textContent = tag.on ? "New game of tag" : "Play tag"; $("#restart").hidden = tag.on; $("#events").classList.toggle("off", tag.on); show("pause"); };   // (false counts as 0 for "axis")
+const pause = () => { if (state !== "race") return; saveCounts(); state = "paused"; for (const k in keys) keys[k] = false; $("#tagGo").hidden = !track.roam || (tag.on && !!room); $("#pausePick").hidden = !room; $("#tagGo").textContent = tag.on ? "New game of tag" : "Play tag"; $("#restart").hidden = tag.on; $("#events").classList.toggle("off", tag.on); show("pause"); };   // (false counts as 0 for "axis")
 const resume = () => { if (state === "paused") { state = "race"; show(null); } };
 
 // Put the game's name in the browser tab and on screen.
@@ -1619,9 +1705,12 @@ showTime();
 // Both maps can be explored, or used for a game of tag (against the computer, or with the room you are in).
 let tagNext = false;
 const MAP_NOTES = [$("#mapNote").textContent, 'One car is "it" and has to touch another. After two minutes, whoever was it for the shortest time wins. Alone you play the three rivals, in a private room you play your friends.'];
-for (const [button, yes] of [["#toExplore", false], ["#toTag", true]]) $(button).onclick = () => { tagNext = yes; $("#toExplore").ariaPressed = String(!yes); $("#toTag").ariaPressed = String(yes); $("#mapNote").textContent = MAP_NOTES[+yes]; };
-for (const [button, id] of [["#roam", "roam"], ["#isles", "roam-isles"], ["#frontier", "roam-frontier"], ["#lakeside", "roam-lake"]]) $(button).onclick = () => tagNext ? startTag(id) : start(id);
-$("#tourOpen").onclick = () => { showTour(); show("tour"); };
+const mapsFor = yes => { tagNext = yes; $("#toExplore").ariaPressed = String(!yes); $("#toTag").ariaPressed = String(yes); $("#mapNote").textContent = MAP_NOTES[+yes]; };
+for (const [button, yes] of [["#toExplore", false], ["#toTag", true], ["#mpRoam", false], ["#mpTag", true]]) $(button).onclick = () => { mapsFor(yes); if (button.startsWith("#mp")) show("maps"); };
+for (const [button, id] of [["#roam", "roam"], ["#isles", "roam-isles"], ["#frontier", "roam-frontier"], ["#lakeside", "roam-lake"]]) $(button).onclick = () => tagNext ? startTag(id) : together(id);
+for (const b of ["#tourOpen", "#mpRace", "#nextPick", "#pausePick"]) $(b).onclick = () => { showTour(); show("tour"); };
+$("#quickAny").onclick = () => { let id; do id = `tour-${1 + Math.floor(Math.random() * TOUR.length)}${version()}`; while (id === track.id); together(id); };
+$("#quickToday").onclick = () => together(today());
 $("#podDone").onclick = () => { goMenu(); showCups(); show("cups"); };
 $("#garageOpen").onclick = () => show("garage");
 $("#endlessOpen").onclick = () => {
@@ -1643,7 +1732,7 @@ function showRecords() {
   const got = badges(); $("#badgeCount").textContent = `Badges: ${got.filter(b => b.won).length} of ${got.length}`;
   $("#badges").replaceChildren(...got.map(b => { const li = el("li", "", b.won ? "won" : ""); li.append(el("i", b.icon), el("b", b.name), el("small", b.how + (b.won ? "" : b.far)), el("small", b.won ? "Earned" : "Not yet", "sr")); return li; }));
   // Best runs: the permanent tracks in order, then the daily ones, newest first.
-  const ids = store.names().filter(k => /^best6\.(tour-|\d{4}-)/.test(k)).map(k => k.slice(6)), won = tourMedals();
+  const ids = store.names().filter(k => /^best7\.(tour-|\d{4}-)/.test(k)).map(k => k.slice(6)), won = tourMedals();
   const order = [...ids.filter(id => id[0] === "t").sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)) || a.length - b.length), ...ids.filter(id => id[0] !== "t").sort().reverse().slice(0, 14)];
   $("#bestNone").hidden = !!order.length;
   $("#bestRuns").replaceChildren(...order.map(id => {
@@ -1664,18 +1753,22 @@ $("#slideGo").onclick = $("#overTracks").onclick = () => { if (room) leaveRoom()
 for (const [button, s] of [["#tourNight", "n"], ["#tourStorm", "s"]]) $(button).onclick = () => { weather = weather === s ? "" : s; showTour(); };
 function showTour() {
   if (room) sliding = false;
+  $("#tourTitle").textContent = room ? "Pick a track for everyone" : "All tracks"; $("#tourQuick").hidden = !room;
   $("#tourDrift").hidden = !!room; $("#tourDrift").ariaPressed = String(sliding);
   const scores = driftBests(), all = sliding ? Object.fromEntries(Object.entries(scores).map(([id, s]) => [id, rankOf(driftMedal(s))])) : tourMedals(), won = Object.fromEntries(TOUR.map((_, k) => `tour-${k + 1}${version()}`).filter(id => all[id]).map(id => [id, all[id]]));
   $("#tourMirror").ariaPressed = String(mirrored); $("#tourNight").ariaPressed = String(weather === "n"); $("#tourStorm").ariaPressed = String(weather === "s");
   $("#tourCount").textContent = `Medals on ${Object.keys(won).length} of ${TOUR.length} tracks, ${Object.values(won).filter(r => r === 3).length} of them gold.${sliding ? ` Drive alone and slide for points: ${[...DRIFT_MEDALS].reverse().map(([name, n]) => `${name.toLowerCase()} ${n.toLocaleString("en")}`).join(", ")}.` : ""}`;
-  $("#tourList").replaceChildren(...TOUR.map(([name, place], k) => {
-    const id = `tour-${k + 1}${version()}`, b = document.createElement("button"), best = store.get(bestKey(id)), medal = medalName(won[id]);
+  if (room) $("#tourCount").textContent = stillRacing().length ? "It starts when everyone has finished this race." : "Press a track and everyone starts together.";
+  // With friends, the tracks you built are in the list too.
+  const built = room ? builder.made().map(id => { const d = describe(id); return [`${d.name}, built by you`, d.place, id]; }) : [];
+  $("#tourList").replaceChildren(...[...TOUR.map(([name, place], k) => [name, place, `tour-${k + 1}${version()}`]), ...built].map(([name, place, id], k) => {
+    const b = document.createElement("button"), best = store.get(bestKey(id)), medal = medalName(won[id]);
     const pic = document.createElement("canvas"), text = document.createElement("span"), info = document.createElement("small");
     pic.width = pic.height = 96; pic.ariaHidden = "true"; setTimeout(() => pic.isConnected && sketch(pic, id), 12 * (k >> 1));      // two at a time, so the list opens at once
     text.textContent = `${lookOf({ place, storm: weather === "s" }).emoji} ${name}`; info.textContent = sliding ? (scores[id] ? `${medal ? PACE[medal] + " " : ""}${scores[id].toLocaleString("en")}` : "No score yet") : best ? `${medal ? PACE[medal] + " " : ""}${fmt(best.time)}` : "Not raced yet";
     b.type = "button"; b.className = "trackpick"; b.append(pic, text, " ", info);
     b.ariaLabel = `${text.textContent} ${info.textContent}, ${BIOMES[place].label}${medal ? `, ${medal.toLowerCase()} medal` : ""}`;   // starts with the words on the button, for voice control
-    b.onclick = () => { if (sliding) return startSlides(id); slides = null; room?.go(id); start(id); };
+    b.onclick = () => { if (sliding) return startSlides(id); slides = null; together(id); };
     return b;
   }));
 }
@@ -1693,10 +1786,11 @@ function sketch(pic, id) {
   g.fillStyle = "#ffd21f"; g.fillRect(X(pts.at(-1)) - 5, Y(pts.at(-1)) - 5, 10, 10);     // finish
 }
 // Building a track (src/builder.js).
-const builder = makeBuilder({ race: id => { room?.go(id); start(id); }, best: id => { const b = store.get(bestKey(id)); return b ? fmt(b.time) : ""; } });
+const builder = makeBuilder({ race: id => together(id), best: id => { const b = store.get(bestKey(id)); return b ? fmt(b.time) : ""; } });
 $("#buildOpen").onclick = () => { builder.refresh(); show("build"); };
 $("#rebuild").onclick = () => { const { id } = track; goMenu(); builder.edit(id); show("build"); };
-$("#mpOpen").onclick = () => { const chosen = $("#mpTrack").value; builder.offer($("#mpTrack")); $("#mpTrack").value = chosen; if ($("#mpTrack").selectedIndex < 0) $("#mpTrack").value = ""; show("mp"); roomScreen(""); roomScreen(); };
+$("#mpOpen").onclick = () => { if (adminOn) return toast(ALONE); show("mp"); roomScreen(""); roomScreen(); };
+$("#mpCar").onclick = () => show("garage");
 // The age question for playing with friends.
 $("#ageMonth").append(...["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].map((name, i) => new Option(name, i + 1)));
 $("#ageGo").onclick = () => {
@@ -1717,7 +1811,9 @@ $("#mpCode").onkeydown = e => { if (e.key === "Enter") joinTyped(); };
 $("#mpLeave").onclick = leaveRoom;
 $("#mpFollow").onclick = () => { const f = room && [...room.peers.values()].find(f => f.k); if (f) start(f.k); };
 // The ready-made messages, on the room screen and after a race. A short wait stops a flood of them.
-for (const row of document.querySelectorAll(".lines")) row.append(...LINES.map((text, n) => {
+const LOBBY = [0, 5, 6, 7], AFTER = [1, 2, 3, 4, 6];          // which lines are offered in the room, and after a race
+for (const row of document.querySelectorAll(".lines")) row.append(...(row.closest("#mp") ? LOBBY : AFTER).map(n => {
+  const text = LINES[n];
   const b = document.createElement("button"); b.type = "button"; b.textContent = text;
   b.onclick = () => { if (!room) return; room.say(n); toast(`You said: ${text}`); for (const o of document.querySelectorAll(".lines button")) o.disabled = true; setTimeout(() => { for (const o of document.querySelectorAll(".lines button")) o.disabled = false; b.focus(); }, 1200); };
   return b;
@@ -1728,9 +1824,6 @@ $("#mpCopy").onclick = async () => {
   const web = location.protocol.startsWith("http"), link = web ? `${location.origin}${location.pathname}#room=${room.code}` : room.code;
   try { await navigator.clipboard.writeText(link); $("#mpNote").textContent = web ? "Invite link copied." : "Room code copied."; } catch { $("#mpNote").textContent = link; }
 };
-// Which track a room races: today's, or any of the permanent ones.
-$("#mpTrack").append(new Option("Today's track", ""), ...TOUR.map(([name, place], k) => new Option(`${BIOMES[place].emoji} ${name}`, `tour-${k + 1}`)));
-for (const [button, id] of [["#mpRace", () => $("#mpTrack").value.startsWith("made-") ? $("#mpTrack").value : $("#mpTrack").value ? $("#mpTrack").value + ($("#mpMirror").checked ? "m" : "") + $("#mpSky").value : today()], ["#mpRoam", () => "roam"], ["#mpIsles", () => "roam-isles"], ["#mpFrontier", () => "roam-frontier"], ["#mpLake", () => "roam-lake"]]) $(button).onclick = () => { const k = id(); room?.go(k); start(k); };
 addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 // Race buttons: today's track, a random practice track, again, resume and share.
 $("#toToday").onclick = () => { challenge = null; goMenu(); };
@@ -1738,7 +1831,7 @@ for (const b of document.querySelectorAll("[data-lesson]")) b.onclick = () => st
 $("#taughtRace").onclick = () => start(today());
 $("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 8));
 // "Race again" (for everyone, when playing with friends), or in a cup the next race and then the podium.
-const goOn = () => marathon ? startMarathon() : knock ? (knock.won ? start(nextRound(knock).id) : startKnockout()) : party ? partyGo() : !cup ? (room?.go(track.id), start(track.id)) : cupOver(cup) ? toPodium() : start(cupTrack(cup));
+const goOn = () => marathon ? startMarathon() : knock ? (knock.won ? start(nextRound(knock).id) : startKnockout()) : party ? partyGo() : !cup ? together(track.id) : cupOver(cup) ? toPodium() : start(cupTrack(cup));
 $("#again").onclick = goOn;
 $("#marathonGo").onclick = () => startMarathon(); $("#knockGo").onclick = () => startKnockout(); $("#overAgain").onclick = goOn;
 $("#overShare").onclick = e => send(e.currentTarget, lastShare);
@@ -1792,7 +1885,7 @@ $("#filmSnap").onclick = async () => {
 $("#share").onclick = e => send(e.currentTarget, lastShare);
 $("#shareGhost").onclick = e => send(e.currentTarget, ghostLink);
 // Any button with data-go opens that screen.
-document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const to = b.dataset.go; if (to === "title" || (to === "more" && state !== "menu")) goMenu(); if (to !== "title") show(to); });
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const to = b.dataset.go; if (room && to === "title" && !b.closest("#mp")) return backFrom(b.dataset.back === undefined); if (to === "title" || (to === "more" && state !== "menu")) goMenu(); if (to !== "title") show(to); });
 // Sound: the mute button, the volume sliders and the auto-accelerate choice are all remembered.
 $("#mute").textContent = sound.muted ? "Sound off" : "Sound on";
 $("#mute").onclick = e => { setSound({ muted: !sound.muted }); e.currentTarget.textContent = sound.muted ? "Sound off" : "Sound on"; e.currentTarget.blur(); };
@@ -1864,12 +1957,17 @@ showKeys(); readLayout().then(() => showKeys());
 
 // Saved progress: copy it as text, load that text, or delete everything (pressed twice, to be sure).
 let sure = false;
+// The switch for the admin car. It only shows in a browser where the phrase has been typed.
+$("#adminRow").hidden = !adminKnown(); $("#admin").checked = adminOn; document.body.classList.toggle("admin", adminOn); $("#adminNote").hidden = !adminOn;
+$("#admin").onchange = e => { saveCounts(); setAdmin(e.target.checked); location.reload(); };
 $("#savesOpen").onclick = () => { sure = false; $("#wipe").textContent = "Delete everything saved"; $("#saveNote").textContent = ""; $("#saveText").value = ""; show("saves"); };
 $("#saveCopy").onclick = async () => {
   saveCounts(); const text = await packSave(); $("#saveText").value = text;
   try { await navigator.clipboard.writeText(text); $("#saveNote").textContent = "Copied. Open the game on your other device, paste it here and press Load."; } catch { $("#saveText").select(); $("#saveNote").textContent = "Copy the text in the box, then paste it into the game on your other device."; }
 };
 $("#saveLoad").onclick = async () => {
+  if (await isPhrase($("#saveText").value)) { saveCounts(); setAdmin(true); location.reload(); return; }        // the secret phrase (admin.js)
+  if (adminOn) return void ($("#saveNote").textContent = ALONE);
   const n = await loadSave($("#saveText").value); if (n < 0) return void ($("#saveNote").textContent = "That doesn't look like saved progress. Copy all of the text and paste it here.");
   $("#saveNote").textContent = `Loaded. ${n ? `${n} best time${n === 1 ? "" : "s"} improved. ` : ""}Opening the game again…`; dropCounts(); setTimeout(() => location.reload(), 1400);
 };

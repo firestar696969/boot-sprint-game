@@ -38,6 +38,8 @@
   <div class="chip" id="partsChip"><span id="place">1st</span> <span id="gap"></span></div>
   <div id="meter" role="group" aria-label="Nitro"><div id="charge"></div></div>
   <div id="meterName" aria-hidden="true">NITRO</div>
+  <!-- How wide the drift is: grey is too little, green is good, red is about to spin. Only shown while drifting. -->
+  <div id="slant" aria-hidden="true"><i id="slantAt"></i></div>
   <div class="chip" id="clockChip"><span id="time">0:00.00</span> <span id="split"></span></div>
   <div id="speedChip"><canvas id="tach" width="150" height="150" aria-hidden="true"></canvas><div class="read"><span id="gear" aria-hidden="true">N</span><span id="speed">0</span><small id="unit">km/h</small></div></div>
   <div class="chip" id="fps" hidden></div>
@@ -67,6 +69,7 @@
   <p id="intro">A free 3D racing game. Drift to fill your nitro, beat three rivals and chase your own ghost.</p>
   <p id="trackName"></p>
   <p id="challenge" class="callout" hidden></p>
+  <p id="adminNote" class="callout" hidden>👑 Admin car: nothing you win is saved.</p>
   <div class="row"><button class="primary" id="daily">Race today's track</button><button id="toToday" hidden>Today's track</button></div>
   <p id="lessonOpen" class="callout" hidden>First time here? <button data-lesson>Take the driving lesson</button></p>
   <ul id="titleMedals" class="medals" aria-label="Medal times on this track"></ul>
@@ -80,7 +83,7 @@
     <button id="mpOpen"><b>Play with friends</b> <small>One screen or online</small></button><button data-go="more"><b>More races</b> <small>Cups and challenges</small></button>
   </div>
   <div class="row"><button id="garageOpen">Garage</button><button id="recordsOpen">Goals</button><button data-gfx>Settings</button></div>
-  <p class="fine">For ages 13 and up. No account needed. <a href="guide.html">How to play</a></p>
+  <p class="fine">For ages 13 and up. Fast movement and bright effects. <a href="guide.html">How to play</a> · <a href="privacy.html">Privacy</a></p>
   </div>
   <noscript><p>Turn on JavaScript to play.</p></noscript>
   <p id="nogl" hidden>This browser can't show 3D graphics (WebGL), so the game can't start.</p>
@@ -98,11 +101,13 @@
 
 <!-- The permanent tracks. The list itself is TOUR in src/places.js. -->
 <section class="screen" id="tour"><div class="panel wide">
-  <h2>All tracks</h2>
-  <div class="row toggles" role="group" aria-label="Versions"><button id="tourMirror" aria-pressed="false">🪞 Mirrored</button><button id="tourNight" aria-pressed="false">🌃 Night</button><button id="tourStorm" aria-pressed="false">⛈️ Storm</button><button id="tourDrift" aria-pressed="false">🌀 Drift</button></div>
+  <h2 id="tourTitle">All tracks</h2>
+  <!-- Only with friends: quick picks. -->
+  <div class="row" id="tourQuick" hidden><button class="primary" id="quickAny">🎲 Random track</button><button id="quickToday">📅 Today's track</button></div>
+  <div class="row toggles" role="group" aria-label="Change the tracks below"><button id="tourMirror" aria-pressed="false">🪞 Mirrored</button><button id="tourNight" aria-pressed="false">🌃 Night</button><button id="tourStorm" aria-pressed="false">⛈️ Storm</button><button id="tourDrift" aria-pressed="false">🌀 Drift</button></div>
   <p id="tourCount"></p>
   <div id="tourList" role="group" aria-label="Tracks"></div>
-  <div class="row"><button data-go="title">Back</button></div>
+  <div class="row"><button data-go="title" data-back>Back</button></div>
 </div></section>
 
 <!-- Garage: pick a car and its colour. The camera circles the car while this is open. The cars are in src/garage.js. -->
@@ -205,7 +210,7 @@
   <div class="row toggles" role="group" aria-label="Time of day"><button id="byDay" aria-pressed="true">☀️ Day</button><button id="byNight" aria-pressed="false">🌃 Night</button></div>
   <label class="check"><input type="checkbox" id="fickle" checked> Weather that comes and goes</label>
   <div class="row"><button class="primary" id="roam">🌲 Three Lands</button><button class="primary" id="isles">🌋 Ember Isles</button><button class="primary" id="frontier">🛸 Far Frontier</button><button class="primary" id="lakeside">🌅 Sunset Lake</button></div>
-  <div class="row"><button data-go="title">Back</button></div>
+  <div class="row"><button data-go="title" data-back>Back</button></div>
 </div></section>
 
 <!-- The record book. What is counted, the goals and the badges are in src/records.js. -->
@@ -226,39 +231,43 @@
 
 <!-- Private rooms for friends. The networking is in src/net.js. -->
 <section class="screen" id="mp"><div class="panel">
-  <h2>Play with friends</h2>
-  <!-- Taking turns on one screen. The rules are in src/turns.js. -->
-  <div id="mpHere">
-    <h3>On this screen</h3>
-    <p>Take turns on the same tracks and race each other's ghosts. The quickest gets the most points.</p>
-    <div class="row"><label class="check">Players <select id="partySize"><option>2</option><option>3</option><option>4</option></select></label><label class="check">Tracks <select id="partyRaces"><option>1</option><option selected>3</option><option>5</option></select></label><button id="partyGo">Take turns</button></div>
-    <h3>Online, each on your own device</h3>
-  </div>
+  <h2 id="mpTitle">Play with friends</h2>
   <p id="mpNote" role="status"></p>
-  <!-- Said before anyone can join: who handles the messages. -->
-  <p class="fine" id="mpWho">Playing together uses <strong>Supabase</strong>, another company, to pass messages between players. It receives your <strong>internet (IP) address</strong>, basic details about your browser, a random number for this visit, your car and its colour, where your car is, and your times. Other players see only your car. There are no names and no typed chat, only ready-made messages. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p>
-  <!-- A plain age question, asked once. Only a yes or no is kept, on this device. -->
-  <div id="mpAge" hidden>
-    <p id="ageAsk">Before playing together: when were you born?</p>
-    <div class="row" role="group" aria-labelledby="ageAsk"><label class="check">Month <select id="ageMonth"><option value="">Choose</option></select></label><label class="check">Year <input type="text" inputmode="numeric" id="ageYear" maxlength="4" autocomplete="off"></label><button id="ageGo">Continue</button></div>
+  <div id="mpStart">
+    <h3>Online, everyone on their own device</h3>
+    <!-- A plain age question, asked once. Only a yes or no is kept, on this device. -->
+    <div id="mpAge" hidden>
+      <p id="ageAsk">First, when were you born?</p>
+      <div class="row" role="group" aria-labelledby="ageAsk"><label class="check">Month <select id="ageMonth"><option value="">Choose</option></select></label><label class="check">Year <input type="text" inputmode="numeric" id="ageYear" maxlength="4" autocomplete="off"></label><button id="ageGo">Continue</button></div>
+    </div>
+    <div id="mpOut" class="choices" hidden>
+      <div><b>Invite friends</b><small>You get a code and a link to send.</small><button class="primary" id="mpCreate">Make a room</button></div>
+      <div><label for="mpCode"><b>Got a code?</b></label><small>Type it, or open the link you were sent.</small><span><input type="text" id="mpCode" maxlength="120" size="7" autocomplete="off" spellcheck="false"><button id="mpJoin">Join</button></span></div>
+    </div>
+    <!-- Said before anyone can join: who handles the messages. The rest is one press away. -->
+    <div id="mpWho">
+      <p class="fine">Online play goes through <strong>Supabase</strong>, another company, which receives your <strong>internet (IP) address</strong>. Friends see only your car and your times. No names and no typed chat.</p>
+      <details class="fine"><summary>More about your privacy</summary><p>Supabase passes the messages between players. Besides your internet address it receives basic details about your browser, a random number for this visit, your car and how it looks, the tracks you pick, where your car is, and your times. Friends can only send ready-made messages. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p></details>
+    </div>
+    <!-- Taking turns on one screen. The rules are in src/turns.js. -->
+    <h3>Together on this device</h3>
+    <p>Take turns on the same tracks, and race a ghost of each other's best run.</p>
+    <div class="row"><label class="check">Players <select id="partySize"><option>2</option><option>3</option><option>4</option></select></label><label class="check">Races each <select id="partyRaces"><option>1</option><option selected>3</option><option>5</option></select></label><button id="partyGo">Take turns</button></div>
   </div>
-  <div id="mpOut" hidden>
-    <div class="row"><button class="primary" id="mpCreate">Create a room</button></div>
-    <div class="row"><label class="check">Room code <input type="text" id="mpCode" maxlength="120" autocomplete="off" spellcheck="false"></label><button id="mpJoin">Join</button></div>
-  </div>
+  <!-- The room: who is here, and what to play next. Everyone in it starts together. -->
   <div id="mpIn" hidden>
-    <p class="big" id="mpRoom"></p>
+    <div class="code"><span>Room code <b id="mpRoom"></b></span><button id="mpCopy">Copy invite link</button></div>
+    <h3 id="mpCount"></h3>
     <ul id="mpList" aria-label="Players in the room"></ul>
-    <label class="check">Track <select id="mpTrack"></select></label>
-    <div class="row"><label class="check"><input type="checkbox" id="mpMirror"> Mirrored</label><label class="check">Sky <select id="mpSky"><option value="">Usual</option><option value="n">Night</option><option value="s">Storm</option></select></label></div>
-    <div class="row"><button class="primary" id="mpRace">Race together</button><button id="mpRoam">Roam Three Lands</button><button id="mpIsles">Roam Ember Isles</button><button id="mpFrontier">Roam Far Frontier</button><button id="mpLake">Roam Sunset Lake</button><button id="mpTag">Play tag</button></div>
-    <div class="row"><button id="mpFollow" hidden>Join your friends</button></div>
-    <div class="row lines" role="group" aria-label="Send a message"></div>
+    <p class="callout" id="mpNext" hidden></p>
+    <div class="row"><button class="primary" id="mpFollow" hidden>Join your friends</button></div>
+    <h3>What next? Anyone can pick, and it starts for everyone.</h3>
+    <div class="modes three" role="group" aria-label="What to play"><button id="mpRace"><b>🏁 Race</b> <small>Pick a track</small></button><button id="mpRoam"><b>🧭 Explore</b> <small>Drive freely together</small></button><button id="mpTag"><b>🏷️ Tag</b> <small>Don't get caught</small></button></div>
     <p class="fine" id="mpWins"></p>
-    <div class="row"><button id="mpCopy">Copy invite link</button><button id="mpLeave">Leave room</button></div>
-    <p class="fine">Up to 4 players. Cars pass through each other. A tag and a coloured ribbon show where each friend is.</p>
+    <div class="row lines" role="group" aria-label="Say to everyone"><span>Say to everyone:</span></div>
+    <div class="row"><button id="mpCar">Change car</button><button id="mpLeave">Leave room</button></div>
   </div>
-  <div class="row"><button data-go="title">Back</button></div>
+  <div class="row"><button data-go="title" id="mpBack">Back</button></div>
 </div></section>
 
 <!-- The controls help screen. -->
@@ -270,9 +279,9 @@
     <li><b data-key="left">A or ←</b> and <b data-key="right">D or →</b>: steer.</li>
     <li>The cars are heavy. Brake before a sharp bend, not in it. The call at the top of the screen says when.</li>
     <li>A hard knock against a guardrail costs a lot of speed, and so does leaning on it.</li>
-    <li>Drift: tap <b data-key="drift">Space</b> while turning. Keep steering, and stay on the gas, to stay sideways. Drifting fills your NITRO tank.</li>
+    <li>Drift: tap <b data-key="drift">Space</b> while turning. Then balance it: steer in to slide wider, steer the other way to slide less, or lift off the gas. Keep the marker in the green. Too little and the tyres grip again, too much and you spin.</li>
     <li><b data-key="nitro">Shift</b>: use a third of the tank for a boost.</li>
-    <li>Hold a long drift, then let go for a free boost (blue smoke, then orange, then pink, gets bigger).</li>
+    <li>Drifting fills your NITRO tank. Hold a long drift, then straighten up for a free boost (blue smoke, then orange, then pink, gets bigger).</li>
     <li>Press accelerate just before GO for a flying start.</li>
     <li>Drive over the blue arrows for speed. Dodge the barriers.</li>
     <li>Follow close behind a rival to slipstream, then slingshot past.</li>
@@ -297,7 +306,7 @@
 <!-- After the driving lesson. -->
 <section class="screen side" id="taught"><div class="panel">
   <h2>You're ready to race</h2>
-  <p>That's all of it: steer, drift, let go for a boost, and save your nitro for the straights. Three rivals are waiting on today's track.</p>
+  <p>That's all of it: steer, drift, straighten up for a boost, and save your nitro for the straights. Three rivals are waiting on today's track.</p>
   <div class="row"><button class="primary" id="taughtRace">Race today's track</button><button data-lesson>Do the lesson again</button><button data-go="title">Title screen</button></div>
 </div></section>
 
@@ -315,6 +324,8 @@
   <label class="check"><input type="checkbox" id="miles"> Show miles and mph</label>
   <label class="check"><input type="checkbox" id="brakeDrift"> Braking in a bend starts a drift too</label>
   <label class="check" id="bigRow"><input type="checkbox" id="big"> Bigger buttons to press while driving</label>
+  <!-- Only for the owner of the game: see src/admin.js. -->
+  <label class="check" id="adminRow" hidden><input type="checkbox" id="admin"> Admin car: for playing alone, and nothing you win is saved</label>
   <div class="row"><button data-go="help">Controls</button><button id="keysOpen">Change keys</button><button id="savesOpen">Saved progress</button></div>
   <h3>Graphics</h3>
   <div class="row presets" role="group" aria-label="Quality preset"><button data-preset="low">Low</button><button data-preset="medium">Medium</button><button data-preset="high">High</button></div>
@@ -351,6 +362,12 @@
   <h2 id="resTitle">Finished</h2>
   <p id="resWhere"></p>
   <p class="big" id="resTime"></p>
+  <!-- With friends: the order so far, what was picked next, and the ready-made messages. -->
+  <p id="resMedal" hidden></p>
+  <ol id="resFriends" class="table" aria-label="Everyone's times" hidden></ol>
+  <p class="fine" id="resWins"></p>
+  <p class="callout" id="resNext" hidden></p>
+  <div class="row lines" role="group" aria-label="Say to everyone" hidden><span>Say to everyone:</span></div>
   <p id="resNote"></p>
   <p id="resGoal"></p>
   <p id="resPace" role="img"></p>
@@ -358,14 +375,11 @@
   <ul id="resSplits" class="splits" aria-label="Time against your best, part by part" hidden></ul>
   <ul id="resNews" class="news" aria-label="Goals and badges" hidden></ul>
   <p id="resStreak"></p>
-  <ul id="resFriends" class="splits" aria-label="Friends' times" hidden></ul>
-  <p class="fine" id="resWins"></p>
-  <div class="row lines" role="group" aria-label="Send a message to your friends" hidden></div>
   <!-- Points so far, when racing a cup. -->
   <div id="resCup" hidden><h3 id="resCupName"></h3><ol id="resCupList" class="table"></ol></div>
   <ul id="resMedals" class="medals" aria-label="Medal times"></ul>
   <div class="row"><button id="share">Share result</button><button id="shareGhost">Send my ghost</button></div>
-  <div class="row stay"><button class="primary" id="again">Race again</button><button id="watch">Watch replay</button><button id="rebuild" hidden>Change this track</button><button data-go="title">Menu</button></div>
+  <div class="row stay"><button class="primary" id="nextPick" hidden>Pick next track</button><button class="primary" id="again">Race again</button><button id="watch">Watch replay</button><button id="rebuild" hidden>Change this track</button><button class="home" data-go="title">Menu</button></div>
 </div></section>
 
 <!-- The pause screen. -->
@@ -373,7 +387,7 @@
   <h2>Paused</h2>
   <label class="check">Volume <input type="range" class="vol" min="0" max="100" step="5"></label>
   <label class="check">Music <input type="range" class="music" min="0" max="100" step="5"></label>
-  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button id="photo">Photo</button><button id="events">Events</button><button id="tagGo" hidden>Play tag</button><button data-gfx>Settings</button><button data-go="title">Menu</button></div>
+  <div class="row"><button class="primary" id="resume">Resume</button><button id="restart">Restart</button><button id="view">Camera: Chase</button><button id="photo">Photo</button><button id="events">Events</button><button id="tagGo" hidden>Play tag</button><button id="pausePick" hidden>Pick a track</button><button data-gfx>Settings</button><button class="home" data-go="title">Menu</button></div>
 </div></section>
 
 <!-- The result of a game of tag (src/tag.js). -->
@@ -382,7 +396,7 @@
   <p>How long everyone was "it". The shortest time wins.</p>
   <ul id="tagRows" class="runs"></ul>
   <p class="fine" id="tagWins"></p>
-  <div class="row stay"><button class="primary" id="tagAgain">Play again</button><button id="tagRoam">Keep driving</button><button data-go="title">Menu</button></div>
+  <div class="row stay"><button class="primary" id="tagAgain">Play again</button><button id="tagRoam">Keep driving</button><button class="home" data-go="title">Menu</button></div>
 </div></section>
 
 <!-- The events of the open map you are in. They are defined in src/events.js and src/world.js. -->

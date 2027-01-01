@@ -263,7 +263,7 @@ const SKIP = 391;            // random numbers passed over first: keeps every da
 // allows (L.tight, a radius in metres), the part that is too much is handed on to the samples on both
 // sides, over and over, so the same bend becomes longer and wider. L.ease then rounds off how bends
 // begin and end. The road never points further sideways than it did, so it still cannot cross itself.
-export const TIGHT = 46, EASE = 7;
+export const TIGHT = 54, EASE = 8;
 function lay(pts, { tight = TIGHT, ease = EASE }) {
   const line = new THREE.CatmullRomCurve3(pts, false, "centripetal"), n = Math.floor(line.getLength() / STEP);
   const at = [], way = []; for (let i = 0; i <= n; i++) at.push(line.getPointAt(i / n));
@@ -682,14 +682,23 @@ export function buildTrack(scene, id, old) {
   gantry(finish, "FINISH", "#3d8bff");
 
   const usual = Array.from({ length: 9 }, (_, k) => along(.05 + k * .105 + R() * .03));       // the usual places of the boost pads, chosen before the barriers' (see 7)
-  // 6. Obstacles: striped road barriers. Steer around them. They keep out of the sharpest part of a bend too.
+  // 6. Obstacles: striped road barriers. Steer around them. You should always see one coming, and never meet it in the
+  // middle of a slide. So each looks up to 90 m either way for the straightest run-up: 56 m before it and 20 m after it.
+  // Places right behind a jump do not count, and where the best place is still in a sharp bend there is no barrier.
   const stripes = [.65, 1.3].flatMap(y => [0, 1, 2, 3, 4, 5].map(n => [cube(.4, .42, .2), n % 2 ? 0xf7f4ee : 0xe0262c, -1 + n * .4, y, 0]));
   const legs = [-1, 1].flatMap(x => [[cube(.14, 1.55, .14), 0x2a2f38, x, .78, .14], [cube(.3, .1, .8), 0x2a2f38, x, .05, .14], [cube(.22, .22, .22), 0xffb21f, x, 1.66, .14]]);
   const hazards = [], barrier = shape([...stripes, ...legs]);
   for (let k = 0; k < 10 && !L.plain; k++) {
-    const i = calm(along(.1 + k * .088 + R() * .02), 12, 22), s = S[i];
-    if (S.slice(i - 25, i + 8).some(q => q.lift || q.tunnel) || cps.some(c => Math.abs(c - i) < 8)) continue;
-    const off = (s.curve > 0 ? -1 : s.curve < 0 ? 1 : R() < .5 ? 1 : -1) * (2.5 + R() * 3), g = new THREE.Mesh(barrier, solid); g.castShadow = true;
+    const usually = along(.1 + k * .088 + R() * .02), far = 2.5 + R() * 3; let i = -1, least = 1 / 66;
+    for (let at = Math.max(start + 40, usually - 45); at <= usually + 45; at++) {
+      if (S.slice(at - 54, at + 8).some(q => q.lift || q.tunnel) || cps.some(c => Math.abs(c - at) < 12)) continue;
+      let worst = 0; for (let j = at - 28; j < at + 10; j++) worst = Math.max(worst, Math.abs(S[Math.min(n, j)].curve));
+      worst += Math.abs(at - usually) * 2e-5; if (worst < least) { least = worst; i = at; }
+    }
+    if (i < 0) continue;
+    // It stands on the inside of the bend before it, because cars run wide on the way out of a bend.
+    let before = 0; for (let j = i - 45; j < i; j++) before += S[j].curve;
+    const s = S[i], off = (before < 0 ? -1 : 1) * far, g = new THREE.Mesh(barrier, solid); g.castShadow = true;
     g.position.copy(s.pos).addScaledVector(s.r, off); g.position.y = s.y + tilt(s, off); g.rotation.y = Math.atan2(s.t.x, s.t.z); g.userData.moving = true; world.add(g);
     hazards.push({ i, x: g.position.x, z: g.position.z, y: g.position.y, off, mesh: g });
   }

@@ -32,13 +32,13 @@ for (const end of ENDINGS) {
 for (const k of ["rank", ...ENDINGS.flatMap(end => ["jump" + end, ...[0, 1, 2].map(n => "trap" + end + n)])]) PARTS[k] = (a, b) => !isNum(b) ? a : isNum(a) ? Math.max(a, b) : b;
 const ID = new RegExp(`^(?:${RACE_ID})$`);
 
-// The version of the driving (drive.js) and of how the roads are laid (track.js). Raise it, and the "best6." in the names of the best times, whenever lap times change.
-const DRIVE = 3;
+// The version of the driving (drive.js) and of how the roads are laid (track.js). Raise it, and the "best7." in the names of the best times, whenever lap times change.
+const DRIVE = 4;
 const noTrials = events => Object.fromEntries(Object.entries(obj(events)).filter(([k]) => !k.startsWith("trial")));
 // Run once in every browser after such a change: times start fresh, while medals, cars, badges and everything found stay.
 export function freshTimes() {
   const had = store.get("drive"); if (had === DRIVE) return;
-  store.set("drive", DRIVE); store.drop(k => k === "pace" || /^best[2-5]?\./.test(k));
+  store.set("drive", DRIVE); store.drop(k => k === "pace" || /^best[2-6]?\./.test(k));
   if (!(had >= 2)) for (const end of ENDINGS) { const won = store.get("events" + end); if (won) store.set("events" + end, noTrials(won)); }     // version 3 changed only the roads of the tracks, not the open maps
 }
 
@@ -51,7 +51,7 @@ const toBytes = text => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAl
 export async function packSave() {
   const data = { drive: DRIVE, best: {} };
   for (const k in PARTS) { const v = store.get(k); if (v !== null) data[k] = v; }
-  for (const k of store.names()) if (k.startsWith("best6.") && !k.includes("practice")) { const b = store.get(k); if (isNum(b?.time)) data.best[k.slice(6)] = [+b.time.toFixed(3), ...(b.splits || []).map(s => +s.toFixed(2))]; }
+  for (const k of store.names()) if (k.startsWith("best7.") && !k.includes("practice")) { const b = store.get(k); if (isNum(b?.time)) data.best[k.slice(6)] = [+b.time.toFixed(3), ...(b.splits || []).map(s => +s.toFixed(2))]; }
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   return MARK + (typeof CompressionStream === "function" ? "z" + toText(await through(bytes, new CompressionStream("deflate-raw"))) : "p" + toText(bytes));
 }
@@ -66,8 +66,8 @@ export async function loadSave(text) {
   let better = 0;
   for (const [id, row] of Object.entries(obj(data.best)).slice(0, 1000)) {
     if (!ID.test(id) || !Array.isArray(row) || !row.every(isNum) || row[0] < 12 || row.length > 8) continue;
-    const mine = store.get("best6." + id); if (mine && mine.time <= row[0]) continue;
-    store.set("best6." + id, { time: row[0], splits: row.slice(1) }); better++;
+    const mine = store.get("best7." + id); if (mine && mine.time <= row[0]) continue;
+    store.set("best7." + id, { time: row[0], splits: row.slice(1) }); better++;
   }
   return better;
 }

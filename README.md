@@ -30,6 +30,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/cups.js`, `podium.js` | Cups: races in a row for points, and the podium at the end |
 | `src/drive.js` | How a car drives: weight, tyres, engine and gears |
 | `src/garage.js` | The cars, what each one is made of and how to unlock them |
+| `src/admin.js` | A very fast car for the owner to play alone with. Nothing won with it is saved |
 | `src/graphics.js` | The Graphics screen: Low, Medium and High, shadows and glow |
 | `src/look.js`, `shafts.js`, `water.js`, `clouds.js` | Colour grading, mist and wind, the light beams of High, water that mirrors the sky, and the painted sunset clouds |
 | `src/tuner.js` | Automatic graphics: finds the best picture a device can draw smoothly |

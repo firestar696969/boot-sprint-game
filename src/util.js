@@ -8,13 +8,20 @@ export const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to 
 
 // Best times and ghosts are saved in this browser only. There are no accounts.
 // The try/catch keeps the game working if the browser blocks storage.
+// With the admin car (admin.js) nothing that is won may be kept. Then everything except these settings goes into made: a pretend
+// store in front of the real one, which is gone when the page is closed or opened again.
+const SETTINGS = ["admin", "auto", "autogfx", "big", "brakeDrift", "brakeHelp", "drive", "fps", "gfx", "help", "keys", "matched", "miles", "mpAge", "music", "muted", "view", "volume", "weather", "night"];
+const SWITCH = "bootsprint.adminOn";
+export const pretending = (() => { try { return sessionStorage.getItem(SWITCH) === "1"; } catch { return false; } })();
+export const pretend = on => { try { on ? sessionStorage.setItem(SWITCH, "1") : sessionStorage.removeItem(SWITCH); } catch {} };
+const made = new Map();
 export const store = {
-  get(k) { try { return JSON.parse(localStorage.getItem("bootsprint." + k)); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem("bootsprint." + k, JSON.stringify(v)); } catch {} },
+  get(k) { try { return JSON.parse(made.has(k) ? made.get(k) : localStorage.getItem("bootsprint." + k)); } catch { return null; } },
+  set(k, v) { try { if (pretending && !SETTINGS.includes(k)) made.set(k, JSON.stringify(v)); else localStorage.setItem("bootsprint." + k, JSON.stringify(v)); } catch {} },
   // The names of everything saved.
-  names() { try { return Object.keys(localStorage).filter(k => k.startsWith("bootsprint.")).map(k => k.slice(11)); } catch { return []; } },
+  names() { try { return [...new Set([...Object.keys(localStorage).filter(k => k.startsWith("bootsprint.")).map(k => k.slice(11)), ...made.keys()])]; } catch { return []; } },
   // Delete every saved item whose name passes the test.
-  drop(test) { try { for (const k of Object.keys(localStorage)) if (k.startsWith("bootsprint.") && test(k.slice(11))) localStorage.removeItem(k); } catch {} }
+  drop(test) { for (const k of [...made.keys()]) if (test(k)) made.delete(k); try { for (const k of Object.keys(localStorage)) if (k.startsWith("bootsprint.") && test(k.slice(11))) localStorage.removeItem(k); } catch {} }
 };
 
 // mat() hands out surface colours and reuses them, which keeps the game fast.
