@@ -107,13 +107,16 @@ const TUNE = {
   longDrift: 1,     // drift charge (about seconds) needed to earn a boost on letting go
   fill: .3,         // how much of the nitro tank one second of drifting fills
   fullFill: 1.6,    // a drift fills at that rate for this long (drift charge), then less and less
-  railHit: [.32, .026],   // what hitting a guardrail costs: this much for every m/s you hit it with, and for every m/s squared.
-                    // So a brush costs little and a dive into it a lot
-  railMost: .4,     // but never more than this share of your speed (0.4 = 40%)
-  again: 1.4,       // how much dearer each further hit is when they follow each other closely
+  // Guardrails work like a real glancing blow. The speed along the rail stays and the speed into it is lost, so the angle decides nearly everything.
+  // On top of that, scraping takes this much for every m/s you hit it with, and for every m/s squared:
+  railHit: [.14, .008],
+  railKeep: .3,     // but you always keep this share of your speed (0.3 = 30%), so a head-on hit never ends the race
+  railBounce: .26,  // share of the speed into the rail that throws you back off it
+  railTurn: [5, .55],   // how quickly the hit swings the nose round to where the car now goes: this, plus this for every m/s of the hit
+  again: 3.6,       // how much dearer each further hit is when they follow each other closely (see knocks in the rail code)
   rally: 8,         // extra push (m/s2) that gets you back up to speed after a knock
-  railDrag: 6,      // how hard a rail slows you when you lean on it
-  railSpeed: 17     // riding the rail ends up at about this speed (17 m/s is about 60 km/h)
+  railDrag: 7.5,    // how hard (m/s2) a rail slows you when you keep leaning on it
+  railBend: 2.6     // and how much harder when it is the rail that carries you round a bend you took too fast
 };
 
 /* ---------- suspension: the body sits on springs. [stiffness, damping] ---------- */
@@ -262,7 +265,7 @@ function place(i) {
     // drifting: nitro = the tank (0 to 1), charge = how long this drift has lasted,
     // latch = which way it goes, loose = time since you stopped steering that way
     nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, scrape: 0, punch: 0, rub: 0,
-    burn: 0, spent: 0,                                     // burn = seconds of nitro still burning, spent = the drift key is still held from the last drift
+    burn: 0, spent: 0, righting: 0, rightBy: 0,           // burn = seconds of nitro still burning, spent = the drift key is still held from the last drift
     // latG / longG = the sideways and forward forces felt; the rest is explained in drive.js
     latG: 0, longG: 0, flair: 0, ease: 0, pride: 0, knocks: 0, weary: 0, rested: true, spun: 0, side: 0, carve: 0, worth: 0, ...newDrive(CARS[model]) };
   for (const k in sus) sus[k] = 0; slope = 0;
@@ -430,7 +433,7 @@ function hitCar(c, nx, nz, deep, glance) {
     const side = vx * nz - vz * nx > 0 ? 1 : -1, ux = vx / pace, uz = vz / pace; sx = uz * side * 2.2; sz = -ux * side * 2.2;
     nx = -ux * .7 + uz * side * .714; nz = -uz * .7 - ux * side * .714;
   }
-  P.vx = vx; P.vz = vz; glance(nx, nz, deep, clamp((1250 / CARS[model].mass) ** .8, .5, 1.5)); P.vx += cx;      // a heavy car hardly notices P.vz += cz;
+  P.vx = vx; P.vz = vz; glance(nx, nz, deep, clamp((1250 / CARS[model].mass) ** .8, .5, 1.5), false); P.vx += cx; P.vz += cz;      // a heavy car hardly notices
   track.traffic.bump(c, sx, sz);
 }
 
@@ -439,20 +442,24 @@ const rollPads = () => {
   for (const pad of track.pads) if (!P.air && Math.hypot(pad.x - P.x, pad.z - P.z) < PAD && P.boost < .9) boost(1.1, "BOOST PAD");
 };
 
+// A hit of this many m/s starts swinging the nose round.
+const shoved = hit => { P.righting = .4; P.rightBy = TUNE.railTurn[0] + hit * TUNE.railTurn[1]; P.yaw *= .5; };
+
 // Free roam's part of each step: bumping into things, the edge of the map, ramps and finds.
 function roamStep(dt, gas) {
   // Push the car out of something and glance off it. (nx, nz) points away from the thing.
-  // light = how much the bump slows it (1 is normal).
-  const glance = (nx, nz, over, light = 1) => {
+  // light = how much the bump slows it (1 is normal). solid = it stays where it is, like a post.
+  const glance = (nx, nz, over, light = 1, solid = true) => {
     P.x += nx * over; P.z += nz * over;
     const into = P.vx * nx + P.vz * nz; if (into >= 0) return;
     const speed = Math.hypot(P.vx, P.vz);
-    P.vx -= nx * into; P.vz -= nz * into;
+    P.vx -= nx * into; P.vz -= nz * into;                   // the speed into it is gone, the speed past it stays
     const left = Math.hypot(P.vx, P.vz), keep = speed * (1 - clamp((-into - 3) / 50, 0, .55) * light);
     if (left > 1 && left < keep) { P.vx *= keep / left; P.vz *= keep / left; }
-    // Swing the nose clear, so the car can never stay pinned.
+    // Thrown back off it, by as much as you hit it (another car gives way instead). Then swing the nose clear, so the car can never stay pinned.
+    if (solid && into < -4) { const away = Math.min(5, -into * TUNE.railBounce); P.vx += nx * away; P.vz += nz * away; if (Math.sin(P.h) * nx + Math.cos(P.h) * nz < 0) shoved(-into); }
     if (gas || speed > 8) P.h += Math.sign(turnTo(P.h, Math.atan2(left > 1 ? P.vx : nz, left > 1 ? P.vz : -nx))) * 3 * dt;
-    if (-into > 9 && P.scrape <= 0) { thump("rail", -into / 34); shake = Math.min(.5, -into / 40); P.scrape = .25; }
+    if (-into > 4 && P.scrape <= 0) { thump("rail", -into / 34); shake = Math.max(shake, Math.min(.5, -into / 40)); P.scrape = .25; }
   };
   for (const s of track.near(P.x, P.z)) {
     const dx = P.x - s.x, dz = P.z - s.z, d = Math.hypot(dx, dz), room = s.r + 1.1;
@@ -544,7 +551,7 @@ function steerAndPush(dt, gas, fwd) {
     const safe = track.safe[Math.min(track.n, P.i + 2 + Math.round(fwd * .05))] * Math.sqrt(mine.grip); P.ease = clamp((fwd - safe * (P.drifting ? 1.14 : 1.05)) / 6, 0, .85);
   }
   // After a knock you get back up to speed quickly. pride = the speed you had before it.
-  P.pride = Math.max(0, P.pride - dt * 9); const back = P.pride - fwd > 6 && gas && P.knocks < 1.2 ? TUNE.rally : 0;
+  P.pride = Math.max(0, P.pride - dt * 9); const back = P.pride - fwd > 6 && gas && P.knocks < .9 ? TUNE.rally : 0;
   P.hand = hand; swagger(dt, P.lead * .5 * P.slack);
   drive(P, mine, {
     gas: gas && P.ease < .2, brake: keys.brake ? 1 : P.ease, hand, steer: want, nitro: boosting, push: (towed ? 5 : 0) + back, help, drift: P.drifting,
@@ -613,6 +620,10 @@ function step(dt) {
   const side = P.air || speedWas < 3 ? 0 : clamp(speedNow * turnTo(courseWas, Math.atan2(P.vx, P.vz)) / dt, -45, 45);
   P.longG += (long - P.longG) * Math.min(1, dt * 14); P.latG += (side - P.latG) * Math.min(1, dt * 14);
 
+  // The last hit against a rail, post or car swings the nose round, towards where the car is going now, as a shove on the front corner does.
+  // righting = how much longer, rightBy = how quickly (a hard hit does it at once, a light one gently).
+  if (P.righting > 0) { P.righting -= dt; if (speedNow > 5) P.h += turnTo(P.h, Math.atan2(P.vx, P.vz)) * Math.min(1, dt * P.rightBy); }
+
   if (roam) return roamStep(dt, gas);
 
   // Find the road sample closest to the car (only searching near the last one).
@@ -630,7 +641,7 @@ function step(dt) {
   // so a quick brush is cheap but steering is always faster than riding the wall.
   const limit = ROAD - .55;
   P.kerb = !P.air && Math.abs(off) > ROAD - 1;               // two wheels on the red and white kerb
-  P.rub = Math.max(0, P.rub - dt * .6); P.knocks = Math.max(0, P.knocks - dt * .16);
+  P.rub = Math.max(0, P.rub - dt * .6); P.knocks = Math.max(0, P.knocks - dt * .12);
   if (Math.abs(off) > limit) {
     const side = Math.sign(off), over = off - side * limit; P.x -= q.r.x * over; P.z -= q.r.z * over;
     const vn = P.vx * q.r.x + P.vz * q.r.z;                 // speed straight into the rail
@@ -638,22 +649,31 @@ function step(dt) {
       const speed = Math.hypot(P.vx, P.vz), hit = Math.abs(vn);
       let vt = P.vx * q.t.x + P.vz * q.t.z;                 // speed along the rail
       const way = Math.sign(vt) || (Math.cos(turnTo(P.h, roadAngle)) < 0 ? -1 : 1);
-      // The speed along the rail stays, less what the scraping takes. So braking for a bend is always faster than bouncing round it.
-      // One slip is cheap. knocks = hits in the last while: the more there are, the more the next one costs, so bouncing round every bend doesn't pay.
-      const dear = 1 + P.knocks * TUNE.again; if (hit > 3) P.knocks = Math.min(3, P.knocks + Math.min(1, hit / 9));
-      vt = way * Math.max(Math.abs(vt) - (Math.max(0, hit - 1.5) * TUNE.railHit[0] + hit * hit * TUNE.railHit[1]) * dear, speed * (1 - Math.min(.62, TUNE.railMost * dear)));
-      P.rub = Math.min(1, P.rub + dt * 4 + Math.max(0, hit - 4) * .012);
-      vt -= way * Math.max(0, Math.abs(vt) - TUNE.railSpeed) * P.rub ** 1.5 * TUNE.railDrag * dt;
-      P.vx = q.t.x * vt; P.vz = q.t.z * vt;
-      // Swing the nose along the rail too. A slow car is turned to face the right way, so it
-      // can never get stuck crawling against the rail after reversing.
+      // carried = how much the rail is turning the car beyond what its tyres could do (m/s2): more than 0 is a bend taken too fast.
+      // knocks = hits in the last while. Each makes the next one dearer, and far more so when the rail carried you round, so that bouncing
+      // round every bend never pays, while two honest slips in a row stay cheap. A heavy car gives less way.
+      const carried = Math.max(0, vt * vt * -q.curve * side - 19);
+      const dear = (1 + P.knocks * TUNE.again) * clamp((1250 / CARS[model].mass) ** .4, .75, 1.25);
+      if (hit > 3) P.knocks = Math.min(3, P.knocks + Math.min(1, hit / 5) * clamp(carried / 8, .2, 1));
+      vt = way * Math.max(Math.abs(vt) - (Math.max(0, hit - 1) * TUNE.railHit[0] + hit * hit * TUNE.railHit[1]) * dear, speed * TUNE.railKeep);
+      // Leaning on it: first hardly anything, then more and more. In a bend the rail must not do the work of your tyres for free, or nobody would brake.
+      P.rub = Math.min(1, P.rub + dt * 3);
+      vt -= way * Math.min(Math.max(0, Math.abs(vt) - 12), (TUNE.railDrag * P.rub ** 1.5 + carried * TUNE.railBend) * dt);
+      // Thrown back off it, by a little or by a lot.
+      const away = hit > 2.5 ? Math.min(5, hit * TUNE.railBounce) : 0;
+      P.vx = q.t.x * vt - q.r.x * side * away; P.vz = q.t.z * vt - q.r.z * side * away;
+      // The nose follows. A hit swings it round over the next moments (see righting above), a brush eases it along the rail. A slow car is turned to
+      // face the right way, so it can never get stuck crawling against the rail after reversing.
       const aim = roadAngle + (way < 0 && speed > 12 ? Math.PI : 0), diff = turnTo(P.h, aim);
       const noseIn = side * (Math.sin(P.h) * q.r.x + Math.cos(P.h) * q.r.z) > .05;
-      if (hit > 7 && noseIn) { P.h += diff * .7; P.yaw *= .3; }              // a real impact knocks the car straight
+      if (hit > 4 && noseIn) shoved(hit);
       else if ((noseIn || speed < 8) && (gas || speed > 8)) P.h += Math.sign(diff) * Math.min(Math.abs(diff), 2.8 * dt);
       if (hit > 4) P.pride = Math.max(P.pride, speed * .95);
       if (hit > 7 && slides) saveChain();
-      if (hit > 9 && P.scrape <= 0) { thump("rail", hit / 34); shake = Math.min(.5, hit / 40); }
+      if (hit > 4 && P.scrape <= 0) {                          // heard and felt as hard as it was
+        thump("rail", hit / 34); shake = Math.max(shake, Math.min(.5, hit / 40)); if (hit > 12) buzz(Math.min(70, hit * 2));
+        if (gfx.settings.particles) for (let k = 0; k < Math.min(12, hit / 2); k++) fx.spark(P.x + q.r.x * side * .9, P.y + .3 + Math.random() * .5, P.z + q.r.z * side * .9, P.vx * (.3 + Math.random() * .5), P.vz * (.3 + Math.random() * .5));
+      }
       if (hit > 16 && P.drifting) endDrift(false);
     }
     if (Math.hypot(P.vx, P.vz) > 8) {                       // sparks while scraping

@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Guardrails that make sense
+
+- What a rail does to you now depends on how you hit it. You keep the speed along the rail and lose the speed into it, so a brush is nearly free, a glancing hit costs a little and a steep hit costs a lot.
+- The car is thrown back off the rail as hard as it hit it, and the nose swings round instead of snapping straight.
+- Two slips in a row are no longer punished much harder than one. Letting the rail carry you round every bend still is.
+- The same goes for posts, trees and traffic in the open maps. Bumping into traffic there also threw you the wrong way sometimes; that is fixed.
+
 ## 2027-01-01: The Gearloft
 
 - A new car, free from the start: a flying machine made of little blocks, in wood, brass and copper. It has cogs that turn with the wheels, two propellers and a small balloon in your own colour and pattern. Light and floaty, and it fills its nitro a little faster.

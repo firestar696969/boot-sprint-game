@@ -131,7 +131,7 @@ export function drive(p, car, c, road, dt) {
   const inwards = p.steer * inside, carve = lerp(1, inwards > 0 ? lerp(EASE, 1.08, inwards) : lerp(EASE, AGAINST, -inwards), slack);
   const across = (sideF * Math.cos(p.wheel) + sideR + slack * CARRY * clamp(p.lead / .3, -1, 1) * clamp(fwd / 25, 0, 1) * road.grip) * carve + road.bank;
   const twist = (a * sideF - b * sideR) / (car.swing * car.base * car.base * .25);
-  const slow = clamp((Math.abs(fwd) - 2.5) / 4, 0, 1);      // at walking pace it simply rolls where the wheels point
+  const slow = p.righting > 0 ? 1 : clamp((Math.abs(fwd) - 2.5) / 4, 0, 1);      // at walking pace it simply rolls where the wheels point (not when a hit has just thrown it sideways)
   // Stability control: it calms the tail when the car turns faster or slower than its path does. The path itself stays the tyres' business.
   const calm = twist - growing * (c.help ? 7 : 4.5);
   // In a drift the balance takes over (see BALANCE above). Each car has its own: a heavy one swings slower, and a front-wheel
