@@ -385,13 +385,18 @@ body.auto #touch [data-k=brake] { justify-self:end; }
 .tape { display:flex; align-items:center; gap:12px; }
 .tape input { flex:1; min-width:0; }
 .tape span { font-variant-numeric:tabular-nums; font-weight:700; font-size:14px; }
-#film[data-how=photo] .tape, #film[data-how=photo] .tapeonly { display:none; }
+#film[data-how=photo] .tape, #film[data-how=photo] .tapeonly, #film[data-how=photo] .alltape, #film:not([data-how=live]) .liveonly { display:none; }
+/* Watching a friend live: there is no tape to wind. */
+#film[data-how=live] .tape, #film[data-how=live] .tapeonly { display:none; }
+.watching { pointer-events:none; }
+#filmLive { margin:4px 0 0 18px; font-size:16px; font-weight:700; color:#fff; font-variant-numeric:tabular-nums; text-shadow:0 2px 8px rgba(0,0,0,.7); }
 #results .stay button { padding:11px 13px; font-size:14px; }
 @media (max-height:480px) {
   .reel { padding:8px 14px 10px; }
   .reel .row { margin-top:6px; }
   .reel button { padding:7px 12px; font-size:13px; }
   .reel p { position:fixed; top:36px; left:18px; text-shadow:0 1px 4px #000; }
+  #film[data-how=live] .reel p { top:60px; }               /* below how far they are */
 }
 
 /* ---------- goals, badges and best runs ---------- */

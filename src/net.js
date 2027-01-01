@@ -83,7 +83,7 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
     p.at = performance.now();
     // "s" = where their car is, "go" = they started a race, "next" = they picked what comes after this one, "done" = they finished, "tag" = who is
     // it, "ready", "ping", "pong" and "set" = starting together, "tagged" = how long they were it, "lock" and "out" = the host locked the room or removed somebody.
-    if (m.t === "s" && (m.k === "" || TRACK.test(m.k)) && Array.isArray(m.p) && m.p.length === 7 && m.p.every(num)) { const moved = p.k !== m.k; p.k = m.k; p.p = m.p; p.seen = p.at; if (moved) on.players(); }
+    if (m.t === "s" && (m.k === "" || TRACK.test(m.k)) && Array.isArray(m.p) && m.p.length === 7 && m.p.every(num)) { const moved = p.k !== m.k; p.k = m.k; p.p = m.p; p.seen = p.at; p.sent = Number.isFinite(m.at) ? m.at : undefined; if (moved) on.players(); }
     else if (m.t === "go" && typeof m.k === "string" && TRACK.test(m.k)) { for (const q of peers.values()) q.time = null; on.go(p, m.k); }
     else if (((m.t === "ready" && typeof m.k === "string" && TRACK.test(m.k)) || ((m.t === "ping" || m.t === "pong") && whole(m.n, 99))
       || (m.t === "set" && typeof m.k === "string" && m.left && typeof m.left === "object" && Object.values(m.left).every(v => num(v) && v < 2e4)))) on.sync(p, m);
@@ -110,7 +110,7 @@ export function joinRoom(settings, code, mine, allowed, me, on) {
     if (!peers.size) return;                               // alone: send nothing
     const state = me();
     if (now - last < (state.k ? GAPS[peers.size] : 1000) - 10) return;
-    last = now; send({ t: "s", ...state });
+    last = now; send({ t: "s", ...state, at: Math.round(now) });      // at = our clock, so that friends can draw the car smoothly (glide.js)
   }, 40);
 
   return {

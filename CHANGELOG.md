@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Watch your friends finish
+
+- Racing with friends: when you are done and others are still out there, press Watch friends on the results screen. You see their car from the replay cameras, hear its engine, can look around it and take photos, and switch between players. When they finish, it goes on to the next one or back to the results.
+- Friends' cars move much more smoothly on your screen, also during the race. They lean, and follow hills and banked bends, like yours does.
+
 ## 2027-01-01: Guardrails that make sense
 
 - What a rail does to you now depends on how you hit it. You keep the speed along the rail and lose the speed into it, so a brush is nearly free, a glancing hit costs a little and a steep hit costs a lot.

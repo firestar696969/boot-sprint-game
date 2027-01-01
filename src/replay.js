@@ -58,6 +58,8 @@ export function makeReplay(camera) {
     get time() { return at; }, get length() { return Math.max(0, (path.length - 2) / RATE); },
     // race = { track, path, tape, hits }. hits = barriers knocked over, as { at, hz, fly }.
     load(race) { ({ track, path, tape = null, hits = [] } = race); cut = 0; this.seek(0); },
+    // Film a car that is driving right now instead of a saved race (watching a friend).
+    follow(road, P) { track = road; cut = 0; left = 0; yaw = P.h; },
     seek(t) {
       at = clamp(t, 0, this.length); wait = 0; left = 0;
       const k = Math.floor(at * RATE); i = tape ? tape[k][0] : nearest(path[k], 0, track.n);

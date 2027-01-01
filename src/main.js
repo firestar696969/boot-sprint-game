@@ -44,6 +44,7 @@
  *   marks.js    distance tags and colour ribbons for friends
  *   ghostlink.js a run squeezed into a link, so friends can race your ghost
  *   codes.js    room codes and track ids
+ *   glide.js    moves friends' cars smoothly between their messages
  *   net.js      private rooms for friends (built into its own file, friends.js)
  *   pad.js      game controllers
  *   keys.js     which key does what
@@ -94,6 +95,7 @@ import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTr
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
 import { makeStart } from "./together.js";
 import { makePad, moveFocus, rumble } from "./pad.js";
+import { glide, recall } from "./glide.js";
 import { inMiles, useMiles, speedUnit, speedNumber, speedText, farText, nearText, weightText } from "./units.js";
 import { sunOf, wind } from "./look.js";
 import { makeGraphics, SWITCHES } from "./graphics.js";
@@ -856,7 +858,8 @@ function reward(list = "#resNews") {
 
 /* ---------- replays and photos ---------- */
 // film = what the camera is filming: "" (nothing, the game is as normal), "back" (the replay behind
-// the results), "watch" (the replay on its own) or "photo" (a frozen race, from the pause screen).
+// the results), "watch" (the replay on its own), "photo" (a frozen race, from the pause screen) or "live"
+// (watching a friend who is still racing, after your own finish).
 // tape and hits are the notes a replay needs besides the path; see replay.js. parked = where the
 // car and the rivals really are while a replay moves them about.
 let film = "", tape = [], hits = [], parked = null, filmWait = 0;
@@ -876,8 +879,45 @@ function rollFilm(how, race = { path: rec, tape, hits, time: clock }) {
 // Back to normal: everything returns to where it was.
 function cutFilm() {
   if (parked) { Object.assign(P, parked.car); rivals.forEach((r, k) => { Object.assign(r, parked.rivals[k]); if (!track.roam) readNote(r, track, noteOf(r)); }); fx.clear(); }
-  film = ""; parked = null; reel.paused = false;
+  film = ""; parked = null; reel.paused = false; watched = ""; car.visible = true;
 }
+// Watching friends. Your own car steps aside, and everything that follows your car (the camera, the scenery, the sun, the sound) follows
+// theirs instead. watched = the friend's id, over = seconds left to look at a car that has just finished.
+let watched = "", over = 0, liveT = 0;
+const toWatch = () => room && !track.roam ? friendsHere().filter(racing) : [];
+function spectate(id) {
+  if (!parked) { parked = { car: { ...P, vx: 0, vz: 0 }, rivals: rivals.map(r => ({ ...r })) }; fx.clear(); confetti = 0; }
+  film = "live"; watched = id; over = 2.5; liveT = 0; car.visible = false; fx.lift();
+  Object.assign(P, { boost: 0, drifting: false, air: false, steer: 0, lead: 0, flair: 0, slack: 0, charge: 0, spin: 0, spun: 0, wide: 0, hand: false, scrape: 0, ease: 0 });
+  follow(); reel.follow(track, P);
+  $("#film").dataset.how = "live"; $("#filmTitle").textContent = `Watching ${nameOf(room.peers.get(id))}`; $("#filmNote").textContent = "Drag the picture to look around"; filmLabels();
+  if (!$("#film").classList.contains("on")) show("film");
+}
+// The road sample closest to a friend's car, looking around the one they told us last.
+function sampleNear(at, told) {
+  let best = clamp(told, 0, track.n), near = Infinity;
+  for (let k = Math.max(0, best - 14), to = Math.min(track.n, best + 14); k <= to; k++) { const q = track.S[k].pos, d = (q.x - at.x) ** 2 + (q.z - at.z) ** 2; if (d < near) { near = d; best = k; } }
+  return best;
+}
+// Put P where the watched friend's car is drawn (placeFriends moves that one smoothly).
+function follow() {
+  const f = room.peers.get(watched), c = friendCars.get(watched); if (!c) return;
+  const [vx, vz] = c.userData.going || [0, 0], slip = turnTo(c.rotation.y, Math.atan2(vx, vz)), pace = Math.hypot(vx, vz), i = sampleNear(c.position, f.p[6]);
+  Object.assign(P, { x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y, vx, vz, i, drifting: pace > 14 && Math.abs(slip) > .14, lead: pace > 14 ? -slip : 0 });
+}
+function liveStep(dt) {
+  placeFriends(dt, performance.now());
+  const f = room?.peers.get(watched), left = toWatch();
+  if (!f || f.k !== track.id || !friendCars.has(watched)) { const to = left[0]; return to ? spectate(to.id) : closeFilm(); }      // they left: on to the next, or back to the results
+  follow();
+  if (through(f) && (over -= dt) < 0) { const to = left[0]; return to ? spectate(to.id) : closeFilm(); }
+  if ((liveT -= dt) > 0) return; liveT = .25;
+  const far = Math.round(clamp((P.i - track.start) / (track.finish - track.start), 0, .99) * 100), pace = Math.round(speedNumber(Math.hypot(P.vx, P.vz) * 3.6));
+  $("#filmLive").textContent = through(f) ? `Finished in ${fmt(f.time)}` : `${far}% of the way, ${pace} ${speedUnit()}`;
+  $("#filmNext").hidden = left.filter(o => o.id !== watched).length === 0;
+}
+// The button on the results screen: "Watch Red Comet", or "Watch friends" when more than one is still out there.
+function watchButton() { const list = toWatch(); $("#watch").hidden = !!room && !list.length; $("#watch").textContent = !room ? "Watch replay" : list.length === 1 ? `Watch ${nameOf(list[0])}` : "Watch friends"; }
 // Move the replay on by dt seconds.
 function filmStep(dt) {
   if (reel.play(dt)) { fx.clear(); resetHazards(); }
@@ -895,6 +935,7 @@ function openFilm(how, race) {
 }
 function closeFilm() {
   if (film === "photo") { film = ""; return show("pause"); }
+  if (film === "live") { cutFilm(); friendTimes(); return show("results"); }
   if (state === "menu") { goMenu(); showRecords(); return show("records"); }      // a best run, watched from the record book
   if (calm || room || party) cutFilm(); else film = "back";       // the replay carries on behind the results
   show("results");
@@ -902,7 +943,7 @@ function closeFilm() {
 function filmLabels() {
   $("#filmPlay").textContent = reel.paused ? "Play" : "Pause"; $("#filmSpeed").textContent = `Speed: ${{ 1: "full", .5: "half", .25: "quarter" }[reel.speed]}`; $("#filmShot").textContent = `Camera: ${reel.shot}`;
 }
-const freeCam = () => { if (film === "watch" && reel.shot !== "Free") { reel.shot = "Free"; reel.free.yaw = Math.atan2(camera.position.x - P.x, camera.position.z - P.z); filmLabels(); } };
+const freeCam = () => { if ((film === "watch" || film === "live") && reel.shot !== "Free") { reel.shot = "Free"; reel.free.yaw = Math.atan2(camera.position.x - P.x, camera.position.z - P.z); filmLabels(); } };
 const look = (turn, up, zoom = 1) => { freeCam(); const f = reel.free; f.yaw += turn; f.up = clamp(f.up + up, .02, 1.45); f.far = clamp(f.far * zoom, 3.6, 40); };
 
 /* ---------- cups ---------- */
@@ -1098,21 +1139,27 @@ const heading = (q = P) => q.h + (q.flair || 0);
 // Cars made after a track has loaded still need its sky reflected in their paint.
 function shine(c, env) { for (const mat of c.userData.shiny) { mat.envMap = env; mat.envMapIntensity = .95; mat.needsUpdate = true; } c.userData.skin.clearcoat = gfx.settings.detail ? 1 : 0; }
 // Move friends' cars smoothly, guessing a little ahead to cover the delay through the relay.
-function drawFriends(dt, now) {
-  const here = new Set();
-  for (const f of film && film !== "photo" ? [] : friendsHere()) {        // a replay is only your own race
+const inFilm = () => film && film !== "photo" && film !== "live";        // a replay is only your own race
+function placeFriends(dt, now) {
+  for (const f of inFilm() ? [] : friendsHere()) {
     let c = friendCars.get(f.id);
     const look = f.paint + f.pattern + f.second + f.rims;
     if (c && c.userData.kind !== f.car) { scene.remove(c); c = null; }   // they swapped cars
-    if (!c) { c = makeCar(PAINTS[f.paint], false, f.car); c.userData.kind = f.car; scene.add(c); friendCars.set(f.id, c); carLights(c, !!track.night); if (shownEnv) shine(c, shownEnv); c.position.set(f.p[0], f.p[1], f.p[2]); }
+    if (!c) { c = makeCar(PAINTS[f.paint], false, f.car); c.userData.kind = f.car; scene.add(c); friendCars.set(f.id, c); carLights(c, !!track.night); if (shownEnv) shine(c, shownEnv); c.position.set(f.p[0], f.p[1], f.p[2]); c.userData.h = f.p[3]; }
     if (c.userData.look !== look) { c.userData.look = look; repaint(c, PAINTS[f.paint], f.pattern, PAINTS[f.second]); if (f.rims !== "Chrome" || c.userData.rimSkin) paintRims(c, RIMS[f.rims][0]); }
-    const [x, y, z, h, vx, vz] = f.p, age = Math.min(.4, (now - f.seen) / 1000), tx = x + vx * age, tz = z + vz * age;
-    const k = Math.hypot(tx - c.position.x, tz - c.position.z) > 20 ? 1 : 1 - Math.exp(-12 * dt);
-    c.position.set(lerp(c.position.x, tx, k), lerp(c.position.y, y, k), lerp(c.position.z, tz, k));
-    c.rotation.y += turnTo(c.rotation.y, h) * k;
-    for (const w of c.userData.wheels) w.spin.rotation.x += Math.hypot(vx, vz) * dt / .52;
-    here.add(f.id);
+    const u = c.userData; (film === "live" ? recall : glide)(u, f.p, f.seen, f.sent, c.position, dt, now);      // (src/glide.js)
+    c.rotation.y = u.h;
+    // It lies on the road like yours: nose up a hill, tilted in a banked bend, and the body leaning on its springs.
+    const pace = Math.hypot(...u.going), soft = 1 - Math.exp(-8 * dt), at = track.roam ? 0 : sampleNear(c.position, f.p[6]);
+    c.rotation.x = lerp(c.rotation.x, -steep(c.position.x, c.position.z, Math.sin(c.rotation.y), Math.cos(c.rotation.y), at), soft);
+    c.rotation.z = lerp(c.rotation.z, track.roam ? 0 : Math.atan(track.S[at].bank), soft);
+    u.body.rotation.z = lerp(u.body.rotation.z, clamp(-pace * u.trail.at(-1).turning / G * .06, -.1, .1), soft);
+    for (const w of c.userData.wheels) w.spin.rotation.x += pace * dt / .52;
   }
+}
+function drawFriends(dt, now) {
+  if (film !== "live") placeFriends(dt, now);              // (watching a friend has done that already)
+  const here = new Set(inFilm() ? [] : friendsHere().map(f => f.id));
   // Tags and ribbons over the cars that are here.
   const show = state === "race" || state === "paused" || state === "done";
   // The ghost from a friend's link gets one as well.
@@ -1122,7 +1169,7 @@ function drawFriends(dt, now) {
   if (party) for (const [seat, c] of partyCars) if (c.visible) theirs.push({ id: seat, name: seat, colour: RIBBON[seat], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y });
   // The next gate of a time trial in an open map.
   const aim = track.roam && state === "race" && (track.events.target || track.traffic.target), gate = aim ? [{ id: "gate", name: aim.name, colour: "#35d6ff", x: aim.x, y: 6, z: aim.z, h: 0 }] : [];
-  marks.update(show && (!film || film === "photo") ? friendsHere().map(f => { const c = friendCars.get(f.id); return { id: f.id, hot: tag.it === f.id, name: (tag.it === f.id ? "IT: " : "") + nameOf(f), colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }).concat(theirs, gate) : [], P, dt);
+  marks.update(show && !inFilm() ? friendsHere().filter(f => f.id !== watched).map(f => { const c = friendCars.get(f.id); return { id: f.id, hot: tag.it === f.id, name: (tag.it === f.id ? "IT: " : "") + nameOf(f), colour: RIBBON[f.paint], x: c.position.x, y: c.position.y, z: c.position.z, h: c.rotation.y }; }).concat(theirs, gate) : [], P, dt);
   for (const [key, c] of friendCars) { c.visible = here.has(key) && state !== "menu"; if (room && !room.peers.has(key) || !room) { scene.remove(c); friendCars.delete(key); } }
 }
 // What a player is called: their colour and car, such as "Red Comet". If two in the room would be
@@ -1214,7 +1261,7 @@ function friendTimes() {
   }
   $("#resMedal").hidden = !here.length;
   $("#resWins").textContent = winLine(); for (const e of document.querySelectorAll("#results .lines")) e.hidden = !room;
-  $("#nextPick").hidden = !room; $("#watch").hidden = !!room; $("#again").classList.toggle("primary", !room);
+  $("#nextPick").hidden = !room; watchButton(); $("#again").classList.toggle("primary", !room);
   const row = (name, time, you) => { const li = document.createElement("li"), b = document.createElement("b"); b.textContent = time; if (you) li.className = "you"; li.append(name + " ", b); return li; };
   $("#resFriends").hidden = !here.length;
   $("#resFriends").replaceChildren(...[["You", mine, true], ...list.map(f => [nameOf(f), f.time])].sort((a, b) => a[1] - b[1]).map(([name, time, you]) => row(name, fmt(time), you)),
@@ -1223,7 +1270,8 @@ function friendTimes() {
 }
 setInterval(() => { if (room && state === "done" && stillRacing().length) friendTimes(); }, 1000);      // how far they are, while you wait
 // What friends are told about your car.
-const myState = (q = parked?.car || P) => ({ k: state === "menu" || !q ? "" : track.id, p: q ? [q.x, q.y, q.z, heading(q), q.vx, q.vz, q.i].map(v => +v.toFixed(2)) : [0, 0, 0, 0, 0, 0, 0] });
+// (A car that has finished or is paused stands still, whatever speed it had.)
+const myState = (q = parked?.car || P, go = +(state === "race" && count <= 0)) => ({ k: state === "menu" || !q ? "" : track.id, p: q ? [q.x, q.y, q.z, heading(q), q.vx * go, q.vz * go, q.i].map(v => +v.toFixed(2)) : [0, 0, 0, 0, 0, 0, 0] });
 
 // Show the right parts of the friends screen: age question, create or join, or the room.
 // "note" replaces the message at the bottom.
@@ -1359,10 +1407,10 @@ function haunt(c, path) {
   c.rotation.y = a[3] + turnTo(a[3], b[3]) * f;
 }
 // How steep the ground is under the car, in the direction it points (as an angle, up is positive).
-function steep(x, z, sin, cos) {
+function steep(x, z, sin, cos, i = P.i) {
   if (track.roam) return Math.atan((track.heightAt(x + sin * 1.4, z + cos * 1.4) - track.heightAt(x - sin * 1.4, z - cos * 1.4)) / 2.8);
-  const a = track.S[Math.max(0, P.i - 1)], b = track.S[Math.min(track.n, P.i + 1)];
-  return a.lift > b.lift + 1 ? slope : Math.atan((b.y - a.y) / (2 * STEP)) * (a.t.x * sin + a.t.z * cos);
+  const a = track.S[Math.max(0, i - 1)], b = track.S[Math.min(track.n, i + 1)];
+  return a.lift > b.lift + 1 ? (i === P.i ? slope : 0) : Math.atan((b.y - a.y) / (2 * STEP)) * (a.t.x * sin + a.t.z * cos);
 }
 // Rivals' smoke in fast bends, and flames when one is working hard to catch you.
 function rivalEffects(dt, live) {
@@ -1438,7 +1486,7 @@ function draw(dt, now) {
       [0xe5453b, 0x3d8bff, 0xf2b824, 0x2fbf71][Math.floor(Math.random() * 4)], (Math.random() - .5) * 4, -3, (Math.random() - .5) * 4, 1.6, -.2);
   }
   fx.update(dt); fx.drift(dt, camera.position, !indoors && !calm && (particles || !!stormHere()), !particles);
-  const heard = state === "race" || (film === "watch" && !reel.paused);      // engines and weather can be heard
+  const heard = state === "race" || (film === "watch" && !reel.paused) || film === "live";      // engines and weather can be heard
   stormSound(heard || state === "menu" ? stormHere() : "", indoors);
   if (biomeSpray && !track.roam && particles && live && count <= 0) for (const r of rivalsNow()) if (Math.abs(r.i - P.i) < 45 && Math.random() < dt * 14) {
     const t = track.S[r.i].t; fx.puff(r.x - t.x * 1.6, r.car.position.y + .4, r.z - t.z * 1.6, track.biome.dust, t.x * 14, 1.8, t.z * 14, .55, 3.4, .5, .3);
@@ -1500,7 +1548,7 @@ function draw(dt, now) {
     spin += calm ? 0 : dt * .13; const a = P.h + Math.sin(spin) * .55 - .35, far = camera.aspect < 1 ? 17 : 13;
     camera.position.set(P.x + sin * 3 + Math.sin(a) * far, P.y + 2.6, P.z + cos * 3 + Math.cos(a) * far); camera.lookAt(P.x + sin * 3, P.y + 1.1, P.z + cos * 3);
   }
-  beside(film !== "watch" && ["podium", "menu", "done"].includes(state));
+  beside(film !== "watch" && film !== "live" && ["podium", "menu", "done"].includes(state));
   // Lean a touch into corners, which makes them feel faster.
   lean = lerp(lean, calm || state !== "race" ? 0 : clamp(sus.roll, -.1, .1) * .45, Math.min(1, dt * 6));
   camera.rotateZ(-lean);
@@ -1540,9 +1588,10 @@ function draw(dt, now) {
   const kmh = Math.round(speed * 3.6);
   $("#speed").textContent = Math.round(speedNumber(speed * 3.6));
   // The engine as it is now. A replay only knows the speed, so there it is guessed from that.
-  const motor = film && film !== "photo" ? { ...revs(kmh, CARS[model].gears), pull: .8, body: model } : { body: model, gear: P.gear, rpm: P.rpm, pull: P.shift > 0 ? 0 : keys.gas || (auto && !keys.brake) ? 1 : .15 };
+  const driven = film === "live" ? room?.peers.get(watched)?.car || model : model;
+  const motor = film && film !== "photo" ? { ...revs(kmh, CARS[driven].gears), pull: .8, body: driven } : { body: model, gear: P.gear, rpm: P.rpm, pull: P.shift > 0 ? 0 : keys.gas || (auto && !keys.brake) ? 1 : .15 };
   if (count > 0 && state === "race") motor.rpm = keys.gas || (auto && touch && keys.drift) ? .8 + Math.sin(now * .03) * .06 : .12;      // revving on the start line
-  motor.mass = CARS[model].mass;
+  motor.mass = CARS[driven].mass;
   $("#gear").textContent = tach.draw(kmh, motor, boosting, dt);
   $("#place").textContent = track.roam ? track.count() : slides ? `${slides.score.toLocaleString("en")} points` : marathon ? `Stage ${marathon.stage}` : knock ? `${ordinal(position())} of ${carsLeft(knock)}` : ordinal(position());
   const last = !!knock && state === "race" && count <= 0 && position() === carsLeft(knock); $("#partsChip").classList.toggle("last", last);
@@ -1599,7 +1648,7 @@ function draw(dt, now) {
 // The engines of the three closest rivals or friends, louder as they come near and from the side they are on.
 function hearOthers(on, dt, sin, cos) {
   if (!on) return otherEngines([]);
-  const others = room ? [...friendCars.values()].filter(c => c.visible).map(c => ({ who: c, x: c.position.x, z: c.position.z, v: Math.hypot(P.vx, P.vz) })) : bots ? bots.all : track.roam ? track.traffic.heard : rivals.filter(r => r.car.visible);
+  const others = room ? [...friendCars].filter(([id, c]) => c.visible && id !== watched).map(([, c]) => c).map(c => ({ who: c, x: c.position.x, z: c.position.z, v: Math.hypot(P.vx, P.vz) })) : bots ? bots.all : track.roam ? track.traffic.heard : rivals.filter(r => r.car.visible);
   const near = []; for (const c of others) { const far = Math.hypot(c.x - P.x, c.z - P.z); if (far < 50) near.push({ c, far }); }
   // side = their left or right as you see it from behind your car (your right is towards -cos, +sin).
   otherEngines(near.sort((a, b) => a.far - b.far).slice(0, 3).map(({ c, far }) => ({ who: c.who || c, far, side: ((c.z - P.z) * sin - (c.x - P.x) * cos) / Math.max(4, far), speed: c.v || 0, body: c.body || c.rival?.body })), dt);
@@ -1909,7 +1958,11 @@ async function send(btn, text) {
   catch { $("#resNote").textContent = text; }
 }
 // The replay and photo buttons.
-$("#watch").onclick = () => { reel.paused = false; openFilm("watch"); };
+$("#watch").onclick = () => {
+  if (room) { const first = toWatch().sort((a, b) => b.p[6] - a.p[6])[0]; if (first) spectate(first.id); return; }      // the one in front
+  reel.paused = false; openFilm("watch");
+};
+$("#filmNext").onclick = () => { const all = toWatch(), to = all[(all.findIndex(f => f.id === watched) + 1) % all.length]; if (to) spectate(to.id); };
 // The list of events in this open map. "Go" puts you a short drive away from the start of one.
 $("#events").onclick = () => { showEvents(); show("eventList"); };
 $("#eventsBack").onclick = () => show("pause");
@@ -2198,6 +2251,7 @@ function frame(now) {
   // A replay starts behind the results a moment after the finish (not with reduced motion on).
   if (state === "done" && !film && !room && !calm && (filmWait -= dt) < 0) rollFilm("back");
   if (film === "photo") { draw(0, now); engineSound(false, 0); }
+  else if (film === "live") { liveStep(dt); draw(dt, now); }
   else if (film) { filmStep(dt); draw(reel.paused ? 0 : dt * reel.speed, now); }
   else if (state !== "paused") drawSmooth(dt, now); else { engineSound(false, 0); score(); }
   if (msgT > 0 && (msgT -= dt) <= 0) $("#msg").textContent = "";

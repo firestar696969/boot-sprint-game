@@ -257,7 +257,7 @@
     <!-- Said before anyone can join: who handles the messages. The rest is one press away. -->
     <div id="mpWho">
       <p class="fine">Online play goes through <strong>Supabase</strong>, another company, which receives your <strong>internet (IP) address</strong>. Friends see only your car and your times. No names and no typed chat.</p>
-      <details class="fine"><summary>More about your privacy</summary><p>Supabase passes the messages between players. Besides your internet address it receives basic details about your browser, a random number for this visit, your car and how it looks, the tracks you pick, where your car is, when your device is ready to start, and your times. Friends can only send ready-made messages. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p></details>
+      <details class="fine"><summary>More about your privacy</summary><p>Supabase passes the messages between players. Besides your internet address it receives basic details about your browser, a random number for this visit, your car and how it looks, the tracks you pick, where your car is, how long the game has been open, when your device is ready to start, and your times. Friends can only send ready-made messages. <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Supabase's privacy policy</a>. <a href="privacy.html" target="_blank" rel="noopener">Our privacy page</a>.</p></details>
     </div>
     <!-- Taking turns on one screen. The rules are in src/turns.js. -->
     <h3>Together on this device</h3>
@@ -420,10 +420,10 @@
 
 <!-- Watching a replay, or taking a photo of a paused race. The picture itself is the thing to drag. -->
 <section class="screen" id="film">
-  <h2 id="filmTitle">Replay</h2>
+  <div class="watching"><h2 id="filmTitle">Replay</h2><p id="filmLive" class="liveonly"></p></div>
   <div class="reel" role="group" aria-label="Film controls">
     <div class="tape"><button id="filmPlay">Pause</button><input type="range" id="filmAt" min="0" max="60" step="0.05" value="0" aria-label="Place in the race"><span id="filmTime">0:00.00</span></div>
-    <div class="row"><button id="filmSpeed" class="tapeonly">Speed: full</button><button id="filmShot" class="tapeonly">Camera: TV</button><button id="filmSnap">Save photo</button><button class="primary" id="filmBack">Done</button></div>
+    <div class="row"><button id="filmSpeed" class="tapeonly">Speed: full</button><button id="filmNext" class="primary liveonly" hidden>Next player</button><button id="filmShot" class="alltape">Camera: TV</button><button id="filmSnap">Save photo</button><button class="primary" id="filmBack">Done</button></div>
     <p id="filmNote" role="status"></p>
   </div>
 </section>

@@ -52,6 +52,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/units.js` | Kilometres or miles, for every speed and distance on screen |
 | `src/turns.js` | Taking turns on one screen: whose go it is and the points |
 | `src/net.js`, `codes.js` | Play with friends: private rooms through Supabase Realtime (set up in `config.js`), room codes |
+| `src/glide.js` | Moves friends' cars smoothly between their messages, while racing and while watching them |
 | `src/marks.js` | The distance tags and colour ribbons that show where friends are |
 | `src/ghostlink.js` | Squeezes a run into a link, so a friend can race your ghost |
 | `src/world.js` | Free roam: four open maps, gold wheels to find, ramps and speed traps |
