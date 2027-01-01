@@ -495,3 +495,8 @@ body.admin :is(#share, #shareGhost, #overShare, #saveCopy) { display:none; }
   #charge, #progress, #slant, #slantAt, .swatch { forced-color-adjust:none; }
   .panel button[aria-pressed="true"], .panel .primary { border:3px solid Highlight; }
 }
+
+/* The notice before the first game. */
+#first { background:#0b0e16; max-height:calc(100% - 24px); overflow:auto; width:calc(100% - 24px); z-index:10; }
+#first::backdrop { background:rgba(5,7,12,.72); }
+#first p { margin-top:12px; } #first strong { color:var(--hot); }

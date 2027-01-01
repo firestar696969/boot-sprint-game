@@ -10,7 +10,7 @@ export const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to 
 // The try/catch keeps the game working if the browser blocks storage.
 // With the admin car (admin.js) nothing that is won may be kept. Then everything except these settings goes into made: a pretend
 // store in front of the real one, which is gone when the page is closed or opened again.
-const SETTINGS = ["admin", "auto", "autogfx", "big", "brakeDrift", "brakeHelp", "drive", "fps", "gfx", "help", "keys", "matched", "miles", "mpAge", "music", "muted", "view", "volume", "weather", "night"];
+const SETTINGS = ["admin", "auto", "autogfx", "big", "brakeDrift", "brakeHelp", "calm", "drive", "fps", "gfx", "help", "keys", "matched", "miles", "mpAge", "music", "muted", "notice", "view", "volume", "weather", "night"];
 const SWITCH = "bootsprint.adminOn";
 export const pretending = (() => { try { return sessionStorage.getItem(SWITCH) === "1"; } catch { return false; } })();
 export const pretend = on => { try { on ? sessionStorage.setItem(SWITCH, "1") : sessionStorage.removeItem(SWITCH); } catch {} };

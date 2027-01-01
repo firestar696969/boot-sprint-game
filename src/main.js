@@ -62,7 +62,7 @@ import { BIOMES, TOUR, describe, lookOf, STORM_AIR } from "./places.js";
 import { carLights } from "./night.js";
 import { makeTach, revs } from "./tach.js";
 import { buildWorld } from "./world.js";
-import { newCode, readCode, MAX_PLAYERS, LINES } from "./codes.js";
+import { OPEN, newCode, readCode, MAX_PLAYERS, LINES } from "./codes.js";
 import { makeMarks } from "./marks.js";
 import { makeTag, TAG } from "./tag.js";
 import { makeBots } from "./bots.js";
@@ -92,6 +92,7 @@ import { newDriftRun, slideOn, bank, lose, times, GAP, DRIFT_MEDALS, driftMedal,
 import { newMarathon, nextStage, stretch, addTime, far as gone, AHEAD, CRUISE, PASS } from "./marathon.js";
 import { newParty, trackNow, seatNow, ranked, leader, endTurn, partyOver, nextTrack, table } from "./turns.js";
 import { fmt, today, streak, countToday, sectors, readChallenge, challengeLink, paces, shareCard, PACE } from "./progress.js";
+import { makeStart } from "./together.js";
 import { makePad, moveFocus, rumble } from "./pad.js";
 import { inMiles, useMiles, speedUnit, speedNumber, speedText, farText, nearText, weightText } from "./units.js";
 import { sunOf, wind } from "./look.js";
@@ -139,8 +140,9 @@ Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, n
 sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sun.shadow.radius = 1.5;
 scene.add(sun, sun.target);
 const gfx = makeGraphics({ renderer, scene, camera, sun });
-// People who ask their device for less motion get a steady camera.
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Calmer effects: a steady camera that doesn't shake, sway or rush in, and no quick cuts. It is a setting, and starts switched on for
+// people who ask their device for less motion.
+let calm = store.get("calm") ?? matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ---------- what is happening right now ---------- */
 const map = makeMap($("#map")), tach = makeTach($("#tach"));
@@ -838,7 +840,8 @@ function reward(list = "#resNews") {
 // tape and hits are the notes a replay needs besides the path; see replay.js. parked = where the
 // car and the rivals really are while a replay moves them about.
 let film = "", tape = [], hits = [], parked = null, filmWait = 0;
-const reel = makeReplay(camera); if (calm) reel.shot = "Chase";     // no quick cuts with reduced motion on
+const reel = makeReplay(camera); if (calm) reel.shot = "Chase";     // no quick cuts
+function setCalm(on) { calm = on; store.set("calm", on); $("#calm").checked = $("#firstCalm").checked = on; if (on) reel.shot = "Chase"; }
 // race = whose replay: the race just driven, unless another one is given. seconds = its time.
 let seconds = 0;
 function rollFilm(how, race = { path: rec, tape, hits, time: clock }) {
@@ -1137,7 +1140,24 @@ function listFriends() {
 let nextUp = null, nextT = 0;
 const PATIENCE = 30000;                                     // milliseconds
 const forgetNext = () => { nextUp = null; clearTimeout(nextT); nextT = 0; };
-function goTogether(id) { forgetNext(); room?.go(id); start(id); }
+const sync = makeStart(m => room?.tell(m), () => room?.id, () => room ? [...room.peers.keys()] : []);       // starting at the same moment (together.js)
+let shownFrames = 0;
+function goTogether(id) { forgetNext(); const race = room?.peers.size && !OPEN.test(id); if (race) sync.lead(id); else sync.stop(); room?.go(id); start(id); if (race) waitForAll(); }
+function waitForAll() { shownFrames = 0; say("GET READY", 2); }
+// Runs once a frame before a race with friends. It holds the countdown until everybody has loaded, then keeps it on the agreed moment,
+// however slowly this device draws. Returns true while it is in charge.
+function startTogether() {
+  if (!sync.track) return false;
+  if (state === "menu" || track.id !== sync.track || count <= 0) { sync.stop(); return false; }
+  if (++shownFrames > 2) sync.loaded();                     // the first pictures of a new track are the slow ones
+  const left = sync.left;
+  if (left === null) { count = 3; if (sync.isLoaded && sync.since > 1500 && state === "race") say("WAITING FOR FRIENDS", .5); return true; }
+  if (state !== "race" || left >= 3) return true;
+  if (count === 3 && left > 2) { say("3", 1); beep(440); count = 2.999; }
+  if (left < count) step(Math.min(count, count - left));
+  if (count > 0) return true;
+  sync.stop(); acc = Math.min(.1, Math.max(0, -left)); return false;      // GO
+}
 function together(id) {
   if (!stillRacing().length) return goTogether(id);
   clearTimeout(nextT); nextT = 0; nextUp = { id, by: "", at: performance.now() }; room.next(id); showNext(); setTimeout(showNext, PATIENCE + 100); toast(`Next up: ${labelOf(id)}`); backFrom();
@@ -1226,8 +1246,9 @@ async function enterRoom(code) {
   if (mine !== asked || room) return;                    // another room was picked, or they left
   room = net.joinRoom(CONFIG.multiplayer, code, { paint, car: model, pattern, second, rims }, { paint: Object.keys(PAINTS), car: Object.keys(CARS), pattern: Object.keys(PATTERNS), second: Object.keys(PAINTS), rims: Object.keys(RIMS) }, myState, {
     players() { standOut(); if ($("#mp").classList.contains("on")) roomScreen(); else listFriends(); if (state === "done") friendTimes(); },
-    // Somebody started something for everyone. If two press at the same moment, the second one changes nothing.
-    go(id) { forgetNext(); if (!(state === "race" && track.id === id && !track.roam && clock < 1)) start(id); },
+    // Somebody started something for everyone.
+    go(f, id) { if (OPEN.test(id)) { sync.stop(); forgetNext(); start(id); } else if (sync.follow(f.id, id)) { forgetNext(); start(id); waitForAll(); } },
+    sync(f, m) { sync.hear(f.id, m); },
     next(f, id) { clearTimeout(nextT); nextT = 0; nextUp = { id, by: nameOf(f), at: performance.now() }; setTimeout(showNext, PATIENCE + 100); toast(`${nameOf(f)} picked what's next: ${labelOf(id)}`); beep(740, .1, .05); listFriends(); },
     done() { listFriends(); if (state === "done") friendTimes(); },
     tag(f, m) { tag.hear(m, f.id, track.roam && state !== "menu" ? track.id : ""); },
@@ -1245,7 +1266,7 @@ async function enterRoom(code) {
   });
   roomScreen("Joining…");
 }
-function leaveRoom() { stopTag(); forgetNext(); asked++; online = null; wins = {}; scored = played = 0; const old = room; room = null; old?.leave(); ownColours(); roomScreen(""); }
+function leaveRoom() { sync.stop(); stopTag(); forgetNext(); asked++; online = null; wins = {}; scored = played = 0; const old = room; room = null; old?.leave(); ownColours(); roomScreen(""); }
 
 /* ---------- tag, in the open maps (tag.js), with friends or with the computer drivers (bots.js) ---------- */
 let hunt = 0, beat = 0, bots = null;                     // hunt = the extra top speed of whoever is "it", beat = seconds until the next heartbeat
@@ -1943,6 +1964,7 @@ function gfxShow() {
   $("#gfxAuto").hidden = !gfx.chosen;
   $("#gfxNote").textContent = gfx.chosen ? "Your choice. It's saved on this device." : `Picked for this device: ${gfx.settings.level[0].toUpperCase() + gfx.settings.level.slice(1)}. It steps down if the race runs slowly.`;
 }
+$("#calm").onchange = $("#firstCalm").onchange = e => setCalm(e.target.checked); $("#calm").checked = $("#firstCalm").checked = calm;
 const gfxOpen = () => { gfxShow(); show("gfx"); };
 const gfxClose = () => show(state === "paused" ? "pause" : "title");
 for (const b of document.querySelectorAll("[data-gfx]")) b.onclick = gfxOpen;
@@ -2008,6 +2030,7 @@ $("#wipe").onclick = () => {
 // Which key does what is in keys.js. These are held down; the other actions happen once per press.
 const HELD = ["gas", "brake", "left", "right", "drift"];
 addEventListener("keydown", e => {
+  if ($("#first").open) return;                            // the notice before the first game takes the keys
   // The film screen has its own keys: arrows look around, + and - move closer or away.
   if ($("#film").classList.contains("on")) {
     const turn = { ArrowLeft: [-.08, 0], ArrowRight: [.08, 0], ArrowUp: [0, .05], ArrowDown: [0, -.05], Equal: [0, 0, .9], NumpadAdd: [0, 0, .9], Minus: [0, 0, 1.1], NumpadSubtract: [0, 0, 1.1] }[e.code];
@@ -2059,7 +2082,7 @@ const pollPad = makePad(keys, name => {
   if (name === "pause") { if ($("#gfx").classList.contains("on")) gfxClose(); else state === "paused" ? resume() : pause(); }
   else if (name === "reset" && state === "race" && count <= 0) respawn();
   else if (name === "nitro") fireNitro();
-  const screen = document.querySelector(".screen.on"); if (!screen) return;
+  const screen = $("#first").open ? $("#first") : document.querySelector(".screen.on"); if (!screen) return;
   document.body.classList.add("pad");                      // shows clearly which button is chosen
   if (["up", "down", "left", "right"].includes(name)) return moveFocus(screen, name);
   // A presses the chosen button. With nothing chosen yet, it does what the screen is for.
@@ -2150,6 +2173,7 @@ function frame(now) {
   // making the car jump ahead.
   const real = (now - last) / 1000, dt = Math.min(.1, real); last = now; acc += dt;
   padOn = pollPad(); keepSmooth(real); countFrames(now); tagFrame(real, now);
+  if (startTogether()) acc = 0;
   while (acc >= TICK) { if (state === "race") tick(); acc -= TICK; }
   // A replay starts behind the results a moment after the finish (not with reduced motion on).
   if (state === "done" && !film && !room && !calm && (filmWait -= dt) < 0) rollFilm("back");
@@ -2170,9 +2194,17 @@ goMenu();                       // start on the title screen with today's track 
 addEventListener("hashchange", () => { if (readChallenge(location.hash) || location.hash.startsWith("#room=")) location.reload(); });
 const invited = location.hash.startsWith("#room=") && readCode(location.hash);
 if (invited) { $("#mpCode").value = invited; show("mp"); roomScreen(CONFIG.multiplayer.url ? "You've been invited. Press Join." : undefined); }
+// The first time, the health warning and the terms come before everything else. Only the Play button closes them. (The automated play-test skips them.)
+const NOTICE = 1;
+if ((store.get("notice") || 0) < NOTICE && location.hash !== "#test") {
+  let agreed = false;
+  $("#first").onclose = () => { if (!agreed) $("#first").showModal(); };       // Escape, or "back" on a phone, just brings it up again
+  $("#firstGo").onclick = () => { agreed = true; store.set("notice", NOTICE); $("#first").close(); $(".screen.on h1, .screen.on h2")?.focus({ preventScroll: true }); };
+  $("#first").showModal();
+}
 requestAnimationFrame(frame);
 // Keep a copy of the game for playing without a connection (sw.js). Only on a real web address.
 if (/^https?:$/.test(location.protocol) && location.hash !== "#test") navigator.serviceWorker?.register("sw.js").catch(() => { /* not allowed here: the game still works online */ });
 
 // Used by the automated play-test (only when the address ends in #test).
-if (location.hash === "#test") window.__bs = {  get slides() { return slides; }, startSlides, times, keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw, moveFocus, tag: { get it() { return tag.it; }, get on() { return tag.on; }, get left() { return tag.left; }, players: () => playersHere(performance.now()), frame: dt => tagFrame(dt, performance.now()) } };
+if (location.hash === "#test") window.__bs = {  get slides() { return slides; }, startSlides, times, keys, step: dt => { step(dt); tally(dt); }, start, rivals, nitro: fireNitro, get P() { return P; }, get track() { return track; }, get state() { return state; }, get clock() { return clock; }, gfx, skip: () => { count = 0; }, together: goTogether, respawn, get share() { return lastShare; }, get ghostLink() { return ghostLink; }, get guest() { return guest; }, get rec() { return rec; }, packGhost, unpackGhost, makeBand, get cup() { return cup; }, add, most, goals, badges, total, stars, reel, get film() { return film; }, get late() { return late; }, camera, renderer, scene, draw, moveFocus, tag: { get it() { return tag.it; }, get on() { return tag.on; }, get left() { return tag.left; }, players: () => playersHere(performance.now()), frame: dt => tagFrame(dt, performance.now()) } };

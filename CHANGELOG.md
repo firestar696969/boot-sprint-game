@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Everyone starts together, health notice, clearer terms
+
+- Racing with friends: the countdown waits until everybody has loaded the track, and GO comes at the same moment for all. Before, a slower device could start seconds behind.
+- A seizure warning and the terms of play are shown once, before the first game.
+- New setting "Calmer effects": a steady camera and less movement. It starts switched on if your device asks for less motion.
+- The privacy page has a section on playing safely, one on playing with a disability, and fuller terms of play.
+
 ## 2027-01-01: No more endless nitro
 
 - Holding Drift all lap and hammering Nitro no longer works. The tank does not fill while nitro is burning, one very long drift fills it slower and slower, and each drift needs its own press of Drift.

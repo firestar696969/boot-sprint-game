@@ -21,6 +21,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/paint.js` | The patterns painted over a car, such as stripes. Add new ones at the end of the list |
 | `src/places.js` | The ten places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
 | `src/traffic.js` | Other cars in the open maps, and duels with the rivals you meet there |
+| `src/together.js` | Makes everybody in a room start a race at the same moment |
 | `src/events.js` | Events in the open maps: time trials, drift zones, speed traps, jumps |
 | `src/records.js` | Daily goals, stars, badges and everything that is counted |
 | `src/keys.js`, `src/save.js` | Which key does what, and moving saved progress to another device |
