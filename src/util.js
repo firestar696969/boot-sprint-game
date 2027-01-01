@@ -24,6 +24,10 @@ export const store = {
   drop(test) { for (const k of [...made.keys()]) if (test(k)) made.delete(k); try { for (const k of Object.keys(localStorage)) if (k.startsWith("bootsprint.") && test(k.slice(11))) localStorage.removeItem(k); } catch {} }
 };
 
+// Ask the browser not to clear what is saved when the device runs low on space. Most browsers decide this by themselves without a word.
+// Firefox would interrupt the player with a question, so it isn't asked there.
+export function keepSafe() { if (!/Firefox/.test(navigator.userAgent)) try { navigator.storage?.persist?.().catch(() => {}); } catch {} }
+
 // mat() hands out surface colours and reuses them, which keeps the game fast.
 const mats = new Map();
 export function mat(color, extra) {

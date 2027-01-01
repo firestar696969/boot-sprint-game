@@ -57,6 +57,14 @@ It is a static website: any web host can serve this folder as it is.
 
 `CHANGELOG.md` lists what changed in each version.
 
+## How it works
+
+- **Same driving on every screen.** The car moves in fixed steps of 1/120 of a second, however many pictures a second are drawn (`step()` in `src/main.js`, `src/drive.js`).
+- **What is simulated:** the grip of the front and rear tyres, weight moving between them, gears, slopes, kerbs and loose ground. **What is only for show:** the body leaning on its springs, smoke, sparks, skid marks and the camera. The feel is a heavy arcade car, not a full simulation.
+- **Nitro rules:** a drift fills the tank, but not while nitro burns, and a very long one fills it slower. Each drift needs its own press. Otherwise a drift would pay for its own nitro for ever (`steerAndPush()` in `src/main.js`).
+- **Tracks** are worked out from their name, so the same name is the same road for everyone, and a link only has to carry the name. **Ghost links** hold the run itself, about 950 characters.
+- **Rooms:** each player's game drives its own car and sends where it is. Nothing is saved on a server, so there is no world ranking, and a friend could cheat.
+
 ## Looks
 
 The cars are built from code in `src/car.js`. The ten places are pine woods, desert, highlands, palm coast, neon city, blossom valley, volcano, the Moon (with low gravity), jungle ruins and a lake at sunset. Each has its own sky, light, plants and landmark, set in `src/places.js`. The sponsor names over the road are made up and listed in `SPONSORS` in `src/track.js`. Keep the car, track, rival and sponsor names made up.

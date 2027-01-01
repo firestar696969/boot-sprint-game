@@ -56,7 +56,7 @@
 // The 3D library, then the game's own files (listed above).
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-import { $, clamp, lerp, turnTo, store } from "./util.js";
+import { $, clamp, lerp, turnTo, store, keepSafe } from "./util.js";
 import { blades, buildTrack, routeOf, grain, steel, tilt, PAD, ROAD, STEP } from "./track.js";
 import { BIOMES, TOUR, describe, lookOf, STORM_AIR } from "./places.js";
 import { carLights } from "./night.js";
@@ -105,6 +105,7 @@ const TUNE = {
   driftFrom: 20,    // slowest speed a drift can start at (about 70 km/h)
   longDrift: 1,     // drift charge (about seconds) needed to earn a boost on letting go
   fill: .3,         // how much of the nitro tank one second of drifting fills
+  fullFill: 1.6,    // a drift fills at that rate for this long (drift charge), then less and less
   railHit: [.32, .026],   // what hitting a guardrail costs: this much for every m/s you hit it with, and for every m/s squared.
                     // So a brush costs little and a dive into it a lot
   railMost: .4,     // but never more than this share of your speed (0.4 = 40%)
@@ -259,6 +260,7 @@ function place(i) {
     // drifting: nitro = the tank (0 to 1), charge = how long this drift has lasted,
     // latch = which way it goes, loose = time since you stopped steering that way
     nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, scrape: 0, punch: 0, rub: 0,
+    burn: 0, spent: 0,                                     // burn = seconds of nitro still burning, spent = the drift key is still held from the last drift
     // latG / longG = the sideways and forward forces felt; the rest is explained in drive.js
     latG: 0, longG: 0, flair: 0, ease: 0, pride: 0, knocks: 0, weary: 0, rested: true, spun: 0, side: 0, carve: 0, worth: 0, ...newDrive(CARS[model]) };
   for (const k in sus) sus[k] = 0; slope = 0;
@@ -338,10 +340,15 @@ function fireNitro() {
   if (P.nitro < SHOT - .001) { say("DRIFT TO FILL NITRO", .7); beep(150, .08); return; }
   P.nitro = Math.max(0, P.nitro - SHOT); coach.learn("nitro"); lesson?.did("nitro");
   boost(Math.min(2.6, Math.max(0, P.boost) + 1.3), "NITRO");   // pressing again adds more time
+  P.burn = P.boost;                                        // the tank does not fill while nitro burns (see steerAndPush)
 }
+// Is a key held that starts a drift? One press is one drift: after it ends, the key has to come up before it works again (P.spent).
+// Otherwise you could hold it all lap long and slide from bend to bend without doing anything.
+let hinted = 0;                                            // how often that was explained (see steerAndPush)
+const driftHeld = () => !!(keys.drift || (keys.brake && brakeDrift));
 // A drift is over. A long one pays out a boost, the longer the bigger.
 function endDrift(reward) {
-  const c = P.charge; P.drifting = false; P.charge = 0; P.latch = 0;
+  const c = P.charge; P.drifting = false; P.charge = 0; P.latch = 0; P.spent = driftHeld() ? 1 : 0;
   if (!reward || c < TUNE.longDrift) return;
   coach.learn("drift"); lesson?.did("boost"); run.boosts++;
   if (c > 2.4) boost(1.7, "MEGA BOOST"); else if (c > 1.7) boost(1.2, "SUPER BOOST"); else boost(.8, "BOOST");
@@ -494,7 +501,10 @@ function steerAndPush(dt, gas, fwd) {
   P.carve += (P.feltSide / Math.max(10, fwd) - P.carve) * Math.min(1, dt / 1.3); P.worth = clamp((Math.abs(P.carve) - .1) / .14, 0, 1);
   // On a track the road says it at once: is there a bend here, or just before or after, that goes the way you are sliding?
   if (!roam && P.drifting) for (let i = Math.max(0, P.i - 8), to = Math.min(track.n, P.i + 16); i <= to; i += 2) P.worth = Math.max(P.worth, clamp((S[i].curve * Math.sign(P.lead) - .002) / .003, 0, 1));
-  if (!P.drifting && P.rested && (keys.drift || (keys.brake && brakeDrift) || P.tap > 0) && way && fwd > TUNE.driftFrom) startDrift(way, PULL);
+  if (P.spent && (!driftHeld() || P.tap > 0)) P.spent = 0;
+  // Still holding it and steering as if a drift should come: say what to do, a few times at most.
+  if (P.spent && !P.drifting && keys.drift && way && fwd > TUNE.driftFrom) { const was = P.spent; P.spent += dt; if (was < 1.6 && P.spent >= 1.6 && hinted++ < 3) say("PRESS DRIFT AGAIN", 1); }
+  if (!P.drifting && P.rested && !P.spent && (driftHeld() || P.tap > 0) && way && fwd > TUNE.driftFrom) startDrift(way, PULL);
   // The rear can also let go by itself, from too much gas, or from lifting off or braking in a bend.
   P.sliding = Math.abs(P.lead) > .2 && fwd > TUNE.driftFrom ? (P.sliding || 0) + dt : 0;
   if (!P.drifting && P.rested && P.sliding > .12) startDrift(Math.sign(P.lead), 0);
@@ -511,7 +521,10 @@ function steerAndPush(dt, gas, fwd) {
   }
   if (P.drifting && Math.abs(P.lead) > .1) {                // only real sliding counts, and only when it takes you round something
     const rate = dt * slideWorth(Math.abs(P.lead)) * P.worth, was = P.charge;
-    P.charge += rate; P.nitro = Math.min(1, P.nitro + rate * TUNE.fill * mine.fill);
+    P.charge += rate;
+    // The tank fills by drifting, but not while nitro is burning, and one endless drift fills it slower and slower.
+    // Without these two rules a drift paid for its own nitro, and you could hold Drift, hammer Nitro and never slow down.
+    if (P.burn <= 0) P.nitro = Math.min(1, P.nitro + rate * TUNE.fill * mine.fill * (1 - clamp((P.charge - TUNE.fullFill) / TUNE.fullFill, 0, .85)));
     if (was < TUNE.longDrift && P.charge >= TUNE.longDrift) { beep(990, .09, .05); coach.learn("balance"); }   // boost is ready
   }
   // Steering help (a setting): stops you turning across the road by accident. The further the nose
@@ -578,7 +591,7 @@ function step(dt) {
     return;
   }
   // Run the timers down and read the controls.
-  clock += dt; P.hurt -= dt; P.boost -= dt; P.scrape -= dt; P.tap -= dt; P.punch = Math.max(0, P.punch - dt * 2.5);
+  clock += dt; P.hurt -= dt; P.boost -= dt; P.burn -= dt; P.scrape -= dt; P.tap -= dt; P.punch = Math.max(0, P.punch - dt * 2.5);
   if (marathon && ((marathon.left -= dt) <= 0)) {          // the clock is empty: roll on, and hope for the next checkpoint
     if (!marathon.out) { say("TIME'S UP", 2); beep(196, .5, .1); P.boost = 0; }
     marathon.out += dt; if (marathon.out > 7 || (marathon.out > 1 && Math.hypot(P.vx, P.vz) < 4)) return endMarathon();
@@ -754,7 +767,7 @@ function finish() {
   const medal = rivals.find(r => clock <= r.finishTime)?.medal;
   // How this player usually compares with the bronze time: mostly the last few races.
   const ratio = clamp(clock / rivals[2].finishTime, .6, 1.6), usual = store.get("pace"); store.set("pace", +(usual ? lerp(usual, ratio, .4) : ratio).toFixed(3));
-  winMedal(medal, track.id);
+  winMedal(medal, track.id); keepSafe();
   add("races"); add("in-" + track.biomeName); if (pl === 1) add("wins"); if (medal) add("medals"); if (medal === "Gold") add("golds"); if (!run.crashes) add("clean");
   if (track.biome.storm) add("storm"); if (track.mirror) add("mirror"); if (track.id === today()) { add("daily"); if (store.get("streak")?.day !== today()) add("days"); }
   const next = [...rivals].reverse().find(r => r.finishTime < clock);   // the next medal to chase
@@ -1966,9 +1979,15 @@ showKeys(); readLayout().then(() => showKeys());
 
 // Saved progress: copy it as text, load that text, or delete everything (pressed twice, to be sure).
 let sure = false;
-// The switch for the admin car. It only shows in a browser where the phrase has been typed.
-$("#adminRow").hidden = !adminKnown(); $("#admin").checked = adminOn; document.body.classList.toggle("admin", adminOn); $("#adminNote").hidden = !adminOn;
-$("#admin").onchange = e => { saveCounts(); setAdmin(e.target.checked); location.reload(); };
+// The switch for the admin car. It is only put on the page in a browser where the phrase has been typed (admin.js).
+document.body.classList.toggle("admin", adminOn);
+if (adminKnown()) {
+  const row = document.createElement("label"), tick = document.createElement("input");
+  row.className = "check"; row.id = "adminRow"; tick.type = "checkbox"; tick.id = "admin"; tick.checked = adminOn;
+  row.append(tick, " Admin car: for playing alone, and nothing you win is saved"); $("#bigRow").after(row);
+  tick.onchange = () => { saveCounts(); setAdmin(tick.checked); location.reload(); };
+}
+if (adminOn) { const note = document.createElement("p"); note.id = "adminNote"; note.className = "callout"; note.textContent = "👑 Admin car: nothing you win is saved."; $("#intro").after(note); }
 $("#savesOpen").onclick = () => { sure = false; $("#wipe").textContent = "Delete everything saved"; $("#saveNote").textContent = ""; $("#saveText").value = ""; show("saves"); };
 $("#saveCopy").onclick = async () => {
   saveCounts(); const text = await packSave(); $("#saveText").value = text;

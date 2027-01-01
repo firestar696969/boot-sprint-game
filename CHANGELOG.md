@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: No more endless nitro
+
+- Holding Drift all lap and hammering Nitro no longer works. The tank does not fill while nitro is burning, one very long drift fills it slower and slower, and each drift needs its own press of Drift.
+- The controls page has a link for reporting a problem.
+- Clearer on devices set to more contrast, and the menus read better with a screen reader.
+- The game asks the browser to keep your progress when the device runs low on space.
+
 ## 2027-01-01: Smoother drift switching, safer rooms
 
 - Swinging from a drift one way to a drift the other way is one smooth movement. The car used to slide straight for a moment and then snap round.

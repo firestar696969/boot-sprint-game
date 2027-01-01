@@ -481,3 +481,17 @@ body.admin :is(#share, #shareGhost, #overShare, #saveCopy) { display:none; }
 
 /* ---- the host's Remove buttons in the list of players ---- */
 #mpList .small { padding:4px 10px; font-size:13px; flex:none; }
+
+/* For people whose device is set to more contrast: solid panels, brighter small text and clear edges. */
+@media (prefers-contrast:more) {
+  .panel { background:#05070c; }
+  .panel p, .panel li, .panel .fine, .panel .medals li { color:#fff; opacity:1; }
+  .panel button, #mute, #pauseBtn { border:2px solid #fff; }
+  .chip::before, #tip::before { background:#05070c; border-color:#fff; }
+  #meter, #slant { border:2px solid #fff; }
+}
+/* Windows' own contrast themes replace every colour. These few carry meaning, so they keep theirs. */
+@media (forced-colors:active) {
+  #charge, #progress, #slant, #slantAt, .swatch { forced-color-adjust:none; }
+  .panel button[aria-pressed="true"], .panel .primary { border:3px solid Highlight; }
+}

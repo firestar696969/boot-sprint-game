@@ -41,7 +41,7 @@
   <!-- How wide the drift is: grey is too little, green is good, red is about to spin. Only shown while drifting. -->
   <div id="slant" aria-hidden="true"><i id="slantAt"></i></div>
   <div class="chip" id="clockChip"><span id="time">0:00.00</span> <span id="split"></span></div>
-  <div id="speedChip"><canvas id="tach" width="150" height="150" aria-hidden="true"></canvas><div class="read"><span id="gear" aria-hidden="true">N</span><span id="speed">0</span><small id="unit">km/h</small></div></div>
+  <div id="speedChip"><canvas id="tach" width="150" height="150" aria-hidden="true"></canvas><div class="read"><span id="gear" aria-hidden="true">N</span> <span id="speed">0</span> <small id="unit">km/h</small></div></div>
   <div class="chip" id="fps" hidden></div>
   <canvas id="map" width="120" height="260" aria-hidden="true"></canvas>
   <!-- Start lights and the track's name, shown while counting down. -->
@@ -69,7 +69,6 @@
   <p id="intro">A free 3D racing game. Drift to fill your nitro, beat three rivals and chase your own ghost.</p>
   <p id="trackName"></p>
   <p id="challenge" class="callout" hidden></p>
-  <p id="adminNote" class="callout" hidden>👑 Admin car: nothing you win is saved.</p>
   <div class="row"><button class="primary" id="daily">Race today's track</button><button id="toToday" hidden>Today's track</button></div>
   <p id="lessonOpen" class="callout" hidden>First time here? <button data-lesson>Take the driving lesson</button></p>
   <ul id="titleMedals" class="medals" aria-label="Medal times on this track"></ul>
@@ -252,7 +251,7 @@
     <!-- Taking turns on one screen. The rules are in src/turns.js. -->
     <h3>Together on this device</h3>
     <p>Take turns on the same tracks, and race a ghost of each other's best run.</p>
-    <div class="row"><label class="check">Players <select id="partySize"><option>2</option><option>3</option><option>4</option></select></label><label class="check">Races each <select id="partyRaces"><option>1</option><option selected>3</option><option>5</option></select></label><button id="partyGo">Take turns</button></div>
+    <div class="row"><label class="check">Who plays <select id="partySize"><option value="2">2 players</option> <option value="3">3 players</option> <option value="4">4 players</option></select></label><label class="check">How long <select id="partyRaces"><option value="1">1 race each</option> <option value="3" selected>3 races each</option> <option value="5">5 races each</option></select></label><button id="partyGo">Take turns</button></div>
   </div>
   <!-- The room: who is here, and what to play next. Everyone in it starts together. -->
   <div id="mpIn" hidden>
@@ -282,7 +281,7 @@
     <li>A hard knock against a guardrail costs a lot of speed, and so does leaning on it.</li>
     <li>Drift: tap <b data-key="drift">Space</b> while turning. Then balance it: steer in to slide wider, steer the other way to slide less, or lift off the gas. Keep the marker in the green. Too little and the tyres grip again, too much and you spin.</li>
     <li><b data-key="nitro">Shift</b>: use a third of the tank for a boost.</li>
-    <li>Drifting fills your NITRO tank. Hold a long drift, then straighten up for a free boost (blue smoke, then orange, then pink, gets bigger).</li>
+    <li>Drifting fills your NITRO tank, except while nitro is burning. Press Drift once for each drift. Hold a long drift, then straighten up for a free boost (blue smoke, then orange, then pink, gets bigger).</li>
     <li>Press accelerate just before GO for a flying start.</li>
     <li>Drive over the blue arrows for speed. Dodge the barriers.</li>
     <li>Follow close behind a rival to slipstream, then slingshot past.</li>
@@ -301,6 +300,7 @@
   </ul>
   <p>The game has no accounts, ads or tracking. Your best times, streak and settings are saved in your own browser. Nothing is sent anywhere unless you join a room to play with friends.</p>
   <p><a href="privacy.html" target="_blank" rel="noopener">Privacy and terms</a> and <a href="THIRD-PARTY-LICENSES.txt">software licences</a></p>
+  <p>Something broken, or an idea? <a href="https://github.com/firestar696969/boot-sprint-game/issues" target="_blank" rel="noopener noreferrer">Tell us on GitHub</a>. Everyone can read what is written there, and you need a GitHub account.</p>
   <div class="row"><button data-gfx>Back</button></div>
 </div></section>
 
@@ -325,8 +325,6 @@
   <label class="check"><input type="checkbox" id="miles"> Show miles and mph</label>
   <label class="check"><input type="checkbox" id="brakeDrift"> Braking in a bend starts a drift too</label>
   <label class="check" id="bigRow"><input type="checkbox" id="big"> Bigger buttons to press while driving</label>
-  <!-- Only for the owner of the game: see src/admin.js. -->
-  <label class="check" id="adminRow" hidden><input type="checkbox" id="admin"> Admin car: for playing alone, and nothing you win is saved</label>
   <div class="row"><button data-go="help">Controls</button><button id="keysOpen">Change keys</button><button id="savesOpen">Saved progress</button></div>
   <h3>Graphics</h3>
   <div class="row presets" role="group" aria-label="Quality preset"><button data-preset="low">Low</button><button data-preset="medium">Medium</button><button data-preset="high">High</button></div>
