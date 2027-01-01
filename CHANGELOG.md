@@ -2,6 +2,11 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Small print
+
+- The privacy page now mentions the security cookie that can be set when you play with friends, and gives the legal reason for using data in the EU and UK.
+- One made-up sponsor on the road signs was renamed.
+
 ## 2027-01-01: Fixes from a fresh review
 
 - Holding only the gas and letting the guardrails steer no longer wins a medal on any of the 20 tracks. Slips that you steer out of cost as little as before.

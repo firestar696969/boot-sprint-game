@@ -27,7 +27,7 @@ const SLICE = 200;          // length of one slice of scenery, in metres
 export const tilt = (s, off) => s.bank * clamp(off, -ROAD - 1, ROAD + 1);
 
 // Made-up sponsors for the signs over the road. Edit freely; do not use real company names.
-const SPONSORS = [["KERBSTONE TYRES", "#16c7b7"], ["VELTRA FUEL", "#ffb21f"], ["BRAKEWELL", "#38a5ff"], ["PISTONLEAF OIL", "#8fd14f"], ["TORQUELLO", "#ff5d73"]];
+const SPONSORS = [["KERBSTONE TYRES", "#16c7b7"], ["VELTRA FUEL", "#ffb21f"], ["SNAILSPUR", "#38a5ff"], ["PISTONLEAF OIL", "#8fd14f"], ["TORQUELLO", "#ff5d73"]];
 
 // Asphalt: small stones, plus the darker grooves that tyres wear into each lane. One copy of the
 // picture covers the whole width of the road.
