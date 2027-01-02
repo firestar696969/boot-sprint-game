@@ -348,8 +348,19 @@ export function buildTrack(scene, id, old) {
   const calm = (a, after, reach = 45) => { let best = a, least = Infinity; for (let i = Math.max(start + 40, a - reach); i <= a + reach; i++) { if (gates.some(g => g > i - 16 && g < i + 30)) continue; const sum = bends(i, after) + Math.abs(i - a) * .004; if (sum < least) { least = sum; best = i; } } return best; };
   // Patches of dirt, sand or ice, then jump ramps.
   for (let k = 0; k < 6 && !L.plain && !pieces; k++) { const a = calm(along(.08 + k * .15 + R() * .05), 30); for (let i = a; i < a + 30; i++) if (S[i]) S[i].patch = true; }
+  // A jump that lands in a bend feels like running into a wall: you are in the air, then at once you have to brake. So a ramp only
+  // goes where the road stays almost straight from its foot until well past the landing (RUNOUT samples after the lip). It looks
+  // up to 200 m either way for such a place, and where there is none there is one jump fewer.
+  const RUNOUT = 48, STRAIGHT = 1 / 130;
   for (let k = 0; k < L.ramps; k++) {                       // ramps rise over 8 samples, then drop
-    const a = calm(along(.14 + k * .9 / L.ramps + R() * .03), 62); for (let i = 0; i < 8; i++) if (S[a + i]) S[a + i].lift = 2.6 * (i + 1) / 8;
+    const want = along(.14 + k * .9 / L.ramps + R() * .03); let a = -1, least = Infinity;
+    for (let i = Math.max(start + 40, want - 100); i <= Math.min(finish - RUNOUT, want + 100); i++) {
+      if (gates.some(g => g > i - 16 && g < i + 30) || S.slice(Math.max(0, i - 40), i + 48).some(s => s.lift)) continue;
+      let worst = 0; for (let j = i - 6; j < i + 8 + RUNOUT; j++) worst = Math.max(worst, Math.abs(S[Math.min(n, j)].curve));
+      if (worst > STRAIGHT) continue;
+      const cost = worst + Math.abs(i - want) * 4e-5; if (cost < least) { least = cost; a = i; }
+    }
+    if (a >= 0) for (let i = 0; i < 8; i++) S[a + i].lift = 2.6 * (i + 1) / 8;
   }
   // On a built track the pieces say what goes where. nearest = the sample closest to a point of the road.
   const tunnels = [], nearest = p => { let b = 0, far = Infinity; road.at.forEach((q, i) => { const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (d < far) { far = d; b = i; } }); return b; };

@@ -124,6 +124,9 @@ const TUNE = {
   rally: 8,         // extra push (m/s2) that gets you back up to speed after a knock
   railDrag: 7.5,    // how hard (m/s2) a rail slows you when you keep leaning on it
   railBend: 2.6,    // and how much harder when it is the rail that carries you round a bend you took too fast
+  // A drift heading into a rail is caught (see step): from this many metres before it, slowing the approach as gently as catchSoft (m/s2)
+  // when there is room, never harder than catchPull, losing catchCost of the speed taken away, and for catchAfter seconds after the drift.
+  catchFrom: 6, catchSoft: 4, catchPull: 75, catchCost: .45, catchAfter: 1,
   railIdle: [25, 1.5]  // for somebody who does not even steer away from it: extra drag (m/s2), and how many times dearer each hit gets
 };
 
@@ -281,7 +284,7 @@ function place(i) {
   P = { x: s.pos.x, y: s.y, z: s.pos.z, h: Math.atan2(s.t.x, s.t.z), vx: 0, vz: 0, vy: 0, i, air: false, airTime: 0, boost: 0, hurt: 0, wrong: 0, draft: 0,
     // drifting: nitro = the tank (0 to 1), charge = how long this drift has lasted,
     // latch = which way it goes, loose = time since you stopped steering that way
-    nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, scrape: 0, punch: 0, rub: 0,
+    nitro: 0, charge: 0, drifting: false, latch: 0, loose: 0, kick: 0, tap: 0, slid: 0, scrape: 0, punch: 0, rub: 0,
     burn: 0, spent: 0, righting: 0, rightBy: 0, turned: 0, idle: 0,           // burn = seconds of nitro still burning, spent = the drift key is still held from the last drift
     // latG / longG = the sideways and forward forces felt; the rest is explained in drive.js
     latG: 0, longG: 0, flair: 0, ease: 0, pride: 0, knocks: 0, weary: 0, rested: true, spun: 0, side: 0, carve: 0, worth: 0, ...newDrive(CARS[model]) };
@@ -666,6 +669,21 @@ function step(dt) {
   // correct is never charged for this, but the rail must not drive the track for somebody who only holds the gas.
   const helpless = P.scrape > -1 && P.turned * Math.sign(off) > -.2;
   P.idle = helpless ? Math.min(1.5, P.idle + dt) : Math.max(0, P.idle - dt * 2); const idle = clamp((P.idle - .5) / .6, 0, 1);
+  // A drift that is running wide is caught before the rail, also just after it ends, on the way out (P.slid): in the last few metres the whole car is bent back along the road,
+  // nose and all, so the angle of the drift stays as you set it. It costs a little speed. It can only do so much, so a car
+  // that is thrown hard at the rail still hits it.
+  if (P.drifting) P.slid = TUNE.catchAfter; else P.slid -= dt;
+  if (P.slid > 0 && !P.air) {
+    const way = Math.sign(off), vn = (P.vx * q.r.x + P.vz * q.r.z) * way, vt = P.vx * q.t.x + P.vz * q.t.z;      // towards the rail, and along it
+    // The fastest the car may be closing on the rail from here and still be stopped short of it.
+    const may = Math.sqrt(2 * TUNE.catchSoft * Math.max(0, limit - .3 - Math.abs(off)));
+    if (Math.abs(off) > limit - TUNE.catchFrom && vn > may && vt > 10) {
+      const take = Math.min(vn - may, TUNE.catchPull * dt), left = vn - take, was = Math.atan2(P.vx, P.vz), speed = Math.hypot(P.vx, P.vz) - take * TUNE.catchCost;
+      const k = speed / Math.hypot(vt, left);
+      P.vx = (q.t.x * vt + q.r.x * way * left) * k; P.vz = (q.t.z * vt + q.r.z * way * left) * k;
+      P.h += turnTo(was, Math.atan2(P.vx, P.vz));
+    }
+  }
   if (Math.abs(off) > limit) {
     const side = Math.sign(off), over = off - side * limit; P.x -= q.r.x * over; P.z -= q.r.z * over;
     const vn = P.vx * q.r.x + P.vz * q.r.z;                 // speed straight into the rail
@@ -912,7 +930,7 @@ const toWatch = () => room && !track.roam ? friendsHere().filter(racing) : [];
 function spectate(id) {
   if (!parked) { parked = { car: { ...P, vx: 0, vz: 0 }, rivals: rivals.map(r => ({ ...r })) }; fx.clear(); confetti = 0; }
   film = "live"; watched = id; over = 2.5; liveT = 0; car.visible = false; fx.lift();
-  Object.assign(P, { boost: 0, drifting: false, air: false, steer: 0, lead: 0, flair: 0, slack: 0, charge: 0, spin: 0, spun: 0, wide: 0, hand: false, scrape: 0, ease: 0 });
+  Object.assign(P, { boost: 0, drifting: false, air: false, steer: 0, lead: 0, flair: 0, slack: 0, charge: 0, spin: 0, spun: 0, wide: 0, hand: false, scrape: 0, ease: 0, slid: 0 });
   follow(); reel.follow(track, P);
   $("#film").dataset.how = "live"; $("#filmTitle").textContent = `Watching ${nameOf(room.peers.get(id))}`; $("#filmNote").textContent = "Drag the picture to look around"; filmLabels();
   if (!$("#film").classList.contains("on")) show("film");
@@ -1566,7 +1584,9 @@ function draw(dt, now) {
   for (let left = dt; left > 0; left -= .01) {
     const t = Math.min(.01, left);
     camSideV += (((moving ? clamp(-lat * .09, -1.7, 1.7) : 0) - camSide) * 55 - camSideV * 11) * t; camSide += camSideV * t;
-    camHV += ((P.y + (moving ? sus.y * 2.2 : 0) - camH) * 110 - camHV * 15) * t; camH += camHV * t;
+    // Off a ramp the camera follows lazily, so the car is seen to leave the road and come down again.
+    const air = moving && P.air;
+    camHV += ((P.y + (moving ? sus.y * 2.2 : 0) - camH) * (air ? 28 : 110) - camHV * (air ? 8 : 15)) * t; camH += camHV * t;
   }
   if (!moving) { camH = P.y; camHV = 0; }
   camera.position.x += Math.cos(camYaw) * camSide; camera.position.z -= Math.sin(camYaw) * camSide;

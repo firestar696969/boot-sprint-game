@@ -2,6 +2,12 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Jumps that land on straight road, and fewer drifts into the rail
+
+- A jump now only sits where the road stays straight well past the landing. Where there is no such place, the track has one jump fewer. The roads themselves have not moved.
+- A drift that is heading into a guardrail is pulled back along the road in the last few metres, keeping its angle. It costs a little speed, and a car thrown hard at the rail still hits it.
+- The camera follows more slowly off a ramp, so you can see the car fly and land.
+
 ## 2027-01-01: Daily tracks with more shape, and an arch for every place
 
 - From Monday 4 January, the daily track is put together from long sweepers, S bends, switchbacks, crests, climbs and drops, instead of wandering at random. Each day is a fast, flowing, technical or mountain road, and the title screen says which.
