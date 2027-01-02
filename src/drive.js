@@ -33,7 +33,7 @@ const IN = 1.9, OUT = 5.5, TIP = 3.2, BALANCE = .56, DRAG = 3, PULLED = 3.4, LIF
 export const SPUN = 1.13;                                   // radians, about 65 degrees
 const OVER = .3;                                            // radians (17 degrees) over which a drift builds up its sideways pull, so a swing from one side to the other is one smooth movement
 // Getting out of a drift: with no steering the angle closes at least this fast (HOME), and on the brakes it closes faster still (STOP), whatever the angle.
-const HOME = 1.2, STOP = 5;                                 // radians per second, every second
+const HOME = 2.2, STOP = 5;                                 // radians per second, every second
 const LOCK = .6, CATCH = 1;                                // furthest the front wheels turn, in radians, and how far when catching a slide
 export const NITRO = 15;                                   // m/s2 of extra push from nitro
 export const NITRO_TOP = 16;                               // and how much faster than its normal top speed it can take the car

@@ -110,9 +110,9 @@ export function raceStep(r, cars, track, dt) {
   const { S } = track, { plan, run } = r, line = read(plan.line, r.at), off = line + r.dodge, bendAt = secs => read(plan.bend, Math.min(S.length - 2, r.at + r.v * secs / STEP));
   const me = cars.find(c => c.who === "you"), behindMe = me ? (r.at - me.at) * STEP : 0;       // metres ahead of you
 
-  // Their own clock. To keep the race close it runs a little slower far ahead of you and faster far behind, 8% at most, and not near the end.
+  // Their own clock. To keep the race close it runs a little slower far ahead of you and faster far behind, 13% at most, and not near the end.
   const fade = clamp((.95 - (Math.max(r.at, me?.at || 0) - track.start) / (track.finish - track.start)) / .15, 0, 1);
-  r.goal += dt * (1 - Math.sign(behindMe) * clamp((Math.abs(behindMe) - 30) / 1200, 0, .08) * fade);
+  r.goal += dt * (1 - Math.sign(behindMe) * clamp((Math.abs(behindMe) - 15) / 600, 0, .13) * fade);
   if (r.late > 0) { r.late -= dt; return; }                // still reacting to the lights
   const lag = r.goal - read(run.times, r.at);              // seconds behind that clock (minus = ahead of it)
 

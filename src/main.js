@@ -110,6 +110,9 @@ const TESTING = location.hash === "#test" && ["localhost", "127.0.0.1"].includes
 // How the car itself moves is in drive.js, and what each car is made of in garage.js. This is what the game adds on top.
 const TUNE = {
   top: 57,          // normal top speed (57 m/s is about 205 km/h)
+  letGo: [.34, .3],  // a slide nobody asked for becomes a drift only when wider than this (radians) for this long (seconds)
+  straight: .15,     // a drift is over once the car is this close to straight (radians)
+  runOut: .5,        // how strongly a drift is pulled straight when its bend is over (1 = as hard as braking)
   driftFrom: 20,    // slowest speed a drift can start at (about 70 km/h)
   longDrift: 1,     // drift charge (about seconds) needed to earn a boost on letting go
   fill: .3,         // how much of the nitro tank one second of drifting fills
@@ -200,7 +203,7 @@ const stormHere = () => track.roam ? track.weather.kind : track.biome.storm;    
 let matched = store.get("matched") ?? true;            // rivals drive at about your own pace
 // What the rivals think you can do in this race, as a finishing time compared with bronze (0 = they don't look at you), what they thought
 // at the start, and how far they may change their minds on the way. In a first race that is a lot, because they only know a guess.
-let expected = 0, expectedFirst = 0, leeway = 0; const NEWCOMER = .95;
+let expected = 0, expectedFirst = 0, leeway = 0; const NEWCOMER = 1.01;
 // Choices from the settings screen: bigger buttons, steering help, braking in a bend starts a drift, and braking help.
 let big = !!store.get("big"), help = store.get("help") ?? true, brakeDrift = store.get("brakeDrift") ?? false, brakeHelp = store.get("brakeHelp") ?? true;
 let challenge = readChallenge(location.hash);   // a friend's time to beat, if the link had one
@@ -537,9 +540,10 @@ function steerAndPush(dt, gas, fwd) {
   // Still holding it and steering as if a drift should come: say what to do, a few times at most.
   if (P.spent && !P.drifting && keys.drift && way && fwd > TUNE.driftFrom) { const was = P.spent; P.spent += dt; if (was < 1.6 && P.spent >= 1.6 && hinted++ < 3) say("PRESS DRIFT AGAIN", 1); }
   if (!P.drifting && P.rested && !P.spent && (driftHeld() || P.tap > 0) && way && fwd > TUNE.driftFrom) startDrift(way, PULL);
-  // The rear can also let go by itself, from too much gas, or from lifting off or braking in a bend.
-  P.sliding = Math.abs(P.lead) > .2 && fwd > TUNE.driftFrom ? (P.sliding || 0) + dt : 0;
-  if (!P.drifting && P.rested && P.sliding > .12) startDrift(Math.sign(P.lead), 0);
+  // The rear can also let go by itself, from too much gas, or from lifting off or braking in a bend. That only becomes a drift
+  // when it is a real slide (TUNE.letGo: this wide, for this long). A small wobble is just caught, so you are not put into a drift you never asked for.
+  P.sliding = Math.abs(P.lead) > TUNE.letGo[0] && fwd > TUNE.driftFrom ? (P.sliding || 0) + dt : 0;
+  if (!P.drifting && P.rested && P.sliding > TUNE.letGo[1]) startDrift(Math.sign(P.lead), 0);
   let hand = 0;                                             // how hard the handbrake is pulled, 0 to 1
   if (keys.brake && fwd > 20 && !(brakeDrift && way)) coach.learn("brake");
   if (P.drifting) {
@@ -548,8 +552,8 @@ function steerAndPush(dt, gas, fwd) {
     hand = P.kick > 0 ? 1 : keys.drift && way ? clamp((.3 - P.lead * way) / .3, 0, 1) : 0;      // (it lets go little by little as the tail comes round)
     if (keys.drift && way) P.latch = way;
     // It is over once the car runs straight again. A swing from one side to the other passes through straight, so give that a moment.
-    P.loose = Math.abs(P.lead) < .09 && P.kick < -.1 && Math.abs(P.yaw - P.feltSide / fwd) < .6 ? P.loose + dt : 0;
-    if (fwd < 12) endDrift(false); else if (P.loose > (keys.drift ? .5 : .22)) endDrift(true);
+    P.loose = Math.abs(P.lead) < TUNE.straight && P.kick < -.1 && Math.abs(P.yaw - P.feltSide / fwd) < .9 ? P.loose + dt : 0;
+    if (fwd < 12) endDrift(false); else if (P.loose > (keys.drift ? .35 : .08)) endDrift(true);
   }
   if (P.drifting && Math.abs(P.lead) > .1) {                // only real sliding counts, and only when it takes you round something
     const rate = dt * slideWorth(Math.abs(P.lead)) * P.worth, was = P.charge;
@@ -575,12 +579,18 @@ function steerAndPush(dt, gas, fwd) {
   }
   // After a knock you get back up to speed quickly. pride = the speed you had before it.
   P.pride = Math.max(0, P.pride - dt * 9); const back = P.pride - fwd > 6 && gas && P.knocks < .9 ? TUNE.rally : 0;
+  // A drift belongs to a bend. Once the road ahead has no more bend going that way, and Drift is not held, the car pulls itself straight.
+  let over = 0;
+  if (!roam && P.drifting && !keys.drift && P.kick <= 0) {
+    let bend = 0; for (let i = P.i, to = Math.min(track.n, P.i + 6 + Math.round(fwd * .3)); i <= to; i += 2) bend = Math.max(bend, S[i].curve * Math.sign(P.lead));
+    over = clamp((.006 - bend) / .003, 0, 1) * TUNE.runOut;
+  }
   P.hand = hand; swagger(dt, P.lead * .15 * P.slack);
   drive(P, mine, {
-    gas: gas && P.ease < .2, brake: keys.brake ? 1 : P.ease, hand, steer: want, nitro: boosting, settle: keys.brake && !(brakeDrift && way) && P.kick <= 0 ? 1 : 0, push: (towed ? 5 : 0) + back, help, drift: P.drifting,
+    gas: gas && P.ease < .2, brake: keys.brake ? 1 : P.ease, hand, steer: want, nitro: boosting, settle: keys.brake && !(brakeDrift && way) && P.kick <= 0 ? 1 : over, push: (towed ? 5 : 0) + back, help, drift: P.drifting,
     top: TUNE.top + mine.top + (boosting ? NITRO_TOP : 0) + (towed ? 6 : 0) + hunt
   }, {
-    grip: loose * (biome.slick || 1), drag: s.patch && biome.patchName !== "ice" && !boosting ? .09 : 0,
+    grip: loose * (1 - (1 - (biome.slick || 1)) * mine.wet), drag: s.patch && biome.patchName !== "ice" && !boosting ? .09 : 0,
     slope: roam ? 0 : (S[Math.min(track.n, P.i + 2)].pos.y - s.pos.y) / 4 * Math.sign(s.t.x * Math.sin(P.h) + s.t.z * Math.cos(P.h)), bank: roam ? 0 : -(s.bank || 0) * 20
   }, dt);
   if (P.drifting && Math.abs(P.lead) > SPUN) mine.boss ? endDrift(false) : spinOut();

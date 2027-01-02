@@ -2,6 +2,14 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Drifts that end, a harder gold, and cars with their own uses
+
+- The car no longer starts drifting by itself unless the back really is sliding, and a drift ends much sooner once the road straightens out.
+- Gold is harder to win. Silver is a little harder too.
+- Rivals keep up better to the finish.
+- Every car now has roads it is good on: Wisp for twisty roads, Badger for storms and loose ground, Arrow and Thumper for fast ones. Pebble fills its nitro twice as fast and Mammoth holds its own in storms.
+- Best times are kept.
+
 ## 2027-01-01: Jumps that land on straight road, and fewer drifts into the rail
 
 - A jump now only sits where the road stays straight well past the landing. Where there is no such place, the track has one jump fewer. The roads themselves have not moved.

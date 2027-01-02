@@ -15,11 +15,11 @@ import { clamp, lerp, turnTo } from "./util.js";
 // boost pad, slide = how far they let the tail out (radians), brave = how tight a bend must be before they slide through it (the lower, the more often), slips = how often they get a bend wrong,
 // guard = how often they cover the inside, flick = swings the car the other way first, asleep = longest reaction at the start, in seconds.
 export const DRIVERS = [
-  { name: "Apex Annie",    medal: "Gold",   ease: 1.08, body: "Arrow",   paint: 0xf2b824, art: "Flash", second: 0x23262e, top: 58, corner: 26, accel: 16,   lane: 3.6,
+  { name: "Apex Annie",    medal: "Gold",   ease: 1.01, body: "Arrow",   paint: 0xf2b824, art: "Flash", second: 0x23262e, top: 58, corner: 26, accel: 16,   lane: 3.6,
     width: 1, habit: 0, pads: 4.5, slide: .3, brave: .017, slips: .012, guard: .75, flick: false, asleep: .12 },
-  { name: "Dusty Miles",   medal: "Silver", ease: 1.18, body: "Thumper", paint: 0x9aa7b8, art: "Stripes", second: 0x27406b, top: 56, corner: 22, accel: 14,   lane: -3.6,
+  { name: "Dusty Miles",   medal: "Silver", ease: 1.11, body: "Thumper", paint: 0x9aa7b8, art: "Stripes", second: 0x27406b, top: 56, corner: 22, accel: 14,   lane: -3.6,
     width: .86, habit: -.4, pads: 3, slide: .46, brave: .015, slips: .035, guard: .35, flick: false, asleep: .25 },
-  { name: "Backfire Bob", medal: "Bronze", ease: 1.36, body: "Badger",  paint: 0xc9713f, art: "Two-tone", second: 0xf1e6d0, top: 51, corner: 18, accel: 12,   lane: 0,
+  { name: "Backfire Bob", medal: "Bronze", ease: 1.28, body: "Badger",  paint: 0xc9713f, art: "Two-tone", second: 0xf1e6d0, top: 51, corner: 18, accel: 12,   lane: 0,
     width: .7, habit: .5, pads: 2, slide: .6, brave: .011, slips: .07, guard: .1, flick: true, asleep: .4 }
 ];
 
@@ -52,10 +52,10 @@ export function toss(rivals) { for (const r of rivals) r.luck = 1 + (Math.random
 // best = their best time here, if any. Bob ends up near their time, Dusty a bit quicker and Annie
 // quicker still. For somebody who beats the gold time they go faster than their own medal time too, up to about the
 // best lap the car can do (BEST, compared with a very strong lap).
-const AHEAD = { Gold: .972, Silver: .99, Bronze: 1.018 }, BEST = { Gold: .985, Silver: 1.01, Bronze: 1.04 };
+const AHEAD = { Gold: .962, Silver: .983, Bronze: 1.008 }, BEST = { Gold: .925, Silver: .95, Bronze: .98 };
 // Returns the finishing time they expect from the player, compared with bronze.
 export function matchPace(rivals, ratio, best) {
-  const bronze = rivals.find(r => r.medal === "Bronze").finishTime, likely = Math.min(ratio * bronze, best ? best * 1.03 : Infinity);
+  const bronze = rivals.find(r => r.medal === "Bronze").finishTime, likely = Math.min(ratio * bronze, best || Infinity);
   for (const r of rivals) r.form = Math.min(r.ease / BEST[r.medal], r.finishTime / (likely * AHEAD[r.medal] * (r.luck || 1)));
   return likely / bronze;
 }

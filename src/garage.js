@@ -9,20 +9,20 @@ import { ENDINGS } from "./codes.js";
 //   rear = share of the engine's pull that goes to the rear wheels: 1 is rear-wheel drive, 0 front-wheel drive, between is both.
 //   front = share of the weight on the front wheels. base = metres between the axles. tall = how high the weight sits.
 //   lag = how slowly the weight moves about. lazy = how slowly it answers the wheel. swing = how hard it is to start or stop turning.
-//   grip = on asphalt, loose = on dirt, sand and ice. tail = how well the rear holds on in a drift.
+//   grip = on asphalt, loose = on dirt, sand and ice, wet = how much of a storm's slipperiness it feels (1 = all). tail = how well the rear holds on in a drift.
 //   soft = how much the body leans and dives. fill = how fast the nitro tank fills.
 // need = the ways to unlock it (any one of them is enough): the best medal won
 // (1 bronze to 3 gold), gold wheels found in free roam, or medals or golds on the permanent tracks.
-const plain = { mass: 1250, power: 400, top: 0, gears: [15, 25, 36, 47, 60, 80], shift: .2, rear: 1, front: .48, base: 2.6, tall: .5, lag: .13, lazy: 1, swing: 1.05, grip: 1.02, loose: 1, tail: .96, soft: 1, fill: 1, drag: .0009, glide: .2 };
+const plain = { mass: 1250, power: 400, top: 0, gears: [15, 25, 36, 47, 60, 80], shift: .2, rear: 1, front: .48, base: 2.6, tall: .5, lag: .13, lazy: 1, swing: 1.05, grip: 1.02, loose: 1, wet: 1, tail: .96, soft: 1, fill: 1, drag: .0009, glide: .2 };
 // Every car. New ones go at the end, because links and saves count on the order.
 export const CARS = {
-  Comet: { ...plain, about: "All-rounder coupe: balanced, rear-wheel drive", need: null },
-  Badger: { ...plain, about: "Rally hatch: four-wheel drive, soft springs, at home on loose ground", mass: 1180, power: 395, top: -2, rear: .55, front: .55, base: 2.5, tall: .58, lag: .17, loose: 1.35, soft: 1.35, need: { medal: 1, wheels: 3 } },
-  Arrow: { ...plain, about: "Speedster: engine behind you, quick to turn and quick to slide", mass: 1080, power: 440, top: 3, gears: [16, 27, 39, 51, 64, 82], shift: .11, front: .42, base: 2.55, tall: .4, lag: .09, lazy: .88, swing: .92, grip: 1.01, loose: .9, tail: .9, soft: .65, need: { medal: 3, wheels: 8 } },
-  Thumper: { ...plain, about: "Muscle car: huge pull, heavy nose, long slides", mass: 1720, power: 450, top: 1, gears: [18, 32, 47, 62, 82], shift: .3, front: .55, base: 2.8, tall: .55, lag: .18, lazy: 1.18, swing: 1.2, grip: .98, tail: .9, soft: 1.3, need: { medals: 4, wheels: 14 } },
-  Wisp: { ...plain, about: "Featherweight: sticks to corners, runs out of speed on straights", mass: 760, power: 360, top: -3, shift: .14, front: .47, base: 2.35, tall: .4, lag: .08, lazy: .82, swing: .9, grip: 1.1, loose: .85, soft: .6, need: { golds: 5, wheels: 24 } },
-  Pebble: { ...plain, about: "Tiny bubble car: front-wheel drive, light, fills its nitro fast", mass: 690, power: 360, top: -3, gears: [14, 23, 33, 44, 57, 78], shift: .18, rear: 0, front: .6, base: 2.05, tall: .55, lag: .12, lazy: .9, swing: 1, grip: 1.06, soft: 1.25, fill: 1.4, need: { medals: 7, wheels: 18 } },
-  Mammoth: { ...plain, about: "Monster pickup: two and a half tonnes, slow to turn, shrugs off barriers", mass: 2600, power: 385, top: -1, gears: [15, 27, 41, 57, 78], shift: .32, rear: .5, front: .54, base: 3.2, tall: .85, lag: .25, lazy: 1.35, swing: 1.25, grip: .97, loose: 1.4, tail: 1, soft: 1.7, need: { medals: 11, wheels: 32 } },
+  Comet: { ...plain, about: "All-rounder coupe: balanced, never far off the best on any road", need: null },
+  Badger: { ...plain, about: "Rally hatch: best in storms and on loose ground", mass: 1180, power: 395, top: -2, rear: .55, front: .55, base: 2.5, tall: .58, lag: .17, loose: 1.6, wet: .25, soft: 1.35, need: { medal: 1, wheels: 3 } },
+  Arrow: { ...plain, about: "Speedster: best on fast, dry roads. Nervous in storms", mass: 1080, power: 440, top: 3, gears: [16, 27, 39, 51, 64, 82], shift: .11, front: .42, base: 2.55, tall: .4, lag: .09, lazy: .88, swing: .92, grip: 1, loose: .85, wet: 1.2, tail: .9, soft: .65, need: { medal: 3, wheels: 8 } },
+  Thumper: { ...plain, about: "Muscle car: the fastest in a straight line, long slides", mass: 1720, power: 520, top: 6, gears: [18, 32, 47, 62, 82], shift: .3, front: .55, base: 2.8, tall: .55, lag: .18, lazy: 1.18, swing: 1.2, grip: .98, tail: .9, soft: 1.3, need: { medals: 4, wheels: 14 } },
+  Wisp: { ...plain, about: "Featherweight: best on twisty roads, runs out of speed on straights", mass: 760, power: 375, top: -2.5, shift: .14, front: .47, base: 2.35, tall: .4, lag: .08, lazy: .82, swing: .9, grip: 1.13, loose: .85, soft: .6, need: { golds: 5, wheels: 24 } },
+  Pebble: { ...plain, about: "Tiny bubble car: fills its nitro twice as fast, so use it all the time", mass: 690, power: 385, top: -2, gears: [14, 23, 33, 44, 57, 78], shift: .18, rear: 0, front: .6, base: 2.05, tall: .55, lag: .12, lazy: .9, swing: 1, grip: 1.1, soft: 1.25, fill: 2, need: { medals: 7, wheels: 18 } },
+  Mammoth: { ...plain, about: "Monster pickup: shrugs off barriers, sure-footed in storms and dirt, slow to turn", mass: 2600, power: 410, top: 0, gears: [15, 27, 41, 57, 78], shift: .32, rear: .5, front: .54, base: 3.2, tall: .85, lag: .25, lazy: 1.35, swing: 1.25, grip: .99, loose: 1.4, wet: .5, tail: 1, soft: 1.7, need: { medals: 11, wheels: 32 } },
   Gearloft: { ...plain, about: "Flying machine made of blocks: brass, cogs and a balloon. Light, floaty and quick with its nitro", mass: 900, power: 375, top: -1, gears: [15, 25, 36, 48, 62, 80], shift: .24, rear: 1, front: .5, base: 2.68, tall: .72, lag: .2, lazy: 1.02, swing: 1, grip: 1.03, loose: 1.1, tail: .97, soft: 1.45, fill: 1.15, need: null }
 };
 // How much of your speed is left after hitting a barrier. The heavier the car, the less it cares.
