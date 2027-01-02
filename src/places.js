@@ -4,6 +4,7 @@
 // To change a place, edit its entry in BIOMES. To add a permanent track, add a line to TOUR.
 import * as THREE from "three";
 import { readMade } from "./pieces.js";
+import { STYLES, styleFor } from "./daily.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { rng, hash } from "./util.js";
 
@@ -104,7 +105,7 @@ const MADE = { ramps: 0, tunnels: 0 };
 // The road round the Sunset Lake: long bends, and never far above the water. It stays out of the list for the same reason.
 const SHORE = { count: 39, gap: 74, bend: 1.9, limit: 1.25, hill: 4, low: -1, high: 5, ramps: 4, tunnels: 0, tight: 72, ease: 9 };
 // The road shape with this name, including the ones that are not picked at random.
-export const shapeOf = layout => layout === "lesson" ? LESSON : layout === "shore" ? SHORE : layout === "made" ? MADE : LAYOUTS[layout];
+export const shapeOf = layout => layout === "lesson" ? LESSON : layout === "shore" ? SHORE : layout === "made" ? MADE : LAYOUTS[layout] || STYLES[layout];
 
 /* ---------- the permanent tracks ---------- */
 // [name, place, shape]. Their ids are tour-1, tour-2 and so on, in this order. Add new ones at
@@ -162,6 +163,9 @@ export const lookOf = d => d.storm ? stormy(d.place) : d.night ? nightOf(BIOMES[
 // From the 8th on the nine places take turns: they are shuffled afresh every nine days, so each one comes
 // round once and none comes twice running. The tenth place, Sunset Lake, is left out: it would need its own starting day in here.
 const TURNS_FROM = "2027-01-08", ROUND = 9;
+// From this day, and for random tracks with an eight letter code, roads are put together from stretches
+// (daily.js) instead of being picked from LAYOUTS. Earlier days and shorter codes keep their old roads.
+export const NEW_ROADS = "2027-01-04";
 // Which place a day's track is in. All of them take turns in shuffled rounds, so none comes back too soon.
 function placeOfDay(day) {
   const days = Math.round((Date.parse(day) - Date.parse(TURNS_FROM)) / 864e5), round = Math.floor(days / ROUND);
@@ -184,7 +188,8 @@ export function describe(id) {
   const roll = rng(hash(id))(), places = Object.keys(BIOMES).slice(0, old ? 3 : wide ? 9 : 7), place = dated ? placeOfDay(id) : places[Math.floor(roll * places.length)];
   const N = rng(hash(id + "name")), [a, b] = BIOMES[place].names, pick = list => list[Math.floor(N() * list.length)];
   const name = `${pick(a)} ${pick(b)}`, shapes = Object.keys(LAYOUTS);
-  const layout = old ? "classic" : shapes[Math.floor(N() * shapes.length)];
+  const fresh = (/^\d{4}-\d\d-\d\d$/.test(id) && id >= NEW_ROADS && !isNaN(Date.parse(id))) || /^practice-.{8}$/.test(id);
+  const usual = old ? "classic" : shapes[Math.floor(N() * shapes.length)], layout = fresh ? styleFor(place, rng(hash(id + "style"))) : usual;
   const storm = !old && N() < .2, night = dated && !storm && rng(hash(id + "night"))() < .25;     // one day in five is stormy, and later one in five is at night
   return { name, place, layout, old, mirror: false, storm, night, base: id };
 }
@@ -241,7 +246,7 @@ const sail = () => { const s = new THREE.Shape([new THREE.Vector2(-2.1, 0), new 
 // effect on High picks them up.
 export const glowing = new THREE.MeshBasicMaterial({ vertexColors: true });
 // Shapes that shine by themselves, such as lava and lamps.
-const glowShape = parts => { const g = shape(parts), c = g.attributes.color; for (let i = 0; i < c.array.length; i++) c.array[i] *= 1.9; return g; };
+export const glowShape = parts => { const g = shape(parts), c = g.attributes.color; for (let i = 0; i < c.array.length; i++) c.array[i] *= 1.9; return g; };
 
 // The plants and rocks of each place, as [main tree, second tree, rock, glowing part of the
 // second tree, glowing part of the rock]. The last two are only there where something glows.

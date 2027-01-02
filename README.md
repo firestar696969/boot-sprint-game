@@ -17,6 +17,7 @@ It is a static website: any web host can serve this folder as it is.
 | `src/config.js` | **Start here:** game name and the play-with-friends address |
 | `src/main.js` | The game, with comments explaining each part |
 | `src/track.js`, `car.js` | Road and scenery, the cars |
+| `src/daily.js`, `arches.js` | How new daily roads are put together, and the arch of each place |
 | `src/rivals.js`, `racing.js` | The three computer drivers: who they are and the medal times, and how they race |
 | `src/paint.js` | The patterns painted over a car, such as stripes. Add new ones at the end of the list |
 | `src/places.js` | The ten places (sky, plants, landmarks), their storms, the road shapes and the list of tracks |
@@ -74,7 +75,7 @@ The cars are built from code in `src/car.js`. The ten places are pine woods, des
 
 ## Add a track
 
-Add a line to the **end** of `TOUR` in `src/places.js`: a name, a place and a road shape (`classic`, `fast`, `twisty` or `hilly`). The road is worked out from the track's number, so never reorder or remove lines, or saved times and shared links would point at a different road. For the same reason, `SKIP` in `src/track.js` must stay as it is.
+Add a line to the **end** of `TOUR` in `src/places.js`: a name, a place and a road shape (`classic`, `fast`, `twisty` or `hilly`). The road is worked out from the track's number, so never reorder or remove lines, or saved times and shared links would point at a different road. For the same reason, `SKIP` in `src/track.js` must stay as it is. Daily tracks from 4 January 2027 are planned in `src/daily.js`: once a day has been raced, its road must not change, so a new way of making roads needs a later starting date.
 
 ## Change something
 

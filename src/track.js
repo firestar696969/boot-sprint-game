@@ -8,6 +8,7 @@
 //   patch  true on dirt, sand or ice        curve  how sharply the road bends here
 //   tunnel true inside a tunnel
 // The places themselves (colours, plants, landmarks) and the list of tracks are in places.js.
+// The roads of new daily tracks are planned in daily.js, and the arches over the road are in arches.js.
 import * as THREE from "three";
 import { sway, sunOf } from "./look.js";
 import { makeWater } from "./water.js";
@@ -16,6 +17,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CONFIG } from "./config.js";
 import { clamp, lerp, mat, box, signSheet, rng, hash, turnTo, softDot, softGlow } from "./util.js";
 import { PIECES, pointsOf } from "./pieces.js";
+import { planRoad } from "./daily.js";
+import { ARCHES } from "./arches.js";
 import { pool, makeHeadlights } from "./night.js";
 import { shaded, grass, BIOMES, shapeOf, PLANTS, LANDMARKS, describe, lookOf, shape, glowing, cyl, cone, cube, boat, makeTowers } from "./places.js";
 
@@ -248,6 +251,8 @@ function plot(R, L) {
   for (let i = 0; i < 3; i++) { p.x += Math.sin(h) * 55; p.z += Math.cos(h) * 55; pts.push(p.clone()); }
   return pts;
 }
+// The points for a road of this shape: planned from stretches (daily.js) if it has a mix of them.
+const pointsFor = (R, L) => L.mix ? planRoad(R, L) : plot(R, L);
 // The points of a road that a player built from pieces (pieces.js).
 function plotPieces(pieces) {
   const { out, h } = pointsOf(pieces), p = out.at(-1), pts = [[0, 0, -60], [0, 0, 0], [0, 0, 70], ...out.map(q => [q.x, q.y, q.z])];
@@ -290,7 +295,7 @@ const drawn = new Map();
 export function routeOf(id) {
   if (drawn.has(id)) return drawn.get(id);
   const { base, layout, mirror, pieces } = describe(id), R = rng(hash(base)); for (let i = 0; i < SKIP; i++) R();
-  const pts = lay(pieces ? plotPieces(pieces) : flip(plot(R, shapeOf(layout)), mirror), shapeOf(layout)).filter((_, i) => i % 8 === 0).map(s => s.pos);
+  const pts = lay(pieces ? plotPieces(pieces) : flip(pointsFor(R, shapeOf(layout)), mirror), shapeOf(layout)).filter((_, i) => i % 8 === 0).map(s => s.pos);
   drawn.set(id, pts); return pts;
 }
 
@@ -325,7 +330,7 @@ export function buildTrack(scene, id, old) {
   scene.fog = new THREE.FogExp2(biome.fog, biome.haze || .0023);
 
   // 1. Place control points.
-  const pts = pieces ? plotPieces(pieces) : flip(plot(R, L), mirror);
+  const pts = pieces ? plotPieces(pieces) : flip(pointsFor(R, L), mirror);
 
   // 2. Draw a smooth line through them, cut into evenly spaced samples.
   const road = lay(pts, L), n = road.length - 1, S = road.map(({ pos, t }) => ({ pos, t, r: new V(t.z, 0, -t.x), patch: false, lift: 0, curve: 0, bank: 0 }));
@@ -612,7 +617,9 @@ export function buildTrack(scene, id, old) {
 
   const signs = signSheet();
   // Gantries: steel frames over the road carrying the sponsors' signs.
+  const gantries = [];
   const gantry = (i, text, color, tall = 7.6) => {
+    gantries.push(i);
     const s = S[i], g = new THREE.Group(), half = ROAD + 1.7; beside.push([i, 1, 3], [i, -1, 3]);
     for (const x of [-half, half]) {
       box(.55, tall + 3, .55, 0x596170, x, (tall - 3) / 2, 0, g);
@@ -689,6 +696,25 @@ export function buildTrack(scene, id, old) {
   gantry(start, CONFIG.gameName.toUpperCase(), "#3d8bff");
   cps.forEach((i, k) => gantry(i, "CHECKPOINT " + (k + 1), "#ff7a1a"));
   gantry(finish, "FINISH", "#3d8bff");
+
+  // The arch of this place (arches.js), up to three times along the way, on the straightest spot near each
+  // third. Never over a tunnel or a jump, and never on top of a gate or a roadside sign.
+  if (!L.plain) {
+    const arch = ARCHES[biomeName](), spots = [];
+    for (const f of [.3, .55, .8]) {
+      let best = -1, least = .018;
+      for (let i = along(f) - 60; i < along(f) + 60; i++) {
+        if (i < start + 30 || i > finish - 30 || inTunnel(i, 18) || S.slice(i - 22, i + 10).some(s => s.lift) || gantries.some(g => Math.abs(g - i) < 16) || (i - 55 + 850) % 85 < 12 || (i - 55 + 850) % 85 > 73) continue;
+        let worst = 0; for (let j = i - 8; j < i + 8; j++) worst = Math.max(worst, Math.abs(S[j].curve));
+        if (worst >= least || ![-1, 1].every(side => clear(S[i].pos.clone().addScaledVector(S[i].r, side * 13.5), ROAD + 4))) continue;
+        least = worst; best = i;
+      }
+      if (best < 0) continue;
+      const s = S[best], v = s.pos.clone(); v.y = s.y;
+      spots.push({ v, rot: Math.atan2(s.t.x, s.t.z) }); beside.push([best, 1, 6], [best, -1, 6]);
+    }
+    scatter(arch.solid, solid, spots, { shadow: true }); if (arch.glow) scatter(arch.glow, glowing, spots);
+  }
 
   const usual = Array.from({ length: 9 }, (_, k) => along(.05 + k * .105 + R() * .03));       // the usual places of the boost pads, chosen before the barriers' (see 7)
   // 6. Obstacles: striped road barriers. Steer around them. You should always see one coming, and never meet it in the

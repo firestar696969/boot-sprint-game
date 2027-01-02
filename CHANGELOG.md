@@ -2,6 +2,13 @@
 
 What changed in each published version, newest first.
 
+## 2027-01-01: Daily tracks with more shape, and an arch for every place
+
+- From Monday 4 January, the daily track is put together from long sweepers, S bends, switchbacks, crests, climbs and drops, instead of wandering at random. Each day is a fast, flowing, technical or mountain road, and the title screen says which.
+- Random track uses the new roads already.
+- Every place has its own arch over the road: a red garden gate, a desert rock arch, a wooden footbridge on the lake and so on, up to three times a race.
+- Earlier daily tracks, the permanent tracks, shared links and saved times keep the same roads.
+
 ## 2027-01-01: Getting out of a drift
 
 - Let go of the steering and a drift always straightens, however wide it was, also with your foot on the gas.

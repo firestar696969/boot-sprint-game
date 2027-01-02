@@ -71,6 +71,7 @@ import { packGhost, unpackGhost } from "./ghostlink.js";
 import { makeCar, paintRims, repaint, pickDetail } from "./car.js";
 import { PATTERNS } from "./paint.js";
 import { CARS, barge, winMedal, unlocked, howToUnlock, tourMedals, medalName, rankOf, RIMS } from "./garage.js";
+import { STYLES } from "./daily.js";
 import { makeRivals, planRivals, matchPace, toss, lineUp, rollFrom, driveRivals, body as shapeOf, note as noteOf, readNote, byClock } from "./rivals.js";
 import { touching, shove, clip } from "./racing.js";
 import { CUPS, LEVELS, YOU, CUP_MEDAL, newCup, cupTrack, cupOver, formOf, scoreRace, standings, trophies, saveTrophy, savedCup, cupCards, cupInfo, WEEK, WEEK_STARS } from "./cups.js";
@@ -1724,7 +1725,7 @@ function titleLines() {
   const b = store.get(bestKey(track.id)), theirs = challenge?.id === track.id;
   const medal = b && rivals.find(r => b.time <= r.finishTime)?.medal;
   const place = BIOMES[track.biomeName];
-  $("#trackName").textContent = `${place.emoji} ${track.id === today() ? "Today: " : ""}${track.name}, ${place.label}${extrasOf(track)}`;
+  $("#trackName").textContent = `${place.emoji} ${track.id === today() ? "Today: " : ""}${track.name}, ${place.label}${extrasOf(track)}${STYLES[track.layout] ? `, ${STYLES[track.layout].label}` : ""}`;
   $("#bestLine").textContent = b ? `Your best on this track: ${fmt(b.time)}${medal ? `, ${medal.toLowerCase()} medal` : ""}` : "Beat these times to win a medal.";
   $("#titleMedals").replaceChildren(...rivals.map(r => medalBox(r, b && b.time <= r.finishTime, `${r.medal}\n${fmt(r.finishTime)}`)));
   const days = streak();
@@ -1998,7 +1999,7 @@ addEventListener("pagehide", () => { saveCounts(); room?.leave(); });
 $("#toToday").onclick = () => { challenge = null; goMenu(); };
 for (const b of document.querySelectorAll("[data-lesson]")) b.onclick = () => start("lesson");
 $("#taughtRace").onclick = () => start(today());
-$("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 8));
+$("#random").onclick = () => start("practice-" + Math.random().toString(36).slice(2, 10));
 // "Race again" (for everyone, when playing with friends), or in a cup the next race and then the podium.
 const goOn = () => marathon ? startMarathon() : knock ? (knock.won ? start(nextRound(knock).id) : startKnockout()) : party ? partyGo() : !cup ? together(track.id) : cupOver(cup) ? toPodium() : start(cupTrack(cup));
 $("#again").onclick = goOn;
